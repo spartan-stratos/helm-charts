@@ -1,5 +1,9 @@
 {{- if .Values.catalogue.enabled -}}
 {{- $cfg := .Values.catalogue -}}
+{{/* WHY: fixed tokens expand once up front so an unknown or empty one fails the render naming its field. */}}
+{{- $httpSelector := include "spartan-alerts.expandFixed" (dict "root" . "field" "httpSelector" "text" $cfg.httpSelector) -}}
+{{- $tagProject := include "spartan-alerts.expandFixed" (dict "root" . "field" "tagProject" "text" $cfg.tagProject) -}}
+{{- $serviceName := include "spartan-alerts.expandFixed" (dict "root" . "field" "serviceName" "text" $cfg.serviceName) -}}
 {{- if and (gt (float64 $cfg.rds.diskSizeGiB) 0.0) (or (eq (float64 $cfg.rds.storageWarningBytes) 0.0) (eq (float64 $cfg.rds.storageCriticalBytes) 0.0)) -}}
 {{- if or (le (float64 $cfg.rds.warningPercent) 0.0) (gt (float64 $cfg.rds.warningPercent) 100.0) (le (float64 $cfg.rds.criticalPercent) 0.0) (gt (float64 $cfg.rds.criticalPercent) 100.0) -}}
 {{- fail "catalogue.rds.warningPercent and criticalPercent must be in (0,100]" -}}
@@ -90,9 +94,9 @@
 {{- $_ := set $pairs $pair true -}}
 {{- $formatted := printf "%.10f" $number | trimSuffix "0000000000" | trimSuffix "." -}}
 {{- if contains "." $formatted -}}{{- $formatted = regexReplaceAll "0+$" $formatted "" -}}{{- end -}}
-{{- $tokens := dict "${NAMESPACE}" $.Release.Namespace "${THRESHOLD}" $formatted "${CONTAINER}" $target.container "${POD_SELECTOR}" (printf "pod=~%s" ($target.podRegex | quote)) "${WORKLOAD}" $target.name "${HTTP_SELECTOR}" (default (printf "namespace=%s,service_name=%s" ($.Release.Namespace | quote) ($.Values.service.name | quote)) $cfg.httpSelector) "${TAG_PROJECT}" (default $.Values.service.name $cfg.tagProject) "${SERVICE_SHORT}" (include "spartan-alerts.short" $) -}}
+{{- $tokens := dict "${NAMESPACE}" $.Release.Namespace "${THRESHOLD}" $formatted "${CONTAINER}" $target.container "${POD_SELECTOR}" (printf "pod=~%s" ($target.podRegex | quote)) "${WORKLOAD}" $target.name "${HTTP_SELECTOR}" (default (printf "namespace=%s,service_name=%s" ($.Release.Namespace | quote) ($.Values.service.name | quote)) $httpSelector) "${TAG_PROJECT}" (default $.Values.service.name $tagProject) "${SERVICE_SHORT}" (include "spartan-alerts.short" $) -}}
 {{- $texts := dict "expr" $entry.expr "summary" $entry.summary "description" $entry.description -}}
-{{- $_ := set $tokens "${SERVICE_NAME}" (default $.Values.service.name $cfg.serviceName) -}}
+{{- $_ := set $tokens "${SERVICE_NAME}" (default $.Values.service.name $serviceName) -}}
 {{- $_ := set $tokens "${JOB_REGEX}" $cfg.migration.jobRegex -}}
 {{- range $field, $text := $texts -}}
 {{- range $token, $value := $tokens -}}{{- $text = replace $token $value $text -}}{{- end -}}

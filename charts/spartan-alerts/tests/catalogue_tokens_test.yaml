@@ -1,0 +1,80 @@
+suite: catalogue fixed tokens
+templates:
+- templates/catalogue-rules.yaml
+release:
+  namespace: alerts-test
+set:
+  service.name: svc
+  env: dev
+  catalogue.enabled: true
+  catalogue.container: app
+  catalogue.podRegex: app-.+
+tests:
+- it: expands all three fixed tokens in httpSelector
+  set:
+    catalogue.httpSelector: 'namespace="${NAMESPACE}",service_name="${SERVICE_NAME}",env="${ENV}"'
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[8].expr
+      pattern: 'namespace="alerts-test",service_name="svc",env="dev"'
+  - notMatchRegex:
+      path: spec.groups[0].rules[8].expr
+      pattern: '\$\{'
+- it: expands tokens in tagProject
+  set:
+    catalogue.sources.rds: true
+    catalogue.rds.storageWarningBytes: 1000
+    catalogue.rds.storageCriticalBytes: 500
+    catalogue.tagProject: '${SERVICE_NAME}-${ENV}'
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[?(@.alert == "RdsCpuHigh")].expr
+      pattern: 'svc-dev'
+- it: expands tokens in serviceName
+  set:
+    catalogue.sources.durable: true
+    catalogue.serviceName: '${SERVICE_NAME}-${ENV}'
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[0].expr
+      pattern: 'service_name="svc-dev"'
+- it: keeps the default selector when httpSelector has no tokens
+  set:
+    catalogue.httpSelector: 'namespace="fixed",service_name="other"'
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[8].expr
+      pattern: 'namespace="fixed",service_name="other"'
+- it: falls back to the default selector when httpSelector is null
+  set:
+    catalogue.httpSelector: null
+  asserts:
+  - notMatchRegex:
+      path: spec.groups[0].rules[8].expr
+      pattern: '<nil>'
+- it: rejects an unknown token in httpSelector
+  set:
+    catalogue.httpSelector: 'namespace="${BOGUS}"'
+  asserts:
+  - failedTemplate:
+      errorMessage: 'catalogue.httpSelector: unknown token ${BOGUS}'
+- it: rejects an empty token in httpSelector
+  set:
+    env: ''
+    catalogue.httpSelector: 'env="${ENV}"'
+  asserts:
+  - failedTemplate:
+      errorMessage: 'catalogue.httpSelector: empty token ${ENV}'
+- it: rejects an unknown token in tagProject
+  set:
+    catalogue.tagProject: '${BOGUS}'
+  asserts:
+  - failedTemplate:
+      errorMessage: 'catalogue.tagProject: unknown token ${BOGUS}'
+- it: rejects an empty token in serviceName
+  set:
+    env: ''
+    catalogue.serviceName: '${ENV}'
+  asserts:
+  - failedTemplate:
+      errorMessage: 'catalogue.serviceName: empty token ${ENV}'

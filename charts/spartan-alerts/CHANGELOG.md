@@ -2,6 +2,17 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.6.3 (2026-11-29)
+
+### Bug Fixes
+
+* `catalogue.httpSelector`, `catalogue.tagProject` and `catalogue.serviceName` now expand `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. Before, a value such as `namespace="${NAMESPACE}"` reached the query with the token unexpanded.
+* README: the `httpSelector` default is `namespace` plus `service_name`, not `service_name` alone.
+
+### Migration
+
+* An unknown token, or one that resolves to empty such as `${ENV}` with `env` unset, in these three fields fails the render and names the field. Values without tokens render unchanged.
+
 ## 0.6.2 (2026-11-29)
 
 ### Features
