@@ -2,6 +2,16 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.6.2 (2026-11-29)
+
+### Features
+
+* Add the group token `${RUNBOOK_URL}`, expanded from `catalogue.runbookUrl`. A rule can write `runbook_url: '${RUNBOOK_URL}#anchor'` and set the base URL once.
+
+### Migration
+
+* A rule that uses `${RUNBOOK_URL}` with an empty `catalogue.runbookUrl` fails the render. Rules that do not use it are unchanged.
+
 ## 0.6.1 (2026-11-27)
 
 ### Bug Fixes

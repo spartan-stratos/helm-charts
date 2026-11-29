@@ -66,7 +66,8 @@ The same secret name is used by SecretStore, ExternalSecret and both Slack recei
 
 Group names, rule expressions, label values and annotation values support these tokens:
 `${SERVICE_NAME}`, `${SERVICE_SHORT}`, `${ENV}`, `${NAMESPACE}`, `${CLUSTER_NAME}`,
-`${GRAFANA_URL}`, `${ALERT_SLACK_SECRET}` and `${ALERT_SLACK_CHANNEL}`.
+`${GRAFANA_URL}`, `${ALERT_SLACK_SECRET}`, `${ALERT_SLACK_CHANNEL}` and `${RUNBOOK_URL}`.
+`${RUNBOOK_URL}` is `catalogue.runbookUrl`, so a rule can set `runbook_url: '${RUNBOOK_URL}#anchor'` and the base URL is set once.
 Unknown uppercase tokens and used tokens with empty values fail rendering.
 Only `${[A-Z][A-Z0-9_]*}` is a token; `${1}` in `label_replace` stays literal.
 

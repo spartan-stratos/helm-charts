@@ -70,3 +70,23 @@ tests:
   - equal:
       path: spec.groups[0].rules[0].expr
       value: 'label_replace(up, "target", "${1}", "source", "(.*)")'
+- it: expands the runbook token from catalogue.runbookUrl
+  set:
+    catalogue.runbookUrl: https://docs.example.test/runbook
+    groups:
+    - name: tokens
+      rules:
+      - alert: Down
+        expr: up == 0
+        annotations:
+          runbook_url: '${RUNBOOK_URL}#some-anchor'
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[0].annotations.runbook_url
+      value: https://docs.example.test/runbook#some-anchor
+- it: rejects the runbook token when catalogue.runbookUrl is empty
+  values:
+  - ../files/tests/empty-runbook-url-invalid.yaml
+  asserts:
+  - failedTemplate:
+      errorMessage: 'empty group token: ${RUNBOOK_URL}'

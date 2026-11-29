@@ -3,7 +3,7 @@
 {{- end -}}
 
 {{- define "spartan-alerts.tokens" -}}
-{{- dict "${SERVICE_NAME}" .Values.service.name "${SERVICE_SHORT}" (include "spartan-alerts.short" .) "${ENV}" .Values.env "${NAMESPACE}" .Release.Namespace "${CLUSTER_NAME}" .Values.workloadCluster "${GRAFANA_URL}" .Values.grafanaUrl "${ALERT_SLACK_SECRET}" .Values.slack.secretName "${ALERT_SLACK_CHANNEL}" .Values.slack.channel | toJson -}}
+{{- dict "${SERVICE_NAME}" .Values.service.name "${SERVICE_SHORT}" (include "spartan-alerts.short" .) "${ENV}" .Values.env "${NAMESPACE}" .Release.Namespace "${CLUSTER_NAME}" .Values.workloadCluster "${GRAFANA_URL}" .Values.grafanaUrl "${ALERT_SLACK_SECRET}" .Values.slack.secretName "${ALERT_SLACK_CHANNEL}" .Values.slack.channel "${RUNBOOK_URL}" .Values.catalogue.runbookUrl | toJson -}}
 {{- end -}}
 
 {{- define "spartan-alerts.expand" -}}

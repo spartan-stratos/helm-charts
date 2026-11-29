@@ -1,0 +1,7 @@
+groups:
+- name: tokens
+  rules:
+  - alert: EmptyRunbook
+    expr: up == 0
+    annotations:
+      runbook_url: '${RUNBOOK_URL}#empty'
