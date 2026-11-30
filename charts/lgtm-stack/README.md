@@ -660,6 +660,53 @@ logRules owns `singleBinary.extraContainers`, `singleBinary.extraVolumes`,
 `singleBinary.extraVolumeMounts`, `loki.rulerConfig` and `loki.runtimeConfig`;
 setting those keys under `components.loki.values` fails rendering.
 
+### Enabling one namespaced tenant (chart 0.26.0 or later)
+
+With `logRules.namespacedTenants: false`, one tenant can still use the namespaced
+path. Set `logRules.namespaced: true` on that tenant; the other tenants stay off.
+
+```yaml
+logRules: { enabled: true, namespacedTenants: false }
+tenants:
+  - id: t3
+    namespaces: [t3-dev, t3-prod]
+    ruleNamespaces: [t3-prod]
+    logRules: { namespaced: true }
+```
+
+`namespaced` must be a boolean. When true it needs `logRules.enabled`, non-empty
+`namespaces` and an explicit non-empty `ruleNamespaces` (no default). Only that
+tenant gets a `rules-<id>` sidecar, mount, override, and a Role and RoleBinding in
+its `ruleNamespaces`. The key is absent from `values.yaml`; with it unset
+everywhere, renders are unchanged. It also satisfies the opt-in that
+`namespacedTenants: false` requires, in place of an ECS tenant.
+
+Contract for the tenant repo:
+
+- Rule ConfigMaps live in the tenant's `ruleNamespaces` (on the hub, the prod
+  namespace) with label `loki_rule`. Each key is a Loki ruler file with a top-level
+  `groups` list; key names are unique across the tenant's namespaces.
+- Alert rules only. Each has a static `namespace` label equal to one of the allowed
+  namespaces, a `severity` of `info`, `warning` or `critical`, and the LogQL filter
+  `| k8s_namespace_name="<that namespace>"` in the pipeline, never inside the
+  stream selector braces.
+- Annotations carry counts and thresholds only (`{{ $value }}`), no log content.
+- At most 10 groups and 10 rules per group.
+
+Check a rule directory offline (bash, python3 and PyYAML) before delivery; it prints
+`file:line` messages and exits non-zero on a violation:
+
+```sh
+files/tests/lint-namespaced-rules.sh <rules-dir> <allowed-namespace> [<allowed-namespace>...]
+```
+
+Samples: `files/tests/lint-namespaced-rules/good` passes for `t3-prod`; `bad` fails.
+
+Restart: opting in, or changing `ruleNamespaces`, restarts Loki once (new sidecar and
+env). Later ConfigMap edits do not. Rollback: set `namespaced` back to false or
+remove it. Never revert the chart pin to a version below 0.26.0 while the key is
+set: an older chart rejects the key and fails rendering.
+
 ## Dashboards
 
 Grafana's sidecar loads every ConfigMap labelled `grafana_dashboard: "1"`, in any namespace, and files it in the
