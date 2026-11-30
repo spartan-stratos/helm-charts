@@ -4,6 +4,7 @@
 {{- if and (eq .Values.mode "addon") (eq .Values.addon "tenantOrgs") .Values.tenants .Values.components.grafana.enabled }}
 {{- include "lgtm-stack.validateTenantDashboards" . }}
 {{- $mapping := include "lgtm-stack.orgMapping" . }}
+{{- $flat := dig "flat" false .Values.grafana.orgMapping }}
 {{- $admin := .Values.grafanaAdmin | default dict }}
 apiVersion: v1
 kind: ConfigMap
@@ -21,7 +22,7 @@ data:
       response=$(curl --silent --show-error --fail-with-body --connect-timeout 5 --max-time 30 \
         -u "$GF_USER:$GF_PASSWORD" -w '\n%{http_code}' "$@") || {
         code=$(printf '%s\n' "$response" | sed -n '$p')
-{{- if $mapping }}
+{{- if and $mapping (not $flat) }}
         { [ "$code" = 404 ] && [ "$method" = GET ]; } || [ "$method" = GET_PERMISSIONS ] || exit 1
 {{- else }}
         [ "$code" = 404 ] && [ "$method" = GET ] || exit 1
@@ -50,6 +51,7 @@ data:
     case "$admin_id" in ''|*[!0-9]*) exit 1 ;; esac
     admin_login=$(printf '%s\n' "$body" | sed -n 's/.*"login"[[:space:]]*:[[:space:]]*\("\([^"\\]\|\\.\)*"\).*/\1/p')
     [ -n "$admin_login" ] || exit 1
+{{- if not $flat }}
     verify_permissions() {
       permission_attempt=1
       while [ "$permission_attempt" -le 12 ]; do
@@ -67,6 +69,7 @@ data:
       printf 'folder %s permission verification failed after 12 attempts: %s\n' "$1" "$body" >&2
       exit 1
     }
+{{- end }}
 {{- end }}
 {{- range $tenant := .Values.tenants }}
 {{- if or (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $tenant.id)) (gt (len $tenant.id) 30) }}{{ fail "tenant id must be a DNS-1123 label of at most 30 characters" }}{{ end }}
@@ -110,6 +113,7 @@ data:
 {{- end }}
 {{- if $mapping }}
     printf 'tenant org %s id %s\n' '{{ $tenant.id }}' "$org_id"
+{{- if not $flat }}
     request GET -X GET -H "X-Grafana-Org-Id: $org_id" "$base/api/folders/{{ $tenant.id }}"
     if [ "$code" = 404 ]; then
       request POST -X POST -H "X-Grafana-Org-Id: $org_id" \
@@ -130,6 +134,7 @@ data:
         "$base/api/folders/$folder_uid/permissions"
       verify_permissions "$folder_uid" ''
     done
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if $mapping }}

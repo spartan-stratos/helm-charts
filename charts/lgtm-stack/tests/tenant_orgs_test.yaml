@@ -6,6 +6,64 @@ set:
   mode: addon
   addon: tenantOrgs
 tests:
+  - it: keeps orgs admin membership datasources and settle without folders for every flat tenant
+    template: templates/tenant-orgs.yaml
+    set:
+      grafana.orgMapping: { flat: true, settleSeconds: 45 }
+      tenantIsolation.enabled: true
+      components.promLabelProxy.enabled: true
+      tenants:
+        - { id: alpha, namespaces: [alpha-dev], grafana: { orgId: 2, viewers: [alpha-viewer], editors: [alpha-editor] } }
+        - { id: beta, grafana: { viewers: [beta-viewer], editors: [beta-editor] } }
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: '/api/folders|GET_PERMISSIONS|verify_permissions|folder_uids|DELETE'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'api/health'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '/api/orgs/name/alpha'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '/api/orgs/name/beta'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'orgId mismatch: expected'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'admin membership must have role Admin'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'loginOrEmail'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'tenant org %s id %s'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'datasource loki '
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'datasource tempo '
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'datasource prometheus '
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '\[ "\$code" = 404 \] && \[ "\$method" = GET \] \|\| exit 1'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'sleep 45\n$'
+  - it: rejects non-boolean flat in the addon without groups
+    template: templates/tenant-orgs.yaml
+    set:
+      grafana.orgMapping.flat: "true"
+      tenants: [{ id: alpha }]
+    asserts:
+      - failedTemplate:
+          errorMessage: grafana.orgMapping.flat must be a boolean
   - it: rejects removed grafana.orgMapping.enabled
     template: templates/tenant-orgs.yaml
     set:

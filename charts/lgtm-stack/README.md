@@ -8,8 +8,9 @@ A project installs it as one Application and keeps one values file. Updating the
 
 ## Tenant dashboard delivery
 
-Tenant organization mapping and confined parent folders are enabled exactly when at least one tenant has
+Tenant organization mapping is enabled exactly when at least one tenant has
 non-empty `tenants[].grafana.viewers` or `editors` groups. The rule applies to the whole tenant list.
+By default, mapping also enables confined parent folders. Set `grafana.orgMapping.flat: true` for flat organizations instead, as described below.
 Dashboard delivery starts per tenant when `tenants[].grafana.orgId` is set and requires org mapping to be enabled.
 A tenant with an org id needs either `namespaces` (sidecar delivery) or the opt-in ECS source below (ConfigMap projection); with neither, rendering fails.
 When at least one tenant has an org id, the main sidecar watches only
@@ -26,15 +27,15 @@ change sets its id. A tenant without an id gets no dashboard sidecar, providers 
 Never delete the org or reset the Grafana database while its id is set. For recovery, unset `orgId`
 then sync so Grafana starts without the missing-org provider.
 
-Each tenant configured with namespaces and a Grafana org id gets a sidecar watching its `namespaces`, two providers in its org and folder
+By default, each tenant configured with namespaces and a Grafana org id gets a sidecar watching its `namespaces`, two providers in its org and folder
 with uid equal to the tenant id, and an unlabelled home ConfigMap delivered through Grafana's `extraObjects`.
 The protected `<tenant>-home` dashboard prevents deletion of the parent folder. Git dashboards are read-only;
 copy them into the tenant folder to edit them.
 
 Tenant dashboards appear within about 30 seconds through provider polling. The tenant sidecar holds no Grafana credential.
 The sidecar can still fetch `.url` annotated keys; no Grafana credential is sent with those requests.
-Only the parent folder's permission list is replaced. Grants a tenant creates on its own sub-folders stay;
-this is harmless because the Grafana org is the confinement boundary and sub-folders cannot leave the parent.
+With flat mode off, root folder permission lists are replaced. Grants a tenant creates on its own sub-folders stay;
+the Grafana org remains the confinement boundary. Flat mode skips folder permission writes.
 Tenant dashboard ids `general` and `volume`, and ids that cause generated volume or provider name collisions, are rejected.
 Tenant ConfigMaps use this shape:
 
@@ -69,7 +70,7 @@ tenants:
 ```
 
 - Rendering fails unless the tenant has a valid integer `orgId` (not 1, unique), its own `viewers` or `editors` groups, no `namespaces` and no `ruleNamespaces`. `ecsDashboards` accepts only `enabled`. A tenant with an org id and neither `namespaces` nor this source also fails. User `dashboardProviders` paths under `/var/lib/grafana-tenant-dashboards` and user `extraVolumeMounts` are rejected.
-- ConfigMap name contract: `grafana-ecs-dashboards-<id>`, in the Grafana namespace, one `*.json` data key per dashboard. It must NOT carry the `grafana_dashboard` label, so no sidecar loads it. The chart mounts it `optional`, read-only, without `subPath`, at `/var/lib/grafana-tenant-dashboards/<id>`, and the file provider reads that same path into the folder whose uid is the tenant id. A missing ConfigMap leaves Grafana running with no tenant dashboards. The chart creates only the home ConfigMap `grafana-tenant-home-<id>` (read-only provider on the same folder uid, so the folder cannot be deleted).
+- ConfigMap name contract: `grafana-ecs-dashboards-<id>`, in the Grafana namespace, one `*.json` data key per dashboard. It must NOT carry the `grafana_dashboard` label, so no sidecar loads it. The chart mounts it `optional`, read-only, without `subPath`, at `/var/lib/grafana-tenant-dashboards/<id>`. By default, the file provider reads that path into the folder whose uid is the tenant id. A missing ConfigMap leaves Grafana running with no tenant dashboards. By default, the chart creates only the home ConfigMap `grafana-tenant-home-<id>` (read-only provider on the same folder uid, so the folder cannot be deleted). Flat mode uses the organization root and creates no home ConfigMap.
 - The hub must emit the ConfigMap inert: it is never labelled and carries only dashboard JSON. Dashboards must use tenant-prefixed uids (never `<id>-home`), no top-level `id` and no `__inputs`, datasource uids `prometheus`, `loki`, `tempo`, and stay under the 1 MiB ConfigMap limit.
 - Latency: kubelet propagation plus the 30 second provider poll. Use 3 minutes as the acceptance timeout.
 - `orgId` with groups changes `grafana.ini` `org_mapping`, so land the groups and the opt-in in one hub commit. Adding or removing a provider restarts Grafana.
@@ -494,7 +495,7 @@ Adding the first tenant group turns org mapping on for the whole Grafana; expect
 Set `grafana.sso.provider: keycloak` and tenant `tenants[].grafana.viewers` / `editors` lists.
 Production enablement is adding those tenant Grafana groups to the production values. Without any groups, mapping and folder confinement render nothing.
 Keycloak groups `lgtm-<tenant>-viewer` and `lgtm-<tenant>-editor` must exist and be assigned to the `grafana` client `groups` claim, with **Full group path off**.
-Membership of a tenant Grafana organization comes only from those groups. Groups in `grafana.sso.keycloak.admin` keep Admin in every organization via `<group>:*:Admin`; both tenant group tiers get Viewer with Edit permission in their parent folder.
+Membership of a tenant Grafana organization comes only from those groups. Groups in `grafana.sso.keycloak.admin` keep Admin in every organization via `<group>:*:Admin`; by default, both tenant group tiers get Viewer with Edit permission in their parent folder.
 A tenant group name may not be empty, equal an SSO admin group, or contain `:`, `,`, whitespace or braces.
 SSO admin group names are held to the same character rules when org mapping is enabled.
 With no tenant groups, rendering is unchanged. `role_attribute_path` and `role_attribute_strict` are not changed.
@@ -503,9 +504,23 @@ With tenant groups, the tenant-orgs job verifies every tenant organization exist
 Every organization named in the mapping must exist, or all mapped users are refused and only the main organization remains for an SSO admin. An empty tenant list means no mapping. An org id without any tenant groups fails rendering.
 Tenant Viewer and Editor roles can read the non-secret settings (URL, basic-auth user, `jsonData`) of datasources in their own organization. Secrets are never returned, so keep anything sensitive out of a tenant datasource URL or `jsonData`.
 
+#### Flat tenant organizations
+
+Set `grafana.orgMapping.flat: true` to apply flat mode to every tenant organization, with no per-tenant exceptions. The default is `false`; non-boolean values fail rendering.
+Viewers keep read-only access as organization Viewers. Editors become organization Editors and can create root folders and dashboards.
+SSO admin mappings and tenant group validation stay unchanged. Existing folder permissions remain in place when enabling flat mode.
+Each tenant with an org id gets one `tenant-<id>` provider with `folder: ""`, no `folderUid`, `allowUiUpdates: false` and `foldersFromFilesStructure: false`.
+Its path stays `/var/lib/grafana-tenant-dashboards/<id>`. There is no home provider, home ConfigMap, home volume or home mount.
+This applies to namespace sidecars and ECS ConfigMap projections. Groups-only tenants still get their organization and role mapping without dashboard providers.
+The tenant-orgs job keeps health checks, organization creation, configured org-id checks, admin membership, datasources and the settle delay. It makes no folder API calls in flat mode.
+Neither mode deletes folders, dashboards or ACLs.
+
+Rollback caveat: setting `flat` back to `false` re-runs the folder lock and re-locks every root folder, including folders tenants created while flat.
+The tenant parent gets Admin and Viewer Edit grants; other roots get Admin only. Existing root grants are replaced, so plan any manual permission restoration.
+
 #### Confined tenant parent folders
 
-Strict folder confinement is active whenever any tenant has viewers or editors groups, even before any tenant has an org id configured.
+With `grafana.orgMapping.flat: false`, strict folder confinement is active whenever any tenant has viewers or editors groups, even before any tenant has an org id configured.
 Both tenant `viewers` and `editors` groups map to organization **Viewer**. Both can edit dashboards and create sub-folders inside the parent whose uid and title equal the tenant id; neither can create root folders. There is no read-only tenant tier.
 SSO admin groups retain Admin in every organization. Keep tenant users out of SSO admin/member groups that independently grant a higher role.
 

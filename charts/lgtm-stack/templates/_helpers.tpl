@@ -1,5 +1,9 @@
 {{/* Reject removed switches even when explicitly set to false. */}}
 {{- define "lgtm-stack.validateRemovedGrafanaKeys" -}}
+{{- $flat := dig "flat" false .Values.grafana.orgMapping -}}
+{{- if not (kindIs "bool" $flat) -}}{{ fail "grafana.orgMapping.flat must be a boolean" }}{{- end -}}
+{{- /* Omit the default from forwarded values to preserve the default-off render contract. */ -}}
+{{- if not $flat -}}{{- $_ := unset .Values.grafana.orgMapping "flat" -}}{{- end -}}
 {{- range $key := list "orgMapping" "tenantFolders" "tenantDashboards" -}}
 {{- if hasKey (index $.Values.grafana $key | default dict) "enabled" -}}
 {{- fail (printf "grafana.%s.enabled was removed in 0.13.0: org mapping is now on when a tenant has grafana.viewers or grafana.editors groups; delete the key" $key) -}}
@@ -9,6 +13,9 @@
 
 {{/* Mapping applies to all tenants when any tenant declares Grafana groups. */}}
 {{- define "lgtm-stack.orgMapping" -}}
+{{- $flat := dig "flat" false .Values.grafana.orgMapping -}}
+{{- if not (kindIs "bool" $flat) -}}{{ fail "grafana.orgMapping.flat must be a boolean" }}{{- end -}}
+{{- if not $flat -}}{{- $_ := unset .Values.grafana.orgMapping "flat" -}}{{- end -}}
 {{- $active := false -}}
 {{- range .Values.tenants -}}
 {{- $grafana := .grafana | default dict -}}
@@ -17,12 +24,15 @@
 {{- if $active -}}true{{- end -}}
 {{- end -}}
 
-{{/* Dashboard providers require the org and folder provisioned by org mapping. */}}
+{{/* Dashboard providers require the org provisioned by org mapping. */}}
 {{- define "lgtm-stack.validateTenantDashboards" -}}
 {{- $mapping := include "lgtm-stack.orgMapping" . -}}
 {{- include "lgtm-stack.validateEcsDashboards" . -}}
 {{- range .Values.tenants -}}
 {{- if and (hasKey (.grafana | default dict) "orgId") (not $mapping) -}}
+{{- if dig "flat" false $.Values.grafana.orgMapping -}}
+{{- fail "tenants[].grafana.orgId requires tenant Grafana viewers or editors groups; dashboards need the organization from the tenant-orgs job" -}}
+{{- end -}}
 {{- fail "tenants[].grafana.orgId requires tenant Grafana viewers or editors groups; dashboards need the organization and folder from the tenant-orgs job" -}}
 {{- end -}}
 {{- end -}}
@@ -385,6 +395,7 @@ instrumentation:
 {{- $key := index . 1 -}}
 {{- $v := $.Values -}}
 {{- $mapping := include "lgtm-stack.orgMapping" $ -}}
+{{- $flat := dig "flat" false $v.grafana.orgMapping -}}
 {{- if and (eq $key "loki") $v.logRules.enabled }}
 {{- $containers := list }}
 {{- /* A missing canary ConfigMap must not keep the only Loki pod in ContainerCreating; LokiLogRulesNotLoaded covers it. */}}
@@ -529,11 +540,11 @@ alertmanager:
 {{- $id := $tenant.id }}
 {{- $volume := printf "tenant-dash-%s" $id }}
 {{- $home := printf "tenant-home-%s" $id }}
-{{- range $name := list $volume $home }}
+{{- range $name := ternary (list $volume) (list $volume $home) $flat }}
 {{- if or (hasKey $volumeNames $name) (gt (len $name) 63) }}{{ fail "tenant dashboard volume names must be unique and at most 63 characters" }}{{ end }}
 {{- $_ := set $volumeNames $name true }}
 {{- end }}
-{{- range $name := list (printf "tenant-%s" $id) (printf "home-%s" $id) }}
+{{- range $name := ternary (list (printf "tenant-%s" $id)) (list (printf "tenant-%s" $id) (printf "home-%s" $id)) $flat }}
 {{- if hasKey $providerNames $name }}{{ fail "tenant dashboard provider names must be unique" }}{{ end }}
 {{- $_ := set $providerNames $name true }}
 {{- end }}
@@ -545,10 +556,14 @@ alertmanager:
 {{- else }}
 {{- $volumes = append $volumes (dict "name" $volume "emptyDir" dict) }}
 {{- end }}
+{{- if not $flat }}
 {{- $volumes = append $volumes (dict "name" $home "configMap" (dict "name" (printf "grafana-tenant-home-%s" $id))) }}
+{{- end }}
 {{- $mounts = append $mounts (dict "name" $volume "mountPath" $path "readOnly" true) }}
 {{- $_ := set $mountPaths $volume $path }}
+{{- if not $flat }}
 {{- $mounts = append $mounts (dict "name" $home "mountPath" $homePath "readOnly" true) }}
+{{- end }}
 {{- if not $ecs }}
 {{- $env := list }}
 {{- $env = append $env (dict "name" "HEALTH_PORT" "value" (toString $healthPort)) }}
@@ -559,12 +574,19 @@ alertmanager:
 {{- $security := dict "readOnlyRootFilesystem" true "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL")) "seccompProfile" (dict "type" "RuntimeDefault") }}
 {{- $containers = append $containers (dict "name" (printf "grafana-sc-dashboard-%s" $id) "image" "quay.io/kiwigrid/k8s-sidecar:2.11.2" "env" $env "securityContext" $security "volumeMounts" (list (dict "name" $volume "mountPath" $path "readOnly" false))) }}
 {{- end }}
+{{- $providerIndex := len $providers }}
+{{- if $flat }}
+{{- $providers = append $providers (dict "name" (printf "tenant-%s" $id) "orgId" $tenant.grafana.orgId "folder" "" "type" "file" "updateIntervalSeconds" 30 "allowUiUpdates" false "disableDeletion" false "options" (dict "path" $path "foldersFromFilesStructure" false)) }}
+{{- else }}
 {{- range $isHome := list false true }}
 {{- $providers = append $providers (dict "name" (printf "%s-%s" (ternary "home" "tenant" $isHome) $id) "orgId" $tenant.grafana.orgId "folder" $id "folderUid" $id "type" "file" "updateIntervalSeconds" 30 "allowUiUpdates" false "disableDeletion" $isHome "options" (dict "path" (ternary $homePath $path $isHome) "foldersFromFilesStructure" false)) }}
 {{- end }}
-{{- if ne (index (index $providers (sub (len $providers) 2)).options "path") (index $mountPaths $volume) }}{{ fail "tenant dashboard provider path must equal its volume mount path" }}{{ end }}
+{{- end }}
+{{- if ne (index (index $providers $providerIndex).options "path") (index $mountPaths $volume) }}{{ fail "tenant dashboard provider path must equal its volume mount path" }}{{ end }}
+{{- if not $flat }}
 {{- $dashboard := dict "uid" (printf "%s-home" $id) "title" (printf "%s home" $id) "schemaVersion" 39 "panels" (list (dict "id" 1 "type" "text" "title" "Your dashboards" "gridPos" (dict "h" 6 "w" 24 "x" 0 "y" 0) "options" (dict "mode" "markdown" "content" (printf "Save dashboards and sub-folders inside the %s folder. Copy Git-managed dashboards to edit them." $id)))) }}
 {{- $objects = append $objects (dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" (printf "grafana-tenant-home-%s" $id) "namespace" $v.namespace) "data" (dict (printf "%s-home.json" $id) (toJson $dashboard))) }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -603,7 +625,7 @@ extraObjects: {{ toYaml $objects | nindent 2 }}
 {{- if or (not (kindIs "string" $group)) (eq $group "") }}{{ fail "tenant grafana group must not be empty" }}{{ end }}
 {{- if or (eq $group "sre") (has $group $admins) }}{{ fail "tenant grafana group must not be sre or an SSO admin group" }}{{ end }}
 {{- if regexMatch "[:,[:space:]{}]" $group }}{{ fail "tenant grafana group must not contain : , whitespace or braces" }}{{ end }}
-{{- $orgMapping = append $orgMapping (printf "%s:%s:Viewer" $group $tenant.id) }}
+{{- $orgMapping = append $orgMapping (printf "%s:%s:%s" $group $tenant.id (ternary $role "Viewer" $flat)) }}
 {{- end }}
 {{- end }}
 {{- end }}

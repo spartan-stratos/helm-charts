@@ -94,8 +94,10 @@ grafana:
     # Main sidecar namespaces when any tenant has orgId; tenant namespaces here fail rendering.
     platformNamespaces: [monitoring]
   # Mapping and confined parent folders are enabled by tenant viewers or editors groups.
-  # Both tenant group tiers map to Viewer, with Edit permission inside their parent folder.
+  # By default both tenant group tiers map to Viewer, with Edit inside their parent folder.
   orgMapping:
+    # Flat organizations keep viewers read-only and map editors to org Editor, without folder locking.
+    flat: false
     # Orgs created after Grafana starts are invisible to org_mapping for 1-2 minutes.
     # The job waits this long; no restart needed.
     settleSeconds: 120

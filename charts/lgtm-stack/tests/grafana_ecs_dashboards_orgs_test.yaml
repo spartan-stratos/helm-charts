@@ -8,6 +8,25 @@ set:
   grafana.sso.provider: keycloak
   grafana.sso.keycloak: { url: https://sso.example.com, realm: example, clientId: grafana }
 tests:
+  - it: keeps ECS org provisioning without any folder API calls in flat mode
+    set:
+      grafana.orgMapping.flat: true
+      tenants:
+        - { id: alpha, port: 4320, htpasswdSecret: { name: a, key: htpasswd }, grafana: { editors: [a-editor], orgId: 2, ecsDashboards: { enabled: true } } }
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: '/api/folders|GET_PERMISSIONS|verify_permissions|DELETE'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '/api/orgs/name/alpha'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'admin membership must have role Admin'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'orgId mismatch: expected'
   - it: renders for an ECS tenant with no namespaces
     set:
       tenants:

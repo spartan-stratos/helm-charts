@@ -15,6 +15,39 @@ set:
     admin: [sre]
     member: [member]
 tests:
+  - it: maps flat namespaced ECS and groups-only tenants to their org roles
+    set:
+      grafana.orgMapping.flat: true
+      tenants:
+        - { id: alpha, port: 4320, namespaces: [alpha-dev], htpasswdSecret: { name: alpha-otlp, key: htpasswd }, grafana: { orgId: 2, viewers: [alpha-viewer], editors: [alpha-editor] } }
+        - { id: beta, port: 4321, htpasswdSecret: { name: beta-otlp, key: htpasswd }, grafana: { orgId: 3, ecsDashboards: { enabled: true }, viewers: [beta-viewer], editors: [beta-editor] } }
+        - { id: gamma, port: 4322, htpasswdSecret: { name: gamma-otlp, key: htpasswd }, grafana: { viewers: [gamma-viewer], editors: [gamma-editor] } }
+    documentSelector: { path: metadata.name, value: lgtm-grafana }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject["grafana.ini"]["auth.generic_oauth"].org_mapping
+          value: 'sre:*:Admin alpha-viewer:alpha:Viewer alpha-editor:alpha:Editor beta-viewer:beta:Viewer beta-editor:beta:Editor gamma-viewer:gamma:Viewer gamma-editor:gamma:Editor'
+  - it: rejects string flat even without groups
+    set:
+      grafana.orgMapping.flat: "false"
+    asserts:
+      - failedTemplate:
+          errorMessage: grafana.orgMapping.flat must be a boolean
+  - it: rejects numeric flat
+    set:
+      grafana.orgMapping.flat: 1
+    asserts:
+      - failedTemplate:
+          errorMessage: grafana.orgMapping.flat must be a boolean
+  - it: passes flat true to the organization addon
+    set:
+      grafana.orgMapping.flat: true
+      tenants: [{ id: alpha, port: 4320, htpasswdSecret: { name: alpha-otlp, key: htpasswd }, grafana: { editors: [alpha-editor] } }]
+    documentSelector: { path: metadata.name, value: lgtm-grafana-tenant-orgs }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.grafana.orgMapping
+          value: { flat: true, settleSeconds: 120 }
   - it: rejects removed grafana.orgMapping.enabled
     set:
       grafana.orgMapping.enabled: false
