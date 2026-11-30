@@ -218,6 +218,15 @@ tests:
       - failedTemplate:
           errorPattern: "requires alerting.slack.enabled true"
 
+  - it: "requires the kube-prometheus-stack component"
+    template: templates/applications.yaml
+    set:
+      components.kubePrometheusStack.enabled: false
+      alerting.heartbeat: *hb
+    asserts:
+      - failedTemplate:
+          errorPattern: "requires components.kubePrometheusStack.enabled true"
+
   - it: "requires a topicArn"
     template: templates/applications.yaml
     set:

@@ -295,6 +295,7 @@ instrumentation:
 {{- if include "lgtm-stack.heartbeatEnabled" . -}}
 {{- $hb := .Values.alerting.heartbeat -}}
 {{- if not (eq (dig "slack" "enabled" false .Values.alerting) true) -}}{{ fail "alerting.heartbeat.enabled requires alerting.slack.enabled true: the Watchdog route must live in the global slack AlertmanagerConfig, a namespaced one would never match the cluster-wide Watchdog" }}{{- end -}}
+{{- if not (eq .Values.components.kubePrometheusStack.enabled true) -}}{{ fail "alerting.heartbeat.enabled requires components.kubePrometheusStack.enabled true: nothing else carries the IRSA ServiceAccount annotation" }}{{- end -}}
 {{- range $k := list "topicArn" "region" "roleArn" -}}
 {{- if not (kindIs "string" (index $hb $k)) -}}{{ fail (printf "alerting.heartbeat.%s is required when alerting.heartbeat.enabled is true" $k) }}{{- end -}}
 {{- if empty (index $hb $k) -}}{{ fail (printf "alerting.heartbeat.%s is required when alerting.heartbeat.enabled is true" $k) }}{{- end -}}
