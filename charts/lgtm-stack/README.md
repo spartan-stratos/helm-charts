@@ -704,7 +704,8 @@ Samples: `files/tests/lint-namespaced-rules/good` passes for `t3-prod`; `bad` fa
 
 Optional `--lane <file-glob>=<namespace>` (repeatable, glob matched on the file name,
 namespace must be an allowed one): a file named for a lane may carry only that
-namespace in its label and its `k8s_namespace_name` filters. Without it nothing changes.
+namespace in its label and its `k8s_namespace_name` filters. A lane that matches no file
+exits 2. Without it nothing changes.
 Samples: `lane-good` passes and `lane-bad` fails with
 `--lane t3-prod.yaml=t3-prod --lane t4-prod.yaml=t4-prod` for `t3-prod t4-prod`.
 

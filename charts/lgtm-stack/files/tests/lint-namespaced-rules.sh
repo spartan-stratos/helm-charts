@@ -57,6 +57,11 @@ if not files:
     print("%s: no rule files" % directory, file=sys.stderr)
     sys.exit(1)
 
+for pattern, lane_ns in lanes:
+    if not any(fnmatch.fnmatch(os.path.basename(p), pattern) for p in files):
+        print("lint-namespaced-rules: lane %r matches no rule file in %s" % (pattern, directory), file=sys.stderr)
+        sys.exit(2)
+
 for path in files:
     with open(path) as handle:
         try:
