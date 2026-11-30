@@ -1,0 +1,34 @@
+# Hub shape: namespaced tenants plus one ECS opt-in, with the namespaced log rules path switched off
+argocd:
+  project: example
+  destination: { name: example-cluster }
+cluster: { name: example-cluster }
+tenantIsolation: { enabled: true }
+logRules: { enabled: true, namespacedTenants: false }
+components:
+  alloyGateway: { enabled: false }
+  loki:
+    values:
+      loki:
+        auth_enabled: true
+tenants:
+    - { id: t1, namespaces: [t1-dev, t1-prod], port: 4321 }
+    - { id: t2, namespaces: [t2-dev, t2-prod], port: 4322 }
+    - { id: t3, namespaces: [t3-dev, t3-prod], port: 4323 }
+    - { id: t4, namespaces: [t4-dev, t4-prod], port: 4324 }
+    - { id: t5, namespaces: [t5-dev, t5-prod], port: 4325 }
+    - { id: t6, namespaces: [t6-dev, t6-prod], port: 4326 }
+    - { id: t7, namespaces: [t7-dev, t7-prod], port: 4327 }
+    - { id: t8, namespaces: [t8-dev, t8-prod], port: 4328 }
+    - id: censuscare
+      logRules: { ecs: { enabled: true } }
+      receivers:
+        - name: dev
+          mode: ecs
+          environment: dev
+          port: 4400
+          htpasswdSecret: { name: censuscare-dev-otlp, key: htpasswd }
+          ecs:
+            accountId: "123456789012"
+            clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/censuscare-dev
+            serviceNames: [service-censuscare]
