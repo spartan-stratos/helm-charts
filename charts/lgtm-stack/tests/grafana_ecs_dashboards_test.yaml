@@ -14,6 +14,26 @@ set:
       htpasswdSecret: { name: alpha-otlp, key: htpasswd }
       grafana: { viewers: [tenant-viewer], orgId: 2, ecsDashboards: { enabled: true } }
 tests:
+  - it: delivers flat ECS dashboards with one root provider and no home resources
+    set:
+      grafana.orgMapping.flat: true
+    documentSelector: { path: metadata.name, value: lgtm-grafana }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.dashboardProviders["tenant-dashboardproviders.yaml"].providers
+          value:
+            - { name: tenant-alpha, orgId: 2, folder: "", type: file, updateIntervalSeconds: 30, allowUiUpdates: false, disableDeletion: false, options: { path: /var/lib/grafana-tenant-dashboards/alpha, foldersFromFilesStructure: false } }
+      - equal:
+          path: spec.source.helm.valuesObject.extraVolumes
+          value: [{ name: tenant-dash-alpha, configMap: { name: grafana-ecs-dashboards-alpha, optional: true } }]
+      - equal:
+          path: spec.source.helm.valuesObject.extraVolumeMounts
+          value: [{ name: tenant-dash-alpha, mountPath: /var/lib/grafana-tenant-dashboards/alpha, readOnly: true }]
+      - equal:
+          path: spec.source.helm.valuesObject.extraObjects
+          value: []
+      - notExists:
+          path: spec.source.helm.valuesObject.extraContainers
   - it: renders providers, volumes, mounts and the home sentinel without a sidecar
     documentSelector: { path: metadata.name, value: lgtm-grafana }
     asserts:

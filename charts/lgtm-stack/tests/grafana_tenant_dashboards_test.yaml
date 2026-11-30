@@ -20,6 +20,29 @@ set:
       htpasswdSecret: { name: beta-otlp, key: htpasswd }
       grafana: { viewers: [tenant-viewer], orgId: 3 }
 tests:
+  - it: delivers flat namespaced dashboards with one root provider and no home resources
+    set:
+      grafana.orgMapping.flat: true
+      tenants:
+        - { id: alpha, port: 4320, namespaces: [alpha-dev], htpasswdSecret: { name: alpha-otlp, key: htpasswd }, grafana: { viewers: [alpha-viewer], editors: [alpha-editor], orgId: 2 } }
+    documentSelector: { path: metadata.name, value: lgtm-grafana }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.dashboardProviders["tenant-dashboardproviders.yaml"].providers
+          value:
+            - { name: tenant-alpha, orgId: 2, folder: "", type: file, updateIntervalSeconds: 30, allowUiUpdates: false, disableDeletion: false, options: { path: /var/lib/grafana-tenant-dashboards/alpha, foldersFromFilesStructure: false } }
+      - equal:
+          path: spec.source.helm.valuesObject.extraVolumes
+          value: [{ name: tenant-dash-alpha, emptyDir: {} }]
+      - equal:
+          path: spec.source.helm.valuesObject.extraVolumeMounts
+          value: [{ name: tenant-dash-alpha, mountPath: /var/lib/grafana-tenant-dashboards/alpha, readOnly: true }]
+      - equal:
+          path: spec.source.helm.valuesObject.extraObjects
+          value: []
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.extraContainers
+          pattern: tenant-home|grafana-tenant-home
   - it: rejects reserved general when any tenant has an org id
     set:
       tenants:

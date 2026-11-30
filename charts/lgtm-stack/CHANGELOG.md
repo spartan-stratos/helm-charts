@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.27.0 (2026-11-30)
+
+### Features
+
+* Add `grafana.orgMapping.flat` (boolean, default false) for all tenant organizations. Viewers remain read-only; editors become organization Editors. Tenant dashboards use one root provider without a home dashboard. Provisioning skips all folder API calls. Default-off renders are unchanged.
+* Switching flat mode back to false re-runs folder locking, including every root folder tenants created while flat. No folders, dashboards or ACLs are deleted.
+
 ## 0.26.1 (2026-11-30)
 
 ### Bug Fixes
