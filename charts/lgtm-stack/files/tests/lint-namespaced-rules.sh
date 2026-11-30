@@ -77,8 +77,8 @@ for path in files:
             expr = scalar(expr_node) or ""
             if not expr:
                 err(path, rule, "alert has no expr")
-            if "`" in expr:
-                err(path, expr_node, "backtick strings are not allowed in expr")
+            if "`" in expr or "#" in expr or any(re.search(r"[{}]", lit) for lit in re.findall(r'"(?:\\.|[^"\\])*"', expr)):
+                err(path, expr_node, "backtick strings, # comments and braces inside string literals are not allowed in expr")
             for selector in re.findall(r"\{[^{}]*\}", expr):
                 if "k8s_namespace_name" in selector:
                     err(path, expr_node, "k8s_namespace_name must be a pipeline filter, not inside the stream selector")

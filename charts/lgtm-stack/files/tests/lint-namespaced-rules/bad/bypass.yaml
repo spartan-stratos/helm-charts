@@ -25,6 +25,16 @@ groups:
           namespace: t3-prod
         annotations:
           summary: '{{ $value | printf "}}%s" .Labels.detected_level }}'
+      - alert: CommentBypass
+        expr: |
+          sum(count_over_time({service_name="api"} | k8s_namespace_name="t3-prod" [5m]))
+          + sum(count_over_time({service_name="db"} [5m])) # } | k8s_namespace_name="t3-prod"
+        for: 5m
+        labels:
+          severity: warning
+          namespace: t3-prod
+        annotations:
+          summary: '{{ $value }}'
       - alert: MergeKey
         expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="t3-prod" [5m])) > 20'
         for: 5m
