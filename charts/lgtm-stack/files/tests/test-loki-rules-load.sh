@@ -94,7 +94,8 @@ until [[ $(curl -sS -m 5 -o /dev/null -w '%{http_code}' "$base/ready" 2>/dev/nul
   sleep 2
 done
 
-expected=$(yq -r '.groups[].name' "${files[@]}" | sort)
+# one yq call per file: a multi-file call prints a --- document separator between the inputs
+expected=$(for file in "${files[@]}"; do yq -r '.groups[].name' "$file"; done | sort)
 [[ -n $expected ]] || fail 'the rule files define no groups'
 listed() { api "$1" /loki/api/v1/rules 2>/dev/null | yq -r '.[][].name' 2>/dev/null | sort || true; }
 # the ruler logs this once per poll while any tenant's file does not parse, and then no tenant loads
@@ -113,7 +114,7 @@ until [[ $(api "$tenant" /prometheus/api/v1/rules | jq '[.data.groups[].rules[] 
   (( SECONDS < deadline )) || fail 'rules did not finish a first evaluation within 120s'
   sleep 2
 done
-expected_rules=$(yq '[.groups[].rules[]] | length' "${files[@]}" | jq -s 'add')
+expected_rules=$(for file in "${files[@]}"; do yq '[.groups[].rules[]] | length' "$file"; done | jq -s 'add')
 loaded_rules=$(api "$tenant" /prometheus/api/v1/rules | jq '[.data.groups[].rules[]] | length')
 [[ $loaded_rules -gt 0 && $loaded_rules == "$expected_rules" ]] || fail "expected $expected_rules rules loaded, got $loaded_rules"
 bad=$(api "$tenant" /prometheus/api/v1/rules | jq '[.data.groups[].rules[] | select(.health != "ok")] | length')

@@ -2,11 +2,11 @@
 # Lint a tenant's Loki rule files before they ship as ConfigMaps on the namespaced log-rules path (logRules.namespaced).
 # Offline: bash + python3 with PyYAML. Prints file:line messages and exits non-zero on any violation.
 set -euo pipefail
-usage() { printf 'usage: lint-namespaced-rules.sh <rules-dir> <allowed-namespace> [<allowed-namespace>...]\n' >&2; exit 2; }
+usage() { printf 'usage: lint-namespaced-rules.sh <rules-dir> <allowed-namespace> [<allowed-namespace>...] [--lane <file-glob>=<namespace>]...\n' >&2; exit 2; }
 (( $# >= 2 )) || usage
 [[ -d $1 ]] || { printf 'not a directory: %s\n' "$1" >&2; exit 2; }
 exec python3 - "$@" <<'PY'
-import glob, os, re, sys
+import fnmatch, glob, os, re, sys
 
 try:
     import yaml
@@ -17,7 +17,26 @@ except ImportError:
 SEVERITIES = {"info", "warning", "critical"}
 MAX_GROUPS = 10
 MAX_RULES = 10
-directory, allowed = sys.argv[1], set(sys.argv[2:])
+directory = sys.argv[1]
+allowed, lanes = set(), []
+args = iter(sys.argv[2:])
+for arg in args:
+    if arg == "--lane":
+        spec = next(args, "")
+        pattern, _, lane_ns = spec.partition("=")
+        if not pattern or not lane_ns:
+            print("lint-namespaced-rules: --lane needs <file-glob>=<namespace>", file=sys.stderr)
+            sys.exit(2)
+        lanes.append((pattern, lane_ns))
+    else:
+        allowed.add(arg)
+if not allowed:
+    print("lint-namespaced-rules: at least one allowed namespace is required", file=sys.stderr)
+    sys.exit(2)
+for pattern, lane_ns in lanes:
+    if lane_ns not in allowed:
+        print("lint-namespaced-rules: lane namespace %r is not an allowed namespace" % lane_ns, file=sys.stderr)
+        sys.exit(2)
 errors = []
 
 
@@ -38,6 +57,11 @@ if not files:
     print("%s: no rule files" % directory, file=sys.stderr)
     sys.exit(1)
 
+for pattern, lane_ns in lanes:
+    if not any(fnmatch.fnmatch(os.path.basename(p), pattern) for p in files):
+        print("lint-namespaced-rules: lane %r matches no rule file in %s" % (pattern, directory), file=sys.stderr)
+        sys.exit(2)
+
 for path in files:
     with open(path) as handle:
         try:
@@ -45,6 +69,8 @@ for path in files:
         except yaml.YAMLError as exc:
             errors.append("%s:1: not valid YAML: %s" % (path, str(exc).splitlines()[0]))
             continue
+    # a file named for a lane may carry only that lane's namespace
+    lane = next((ns for pattern, ns in lanes if fnmatch.fnmatch(os.path.basename(path), pattern)), None)
     groups = mapping(root).get("groups")
     if not isinstance(groups, yaml.SequenceNode):
         errors.append("%s:1: top level must have a groups list" % path)
@@ -70,6 +96,8 @@ for path in files:
                 err(path, rule, "alert needs a static namespace label")
             elif ns not in allowed:
                 err(path, ns_node, "namespace label %r is not one of: %s" % (ns, ", ".join(sorted(allowed))))
+            if lane and ns is not None and ns != lane:
+                err(path, ns_node, "this file is the %r lane but its namespace label is %r" % (lane, ns))
             sev = labels.get("severity")
             if scalar(sev) not in SEVERITIES:
                 err(path, sev or rule, "severity must be one of: %s" % ", ".join(sorted(SEVERITIES)))
@@ -82,6 +110,10 @@ for path in files:
             for selector in re.findall(r"\{[^{}]*\}", expr):
                 if "k8s_namespace_name" in selector:
                     err(path, expr_node, "k8s_namespace_name must be a pipeline filter, not inside the stream selector")
+            if lane:
+                for other in re.findall(r'k8s_namespace_name\s*=~?\s*"([^"]*)"', expr):
+                    if other != lane:
+                        err(path, expr_node, "this file is the %r lane but its filter uses namespace %r" % (lane, other))
             if ns in allowed:
                 # every stream selector must be followed directly by the filter, so a second unfiltered sub-query fails
                 pattern = r"\}\s*\|\s*k8s_namespace_name\s*=\s*\"%s\"(?=\s*(?:\||\)|\[|!|$))" % re.escape(ns)

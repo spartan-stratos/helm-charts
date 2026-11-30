@@ -1,0 +1,13 @@
+groups:
+  - name: example-worker-errors
+    interval: 1m
+    rules:
+      - alert: ExampleWorkerJobFailed
+        expr: 'sum(count_over_time({service_name="example-worker", deployment_environment="dev"} |= "job failed" [1h])) > 0'
+        for: 0m
+        labels:
+          severity: warning
+          env: dev
+          service: example-worker
+        annotations:
+          summary: '{{ $value }} failed jobs in 1h; expected 0.'

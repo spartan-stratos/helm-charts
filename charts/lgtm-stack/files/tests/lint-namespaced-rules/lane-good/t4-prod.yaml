@@ -1,0 +1,11 @@
+groups:
+  - name: app-errors
+    rules:
+      - alert: OtherErrorBurst
+        expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="t4-prod" |= "ERROR" [5m])) > 20'
+        for: 5m
+        labels:
+          severity: warning
+          namespace: t4-prod
+        annotations:
+          summary: '{{ $value }} error lines in 5m; expected under 20.'

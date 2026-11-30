@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.26.1 (2026-11-30)
+
+### Bug Fixes
+
+* `files/tests/test-loki-rules-load.sh` now accepts a rule directory with several files; the expected group and rule lists were wrong because `yq` printed a `---` separator between inputs.
+* `files/tests/lint-namespaced-rules.sh` gains an optional repeatable `--lane <file-glob>=<namespace>`: a file named for a lane may carry only that namespace in its label and filters. Without it, behaviour is unchanged.
+* Both test scripts are now executable. No template change; renders are byte-identical to 0.26.0.
+
 ## 0.26.0 (2026-11-30)
 
 ### Features
