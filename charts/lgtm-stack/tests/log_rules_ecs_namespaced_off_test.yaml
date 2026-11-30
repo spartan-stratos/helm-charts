@@ -119,7 +119,7 @@ tests:
       tenants:
         - { id: a, namespaces: [a-dev], port: 4320 }
     asserts:
-      - failedTemplate: { errorMessage: 'logRules.namespacedTenants false requires at least one tenant with logRules.ecs.enabled true' }
+      - failedTemplate: { errorMessage: 'logRules.namespacedTenants false requires at least one tenant with logRules.ecs.enabled true or logRules.namespaced true' }
   - it: rejects an ECS opt-in combined with namespaces when the knob is off
     template: templates/applications.yaml
     set:

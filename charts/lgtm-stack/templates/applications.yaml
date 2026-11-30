@@ -160,7 +160,7 @@ spec:
 {{- else if eq $key "tenantRules" }}
 {{- $enabled = and $hasTenantNamespaces $.Values.components.promLabelProxy.enabled }}
 {{- else if eq $key "logRules" }}
-{{- $enabled = and (or (and $hasTenantNamespaces (dig "namespacedTenants" true $.Values.logRules)) $hasEcsLogRules) $.Values.logRules.enabled }}
+{{- $enabled = and (or (not (empty (include "lgtm-stack.namespacedLogRuleTenants" $ | fromYamlArray))) $hasEcsLogRules) $.Values.logRules.enabled }}
 {{- else if eq $key "tenantOrgs" }}
 {{- $enabled = and (not (empty $.Values.tenants)) $.Values.components.grafana.enabled }}
 {{- else if $a.rules }}

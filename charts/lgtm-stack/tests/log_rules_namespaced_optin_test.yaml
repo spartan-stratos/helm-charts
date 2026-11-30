@@ -1,0 +1,161 @@
+suite: Per-tenant namespaced log rules opt-in with the global knob off
+templates:
+  - templates/applications.yaml
+  - templates/addon.yaml
+  - templates/log-rules.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  components.alloyGateway.enabled: false
+  tenantIsolation.enabled: true
+  components.loki.values.loki.auth_enabled: true
+  logRules.enabled: true
+  logRules.namespacedTenants: false
+  tenants:
+    - { id: t1, namespaces: [t1-dev, t1-prod], port: 4321 }
+    - { id: t2, namespaces: [t2-dev, t2-prod], port: 4322 }
+    - { id: t3, namespaces: [t3-dev, t3-prod], port: 4323, logRules: { namespaced: true }, ruleNamespaces: [t3-prod] }
+    - { id: t4, namespaces: [t4-dev, t4-prod], port: 4324 }
+    - id: censuscare
+      logRules: { ecs: { enabled: true } }
+      receivers:
+        - name: dev
+          mode: ecs
+          environment: dev
+          port: 4400
+          htpasswdSecret: { name: censuscare-dev-otlp, key: htpasswd }
+          ecs:
+            accountId: "123456789012"
+            clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/censuscare-dev
+            serviceNames: [service-censuscare]
+tests:
+  - it: runs one sidecar for the opted-in tenant only
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraContainers, count: 1 }
+      - equal: { path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[0].name', value: rules-t3 }
+      - contains:
+          path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[0].env'
+          content: { name: NAMESPACE, value: t3-prod }
+      - contains:
+          path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[0].env'
+          content: { name: LABEL, value: loki_rule }
+      - contains:
+          path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[0].env'
+          content: { name: HEALTH_PORT, value: "8080" }
+  - it: mounts platform, the opted-in tenant and the ECS tenant
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumes
+          value:
+            - { name: rules-platform, configMap: { name: loki-rules-platform, optional: true } }
+            - { name: rules-0, emptyDir: {} }
+            - { name: rules-ecs-censuscare, configMap: { name: loki-rules-ecs-censuscare, optional: true } }
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts, count: 3 }
+  - it: overrides exist for the opted-in tenant and the ECS tenant only
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - exists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t3 }
+      - exists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.censuscare }
+      - notExists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t1 }
+      - notExists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t2 }
+      - notExists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t4 }
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t3.ruler_alertmanager_config.alert_relabel_configs
+          value:
+            - { action: keep, source_labels: [namespace], regex: '^(t3-dev|t3-prod)$' }
+            - { action: replace, target_label: tenant, replacement: t3 }
+  - it: renders the log rules addon
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-log-rules }
+    asserts:
+      - equal: { path: spec.source.helm.valuesObject.addon, value: logRules }
+  - it: addon renders Role and RoleBinding only in the opted-in rule namespace
+    template: templates/log-rules.yaml
+    set: { mode: addon, addon: logRules }
+    asserts:
+      - hasDocuments: { count: 4 }
+      - isKind: { of: Role }
+        documentIndex: 0
+      - equal: { path: metadata.namespace, value: t3-prod }
+        documentIndex: 0
+      - equal: { path: metadata.name, value: loki-rules-t3 }
+        documentIndex: 0
+      - isKind: { of: RoleBinding }
+        documentIndex: 1
+      - equal: { path: metadata.namespace, value: t3-prod }
+        documentIndex: 1
+      - isKind: { of: ConfigMap }
+        documentIndex: 2
+      - isKind: { of: PrometheusRule }
+        documentIndex: 3
+  - it: opt-in without an ECS tenant still renders the addon
+    set:
+      tenants:
+        - { id: t3, namespaces: [t3-dev, t3-prod], port: 4323, logRules: { namespaced: true }, ruleNamespaces: [t3-prod] }
+        - { id: t4, namespaces: [t4-dev, t4-prod], port: 4324 }
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-log-rules }
+    asserts:
+      - equal: { path: spec.source.helm.valuesObject.addon, value: logRules }
+  - it: namespaced opt-in cannot reach another tenant or namespace
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - notContains:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts
+          content: { name: rules-1, mountPath: /rules/t4, readOnly: true }
+      - notExists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t1 }
+      - notExists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t4 }
+      - notContains:
+          path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[0].env'
+          content: { name: NAMESPACE, value: t3-dev }
+      - contains:
+          path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[0].env'
+          content: { name: NAMESPACE, value: t3-prod }
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t3.ruler_alertmanager_config.alert_relabel_configs[0].regex
+          value: '^(t3-dev|t3-prod)$'
+  - it: rejects a non-boolean namespaced
+    template: templates/applications.yaml
+    set:
+      logRules.namespacedTenants: true
+      tenants:
+        - { id: a, namespaces: [a-dev], port: 4320, logRules: { namespaced: 'yes' }, ruleNamespaces: [a-dev] }
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant a logRules.namespaced must be a boolean' }
+  - it: rejects namespaced without namespaces
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - { id: a, port: 4320, logRules: { namespaced: true } }
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant a logRules.namespaced requires non-empty namespaces' }
+  - it: rejects namespaced without an explicit ruleNamespaces
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - { id: a, namespaces: [a-dev], port: 4320, logRules: { namespaced: true } }
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant a logRules.namespaced requires an explicit non-empty ruleNamespaces' }
+  - it: rejects namespaced when logRules is disabled
+    template: templates/applications.yaml
+    set:
+      logRules.enabled: false
+      tenants:
+        - { id: a, namespaces: [a-dev], port: 4320, logRules: { namespaced: true }, ruleNamespaces: [a-dev] }
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant a logRules.namespaced requires logRules.enabled true' }
+  - it: rejects an unknown logRules key
+    template: templates/applications.yaml
+    set:
+      logRules.namespacedTenants: true
+      tenants:
+        - { id: a, namespaces: [a-dev], port: 4320, logRules: { namespacedd: true } }
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant a logRules has unknown key namespacedd' }

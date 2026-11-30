@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.26.0 (2026-11-30)
+
+### Features
+
+* Add per-tenant `tenants[].logRules.namespaced` (bool, default absent, not in `values.yaml`). With `logRules.namespacedTenants: false` it enables the namespaced log rule path for that one tenant only: its `rules-<id>` sidecar, mount, override, and Role/RoleBinding in its `ruleNamespaces`. Other tenants stay off. Absent everywhere, renders are byte-identical to 0.24.0.
+* Rendering fails when `namespaced` is not a boolean, or is true without `logRules.enabled`, without `namespaces`, or without an explicit non-empty `ruleNamespaces`. `logRules.namespacedTenants: false` now needs an `ecs` or `namespaced` opt-in.
+* Add `files/tests/lint-namespaced-rules.sh` to check a tenant's rule files (static namespace label, `| k8s_namespace_name` pipeline filter, severity, limits). Opting in or changing `ruleNamespaces` restarts Loki once; later ConfigMap edits do not. Never revert the chart pin while the key is set.
+
 ## 0.25.0 (2026-11-30)
 
 ### Features

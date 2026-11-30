@@ -285,18 +285,44 @@ instrumentation:
 {{- toYaml $out -}}
 {{- end -}}
 
-{{/* Fail an ECS log rule opt-in that cannot be honored safely. Scope: root. */}}
+{{/* Ids of tenants whose namespaced log rule path is active: namespaces set, and the global knob on or the tenant opted in via logRules.namespaced. Scope: root. */}}
+{{- define "lgtm-stack.namespacedLogRuleTenants" -}}
+{{- $global := dig "namespacedTenants" true .Values.logRules -}}
+{{- $out := list -}}
+{{- range $tenant := .Values.tenants -}}
+{{- $rules := dict -}}
+{{- if kindIs "map" (get $tenant "logRules") -}}{{ $rules = $tenant.logRules }}{{- end -}}
+{{- if and $tenant.namespaces (or (eq $global true) (eq (toString (dig "namespaced" false $rules)) "true")) -}}
+{{- $out = append $out $tenant.id -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $out -}}
+{{- end -}}
+
+{{/* Fail a log rule opt-in that cannot be honored safely. Scope: root. */}}
 {{- define "lgtm-stack.validateEcsLogRules" -}}
+{{- $namespacedOptIns := 0 -}}
+{{- range $tenant := .Values.tenants -}}
+{{- if kindIs "map" (get $tenant "logRules") -}}{{- if eq (toString (dig "namespaced" false $tenant.logRules)) "true" -}}{{ $namespacedOptIns = add1 $namespacedOptIns }}{{- end -}}{{- end -}}
+{{- end -}}
 {{- if hasKey .Values.logRules "namespacedTenants" -}}
 {{- if not (kindIs "bool" .Values.logRules.namespacedTenants) -}}{{ fail "logRules.namespacedTenants must be a boolean" }}{{- end -}}
-{{- if and (not .Values.logRules.namespacedTenants) (empty (include "lgtm-stack.ecsLogRuleTenants" . | fromYamlArray)) -}}{{ fail "logRules.namespacedTenants false requires at least one tenant with logRules.ecs.enabled true" }}{{- end -}}
+{{- if and (not .Values.logRules.namespacedTenants) (empty (include "lgtm-stack.ecsLogRuleTenants" . | fromYamlArray)) (eq $namespacedOptIns 0) -}}{{ fail "logRules.namespacedTenants false requires at least one tenant with logRules.ecs.enabled true or logRules.namespaced true" }}{{- end -}}
 {{- end -}}
 {{- range $tenant := .Values.tenants -}}
 {{- if hasKey $tenant "logRules" -}}
 {{- $rules := $tenant.logRules -}}
 {{- if not (kindIs "map" $rules) -}}{{ fail (printf "tenant %s logRules must be an object" $tenant.id) }}{{- end -}}
 {{- range $key, $_ := $rules -}}
-{{- if ne $key "ecs" -}}{{ fail (printf "tenant %s logRules has unknown key %s" $tenant.id $key) }}{{- end -}}
+{{- if and (ne $key "ecs") (ne $key "namespaced") -}}{{ fail (printf "tenant %s logRules has unknown key %s" $tenant.id $key) }}{{- end -}}
+{{- end -}}
+{{- if hasKey $rules "namespaced" -}}
+{{- if not (kindIs "bool" $rules.namespaced) -}}{{ fail (printf "tenant %s logRules.namespaced must be a boolean" $tenant.id) }}{{- end -}}
+{{- if $rules.namespaced -}}
+{{- if not (eq $.Values.logRules.enabled true) -}}{{ fail (printf "tenant %s logRules.namespaced requires logRules.enabled true" $tenant.id) }}{{- end -}}
+{{- if empty $tenant.namespaces -}}{{ fail (printf "tenant %s logRules.namespaced requires non-empty namespaces" $tenant.id) }}{{- end -}}
+{{- if empty (get $tenant "ruleNamespaces") -}}{{ fail (printf "tenant %s logRules.namespaced requires an explicit non-empty ruleNamespaces" $tenant.id) }}{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if hasKey $rules "ecs" -}}
 {{- if not (kindIs "map" $rules.ecs) -}}{{ fail (printf "tenant %s logRules.ecs must be an object" $tenant.id) }}{{- end -}}
@@ -368,8 +394,9 @@ instrumentation:
 {{- $alertmanager := "http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093" }}
 {{- $index := 0 }}
 {{- /* Sidecars share the pod network, so the default health port 8080 collides for a second tenant. */}}
+{{- $namespacedIds := include "lgtm-stack.namespacedLogRuleTenants" $ | fromYamlArray }}
 {{- range $tenant := $v.tenants }}
-{{- if and $tenant.namespaces (dig "namespacedTenants" true $v.logRules) }}
+{{- if has $tenant.id $namespacedIds }}
 {{- $healthPort := add 8080 $index }}
 {{- $volume := printf "rules-%d" $index }}
 {{- $path := printf "/rules/%s" $tenant.id }}
