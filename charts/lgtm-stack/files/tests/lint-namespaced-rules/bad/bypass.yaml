@@ -1,0 +1,19 @@
+groups:
+  - name: bypass
+    rules:
+      - alert: OrBypass
+        expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="t3-prod" or k8s_namespace_name="t4-prod" [5m])) > 20'
+        for: 5m
+        labels:
+          severity: warning
+          namespace: t3-prod
+        annotations:
+          summary: 'ok {{ $value }}'
+      - alert: LabelsInAnnotation
+        expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="t3-prod" [5m])) > 20'
+        for: 5m
+        labels:
+          severity: warning
+          namespace: t3-prod
+        annotations:
+          summary: '{{ $value | printf "%s" $labels.detected_level }}'
