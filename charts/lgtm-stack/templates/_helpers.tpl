@@ -251,6 +251,10 @@ instrumentation:
 
 {{/* Fail an ECS log rule opt-in that cannot be honored safely. Scope: root. */}}
 {{- define "lgtm-stack.validateEcsLogRules" -}}
+{{- if hasKey .Values.logRules "namespacedTenants" -}}
+{{- if not (kindIs "bool" .Values.logRules.namespacedTenants) -}}{{ fail "logRules.namespacedTenants must be a boolean" }}{{- end -}}
+{{- if and (not .Values.logRules.namespacedTenants) (empty (include "lgtm-stack.ecsLogRuleTenants" . | fromYamlArray)) -}}{{ fail "logRules.namespacedTenants false requires at least one tenant with logRules.ecs.enabled true" }}{{- end -}}
+{{- end -}}
 {{- range $tenant := .Values.tenants -}}
 {{- if hasKey $tenant "logRules" -}}
 {{- $rules := $tenant.logRules -}}
@@ -295,7 +299,7 @@ instrumentation:
 {{- $index := 0 }}
 {{- /* Sidecars share the pod network, so the default health port 8080 collides for a second tenant. */}}
 {{- range $tenant := $v.tenants }}
-{{- if $tenant.namespaces }}
+{{- if and $tenant.namespaces (dig "namespacedTenants" true $v.logRules) }}
 {{- $healthPort := add 8080 $index }}
 {{- $volume := printf "rules-%d" $index }}
 {{- $path := printf "/rules/%s" $tenant.id }}
