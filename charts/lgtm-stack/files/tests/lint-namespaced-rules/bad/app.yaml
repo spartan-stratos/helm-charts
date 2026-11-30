@@ -1,0 +1,27 @@
+groups:
+  - name: app-errors
+    rules:
+      - alert: SelectorFilter
+        expr: 'sum(count_over_time({k8s_namespace_name="t3-prod"} |= "ERROR" [5m])) > 20'
+        labels:
+          severity: warning
+          namespace: t3-prod
+      - alert: ForeignNamespace
+        expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="t4-prod" |= "ERROR" [5m])) > 20'
+        labels:
+          severity: warning
+          namespace: t4-prod
+      - alert: BadSeverityAndLogContent
+        expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="t3-prod" |= "ERROR" [5m])) > 20'
+        labels:
+          severity: page
+          namespace: t3-prod
+        annotations:
+          description: 'last line {{ $labels.detected_level }}'
+      - alert: UnfilteredSubQuery
+        expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="t3-prod" [5m])) + sum(count_over_time({service_name="api"} [5m])) > 20'
+        labels:
+          severity: warning
+          namespace: t3-prod
+      - record: not_an_alert
+        expr: 'sum(rate({service_name="api"} [5m]))'
