@@ -1,0 +1,154 @@
+suite: Loki rule ConfigMaps
+templates:
+  - templates/loki-rules.yaml
+release:
+  name: alerts
+  namespace: tenant-prod
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: renders nothing with logRules absent
+    set:
+      logRules: null
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: renders nothing with an explicit empty list
+    set:
+      logRules.configMaps: []
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: preserves opaque rule content and uses the release namespace
+    set:
+      logRules.configMaps:
+        - name: api
+          groups:
+            - name: logs
+              interval: 1m
+              rules:
+                - alert: Errors
+                  expr: |-
+                    sum(count_over_time({app="api"} | k8s_namespace_name="tenant-prod" [5m])) > 0
+                  annotations:
+                    summary: '{{ $labels.pod }} ${NAMESPACE}'
+    asserts:
+      - hasDocuments: {count: 1}
+      - isKind: {of: ConfigMap}
+      - equal:
+          path: metadata.name
+          value: alerts-loki-rules-api
+      - equal:
+          path: metadata.namespace
+          value: tenant-prod
+      - equal:
+          path: metadata.labels.loki_rule
+          value: "1"
+      - equal:
+          path: data
+          value:
+            api.yaml: |
+              groups:
+                - interval: 1m
+                  name: logs
+                  rules:
+                  - alert: Errors
+                    annotations:
+                      summary: '{{ $labels.pod }} ${NAMESPACE}'
+                    expr: sum(count_over_time({app="api"} | k8s_namespace_name="tenant-prod" [5m]))
+                      > 0
+  - it: honours explicit namespace
+    set:
+      logRules.configMaps:
+        - name: api
+          namespace: other-prod
+          groups: [{name: logs, rules: [{expr: up}]}]
+    asserts:
+      - equal: {path: metadata.namespace, value: other-prod}
+  - it: renders two independent ConfigMaps
+    set:
+      logRules.configMaps:
+        - name: api
+          groups: [{name: logs, rules: [{expr: up}]}]
+        - name: worker
+          groups: [{name: logs, rules: [{expr: down}]}]
+    asserts:
+      - hasDocuments: {count: 2}
+      - documentIndex: 0
+        equal:
+          path: metadata.name
+          value: alerts-loki-rules-api
+      - documentIndex: 1
+        equal:
+          path: metadata.name
+          value: alerts-loki-rules-worker
+  - it: rejects unknown logRules keys
+    set:
+      logRules.typo: true
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules: unknown key typo'}
+  - it: rejects unknown item keys
+    set:
+      logRules.configMaps: [{name: api, typo: true}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): unknown key typo'}
+  - it: rejects invalid DNS label
+    set:
+      logRules.configMaps: [{name: Api_bad}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (Api_bad): name must be a DNS-1123 label of at most 40 characters'}
+  - it: rejects names longer than 40 characters
+    set:
+      logRules.configMaps: [{name: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa): name must be a DNS-1123 label of at most 40 characters'}
+  - it: rejects missing names
+    set:
+      logRules.configMaps: [{groups: []}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (): name must be a DNS-1123 label of at most 40 characters'}
+  - it: rejects duplicate names
+    set:
+      logRules.configMaps:
+        - name: api
+          groups: [{name: logs, rules: [{expr: up}]}]
+        - name: api
+          groups: [{name: logs, rules: [{expr: down}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[1] (api): duplicate name'}
+  - it: rejects empty groups
+    set:
+      logRules.configMaps: [{name: api, groups: []}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): groups must be a non-empty list'}
+  - it: rejects missing groups
+    set:
+      logRules.configMaps: [{name: api}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): groups must be a non-empty list'}
+  - it: rejects groups without names
+    set:
+      logRules.configMaps: [{name: api, groups: [{rules: [{expr: up}]}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): group[0] must have a name and non-empty rules list'}
+  - it: rejects groups without rules
+    set:
+      logRules.configMaps: [{name: api, groups: [{name: logs}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): group[0] must have a name and non-empty rules list'}
+  - it: rejects empty rules
+    set:
+      logRules.configMaps: [{name: api, groups: [{name: logs, rules: []}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): group[0] must have a name and non-empty rules list'}
+  - it: rejects monitoring namespace
+    set:
+      logRules.configMaps: [{name: api, namespace: monitoring}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): namespace must not be monitoring'}
+  - it: rejects monitoring release namespace
+    release:
+      namespace: monitoring
+    set:
+      logRules.configMaps: [{name: api}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logRules.configMaps[0] (api): namespace must not be monitoring'}

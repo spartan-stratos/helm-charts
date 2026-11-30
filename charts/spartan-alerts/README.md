@@ -258,6 +258,36 @@ groups:
           summary: "{{ $labels.pod }} is down"
 ```
 
+### Loki Rule ConfigMaps
+
+Set `logRules.configMaps` to deliver plain Loki rules through the existing platform alerts Application.
+The default `[]` renders no ConfigMaps. Each item creates `<release name>-loki-rules-<name>` with label `loki_rule: "1"`
+and one data key `<name>.yaml` containing the `groups` list. Rules retain literal tokens and template strings.
+
+```yaml
+logRules:
+  configMaps:
+    - name: api-errors
+      namespace: tenant-prod
+      groups:
+        - name: api
+          rules:
+            - alert: ApiErrors
+              expr: 'sum(count_over_time({service_name="api"} | k8s_namespace_name="tenant-prod" |= "error" [5m])) > 10'
+              labels:
+                namespace: tenant-prod
+                severity: warning
+```
+
+Names must be unique DNS-1123 labels, at most 40 characters. Namespace defaults to the release namespace;
+`monitoring` is forbidden, including as the default. This is an exception to the release-namespace rule above.
+Each item needs a non-empty groups list; every group needs a name and non-empty rules list.
+Unknown keys on `logRules` or an item fail rendering.
+
+ConfigMaps do nothing unless a Loki rules sidecar watches the target namespace.
+The namespace label and pipeline filter inside the rules are the tenant's responsibility and are not validated here.
+Removing an item prunes its ConfigMap when the Application prunes resources.
+
 ### External Secrets Example
 
 Replace the ARN placeholders with your secret and a role permitted to read it. The secret value must contain the webhook URL.

@@ -1,0 +1,68 @@
+{{- $logRules := default (dict) .Values.logRules -}}
+{{- if not (kindIs "map" $logRules) -}}
+{{- fail "logRules: must be a map" -}}
+{{- end -}}
+{{- range $key, $_ := $logRules -}}
+{{- if ne $key "configMaps" -}}
+{{- fail (printf "logRules: unknown key %s" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- $items := default (list) $logRules.configMaps -}}
+{{- if not (kindIs "slice" $items) -}}
+{{- fail "logRules.configMaps: must be a list" -}}
+{{- end -}}
+{{- $seen := dict -}}
+{{- range $index, $item := $items -}}
+{{- $context := printf "logRules.configMaps[%d]" $index -}}
+{{- if not (kindIs "map" $item) -}}
+{{- fail (printf "%s: must be a map" $context) -}}
+{{- end -}}
+{{- $name := default "" $item.name -}}
+{{- $context = printf "%s (%v)" $context $name -}}
+{{- range $key, $_ := $item -}}
+{{- if not (has $key (list "name" "namespace" "groups")) -}}
+{{- fail (printf "%s: unknown key %s" $context $key) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (kindIs "string" $name) -}}
+{{- fail (printf "%s: name must be a DNS-1123 label of at most 40 characters" $context) -}}
+{{- end -}}
+{{- if or (gt (len $name) 40) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $name)) -}}
+{{- fail (printf "%s: name must be a DNS-1123 label of at most 40 characters" $context) -}}
+{{- end -}}
+{{- if hasKey $seen $name -}}
+{{- fail (printf "%s: duplicate name" $context) -}}
+{{- end -}}
+{{- $_ := set $seen $name true -}}
+{{- $namespace := default $.Release.Namespace $item.namespace -}}
+{{- if eq $namespace "monitoring" -}}
+{{- fail (printf "%s: namespace must not be monitoring" $context) -}}
+{{- end -}}
+{{- if or (not (kindIs "slice" $item.groups)) (empty $item.groups) -}}
+{{- fail (printf "%s: groups must be a non-empty list" $context) -}}
+{{- end -}}
+{{- range $groupIndex, $group := $item.groups -}}
+{{- if not (kindIs "map" $group) -}}
+{{- fail (printf "%s: group[%d] must have a name and non-empty rules list" $context $groupIndex) -}}
+{{- end -}}
+{{- if or (empty $group.name) (not (kindIs "slice" $group.rules)) (empty $group.rules) -}}
+{{- fail (printf "%s: group[%d] must have a name and non-empty rules list" $context $groupIndex) -}}
+{{- end -}}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "spartan-alerts.lokiRulesName" (dict "root" $ "name" $name) | quote }}
+  namespace: {{ $namespace | quote }}
+  labels:
+    app.kubernetes.io/name: {{ $.Chart.Name | quote }}
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service | quote }}
+    helm.sh/chart: {{ printf "%s-%s" $.Chart.Name $.Chart.Version | replace "+" "_" | quote }}
+    loki_rule: "1"
+data:
+  {{ printf "%s.yaml" $name | quote }}: |
+    groups:
+{{ toYaml $item.groups | indent 6 }}
+{{- end }}

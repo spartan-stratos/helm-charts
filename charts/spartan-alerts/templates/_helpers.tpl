@@ -1,3 +1,7 @@
+{{- define "spartan-alerts.lokiRulesName" -}}
+{{- printf "%s-loki-rules-%s" .root.Release.Name .name -}}
+{{- end -}}
+
 {{- define "spartan-alerts.short" -}}
 {{- default (trimPrefix "service-" .Values.service.name) .Values.service.short -}}
 {{- end -}}
