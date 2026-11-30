@@ -22,6 +22,124 @@ helm install alerts ./charts/spartan-alerts -n notifications --create-namespace 
 
 All objects use the release namespace. Without external secret synchronization, create the webhook Secret there before sending alerts.
 
+## New tenant
+
+Keep alert values in the workload repository. The platform supplies the service identity,
+environment, namespace and webhook Secret references; values files contain no webhook values.
+
+| File | Purpose |
+| --- | --- |
+| `helm/alerts/values.yaml` | Shared catalogue sources, workloads and overrides |
+| `helm/alerts/values-dev.yaml`, `values-prod.yaml` | Environment overrides, merged after shared values |
+| `tests/rules.test.yaml` | Optional consumer promtool tests |
+| `.github/workflows/alerts.yml` | Pull-request validation using the reusable workflow |
+
+Start with one Deployment in `helm/alerts/values.yaml`:
+
+```yaml
+service:
+  name: api
+catalogue:
+  enabled: true
+  workloads:
+    - name: api
+      container: api
+      podRegex: '^api-[a-z0-9]{9,10}-[a-z0-9]{5}$'
+```
+
+Replace the container and Deployment names with actual rendered values. Match the whole pod name,
+including the ReplicaSet hash and pod suffix. A broad `api-.*` also matches hook Jobs that reuse the
+application container name. Check actual pod names; other controllers use different naming patterns.
+
+For five Deployments, use this complete example instead:
+
+```yaml
+service:
+  name: api
+catalogue:
+  enabled: true
+  workloads:
+    - name: api
+      container: api
+      podRegex: '^api-[a-z0-9]{9,10}-[a-z0-9]{5}$'
+    - name: worker-a
+      container: worker-a
+      podRegex: '^worker-a-[a-z0-9]{9,10}-[a-z0-9]{5}$'
+    - name: worker-b
+      container: worker-b
+      podRegex: '^worker-b-[a-z0-9]{9,10}-[a-z0-9]{5}$'
+    - name: voice
+      container: voice
+      podRegex: '^voice-[a-z0-9]{9,10}-[a-z0-9]{5}$'
+      overrides:
+        NoReadyPods: {enabled: false}
+    - name: bench
+      container: bench
+      podRegex: '^bench-[a-z0-9]{9,10}-[a-z0-9]{5}$'
+      overrides:
+        NoReadyPods: {enabled: false}
+```
+
+Here voice and bench may scale to zero (`minReplicas: 0` in their workload configuration).
+Disable `NoReadyPods` only for those workloads; keep it for always-on workloads.
+The chart does not read replica settings. This rule checks Running phase, not readiness, and is
+silent when matching series are absent; it is not a complete absence detector.
+
+Put environment differences in `helm/alerts/values-dev.yaml`, for example:
+
+```yaml
+env: dev
+catalogue:
+  overrides:
+    HttpP95Slow: {threshold: 2}
+```
+
+Create the prod file with its intended overrides. Enable sources only after their required series
+are visible; see [New Source Prerequisites](#new-source-prerequisites).
+Request this platform registry fragment under the tenant environment's `lgtm.alerts` block:
+
+```json
+{
+  "lgtm": {
+    "alerts": {
+      "chart_version": "0.6.3",
+      "values_revision": "main"
+    }
+  }
+}
+```
+
+This is registry configuration, not Helm values. Select a published chart version and the workload
+repository's `master`, `main` or `v*` release revision. The platform supplies repository wiring,
+values paths and webhook Secret references. Registration alone does not prove alert delivery.
+
+Validate both merged environments on pull requests. Replace both SHA placeholders with the same
+full chart release commit SHA and replace the namespaces with the real release namespaces:
+
+```yaml
+name: Alert rules
+on: pull_request
+jobs:
+  alerts:
+    strategy:
+      matrix:
+        env: [dev, prod]
+    permissions:
+      contents: read
+    uses: spartan-stratos/helm-charts/.github/workflows/_spartan-alerts-check.yml@<40-char-sha>
+    with:
+      helm-charts-ref: <40-char-sha>
+      values-files: |
+        helm/alerts/values.yaml
+        helm/alerts/values-${{ matrix.env }}.yaml
+      namespace: example-${{ matrix.env }}
+      service-names: api
+```
+
+Add `tests-file: tests/rules.test.yaml` only when that file exists. The workflow renders the pinned
+chart, checks selector scope and validates merged rules with promtool. After deployment, verify
+tenant-visible series and a sanctioned alert's actual delivery to the intended channel.
+
 ## Configuration
 
 | Key | Default | Description |
