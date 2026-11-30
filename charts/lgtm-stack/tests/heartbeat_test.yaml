@@ -274,6 +274,25 @@ tests:
       - failedTemplate:
           errorPattern: "must be a positive duration"
 
+  - it: "rejects repeatInterval units out of order"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns", repeatInterval: 1s5m }
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a positive duration"
+
+  - it: "accepts a compound repeatInterval"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns", repeatInterval: 1m30s }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].repeatInterval
+          value: 1m30s
+
   - it: "rejects a malformed repeatInterval"
     template: templates/applications.yaml
     set:

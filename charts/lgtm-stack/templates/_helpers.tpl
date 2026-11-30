@@ -308,7 +308,7 @@ instrumentation:
 {{- if ne (index $topic 1) (index $role 1) -}}{{ fail "alerting.heartbeat.topicArn and roleArn must be in the same AWS partition" }}{{- end -}}
 {{- if ne (index $topic 4) (index $role 4) -}}{{ fail "alerting.heartbeat.topicArn and roleArn must belong to the same AWS account" }}{{- end -}}
 {{- $interval := toString (dig "repeatInterval" "5m" $hb) -}}
-{{- if or (not (regexMatch "^([0-9]+(ms|s|m|h|d|w|y))+$" $interval)) (not (regexMatch "[1-9]" $interval)) -}}{{ fail "alerting.heartbeat.repeatInterval must be a positive duration such as 5m" }}{{- end -}}
+{{- if or (not (regexMatch "^([0-9]+y)?([0-9]+w)?([0-9]+d)?([0-9]+h)?([0-9]+m)?([0-9]+s)?([0-9]+ms)?$" $interval)) (not (regexMatch "[1-9]" $interval)) -}}{{ fail "alerting.heartbeat.repeatInterval must be a positive duration such as 5m" }}{{- end -}}
 {{- $sa := dig "alertmanager" "serviceAccount" dict .Values.components.kubePrometheusStack.values -}}
 {{- if eq (dig "create" true $sa) false -}}{{ fail "alerting.heartbeat.enabled needs the Alertmanager ServiceAccount: components.kubePrometheusStack.values.alertmanager.serviceAccount.create must not be false" }}{{- end -}}
 {{- $existing := dig "annotations" "eks.amazonaws.com/role-arn" "" $sa -}}
