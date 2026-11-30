@@ -88,7 +88,10 @@ for path in files:
                     err(path, expr_node, 'every stream selector needs the pipeline filter | k8s_namespace_name="%s" right after it' % ns)
             for scope, block in (("annotation", fields.get("annotations")), ("label", fields.get("labels"))):
                 for key, value in mapping(block).items():
-                    text = scalar(value) or ""
+                    if key == "<<" or scalar(value) is None:
+                        err(path, value, "%s %s must be a plain string (no merge keys or nested values)" % (scope, key))
+                        continue
+                    text = scalar(value)
                     for action in re.findall(r"\{\{(.*?)\}\}", text, re.S):
                         if re.search(r"\$(labels|externalLabels)\b", action) or not re.match(r"\s*\$value\b(?!\w)", action):
                             err(path, value, "%s %s may template only $value (counts and thresholds), found {{%s}}" % (scope, key, action.strip()))
