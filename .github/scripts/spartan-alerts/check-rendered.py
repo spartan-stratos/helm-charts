@@ -54,7 +54,9 @@ def check(docs, namespace, services):
             continue
         kind, meta = doc.get('kind'), doc.get('metadata', {})
         name = f"{kind}/{meta.get('name')}"
-        if (doc.get('apiVersion'), kind) not in allowed:
+        loki_rules = (doc.get('apiVersion') == 'v1' and kind == 'ConfigMap' and
+                      (meta.get('labels') or {}).get('loki_rule') == '1')
+        if (doc.get('apiVersion'), kind) not in allowed and not loki_rules:
             errors.append(f'{name}: kind not allowed')
             continue
         if meta.get('namespace') != namespace:
