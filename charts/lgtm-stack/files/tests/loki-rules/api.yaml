@@ -1,0 +1,25 @@
+groups:
+  - name: example-api-errors
+    interval: 1m
+    rules:
+      - alert: ExampleApiRateLimited
+        expr: 'sum(count_over_time({service_name="example-api", deployment_environment="dev"} |= "rate limited" [1h])) > 0'
+        for: 0m
+        labels:
+          severity: warning
+          env: dev
+          service: example-api
+        annotations:
+          summary: '{{ $value }} rate limited calls in 1h; expected 0.'
+  - name: example-api-startup
+    interval: 1m
+    rules:
+      - alert: ExampleApiStartupFailed
+        expr: 'sum(count_over_time({service_name="example-api", deployment_environment="dev"} |= "startup failed" [1h])) > 0'
+        for: 0m
+        labels:
+          severity: critical
+          env: dev
+          service: example-api
+        annotations:
+          summary: '{{ $value }} startup failures in 1h; expected 0.'
