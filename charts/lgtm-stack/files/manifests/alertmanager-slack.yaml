@@ -26,6 +26,7 @@ spec:
     groupInterval: 5m
     repeatInterval: 4h
     routes:
+      __WATCHDOG_HEARTBEAT_ROUTE__
       - receiver: slack
         continue: true
         matchers:
@@ -37,6 +38,7 @@ spec:
       __SLACK_UNROUTED_NULL_ROUTE__
   receivers:
     - name: "null"
+    __WATCHDOG_HEARTBEAT_RECEIVER__
     - name: slack
       slackConfigs:
         - apiURL:

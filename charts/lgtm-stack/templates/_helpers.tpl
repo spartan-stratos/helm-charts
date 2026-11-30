@@ -283,6 +283,39 @@ instrumentation:
 {{- end -}}
 {{- end -}}
 
+{{/* "true" when alerting.heartbeat.enabled is set; default off. Scope: root. */}}
+{{- define "lgtm-stack.heartbeatEnabled" -}}
+{{- $e := dig "heartbeat" "enabled" false .Values.alerting -}}
+{{- if not (kindIs "bool" $e) -}}{{ fail "alerting.heartbeat.enabled must be a boolean" }}{{- end -}}
+{{- if $e -}}true{{- end -}}
+{{- end -}}
+
+{{/* Watchdog heartbeat to SNS: reject an unusable configuration before it renders. A no-op while disabled. Scope: root. */}}
+{{- define "lgtm-stack.validateHeartbeat" -}}
+{{- if include "lgtm-stack.heartbeatEnabled" . -}}
+{{- $hb := .Values.alerting.heartbeat -}}
+{{- if not (eq (dig "slack" "enabled" false .Values.alerting) true) -}}{{ fail "alerting.heartbeat.enabled requires alerting.slack.enabled true: the Watchdog route must live in the global slack AlertmanagerConfig, a namespaced one would never match the cluster-wide Watchdog" }}{{- end -}}
+{{- range $k := list "topicArn" "region" "roleArn" -}}
+{{- if not (kindIs "string" (index $hb $k)) -}}{{ fail (printf "alerting.heartbeat.%s is required when alerting.heartbeat.enabled is true" $k) }}{{- end -}}
+{{- if empty (index $hb $k) -}}{{ fail (printf "alerting.heartbeat.%s is required when alerting.heartbeat.enabled is true" $k) }}{{- end -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z]{2}(-[a-z]+)+-[0-9]+$" $hb.region) -}}{{ fail "alerting.heartbeat.region must be an AWS region such as eu-west-1" }}{{- end -}}
+{{- if not (regexMatch "^arn:(aws|aws-cn|aws-us-gov):sns:[a-z]{2}(-[a-z]+)+-[0-9]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}(\\.fifo)?$" $hb.topicArn) -}}{{ fail "alerting.heartbeat.topicArn must be an SNS topic ARN" }}{{- end -}}
+{{- if not (regexMatch "^arn:(aws|aws-cn|aws-us-gov):iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$" $hb.roleArn) -}}{{ fail "alerting.heartbeat.roleArn must be an IAM role ARN" }}{{- end -}}
+{{- $topic := splitList ":" $hb.topicArn -}}
+{{- $role := splitList ":" $hb.roleArn -}}
+{{- if ne (index $topic 3) $hb.region -}}{{ fail "alerting.heartbeat.region must equal the region of alerting.heartbeat.topicArn" }}{{- end -}}
+{{- if ne (index $topic 1) (index $role 1) -}}{{ fail "alerting.heartbeat.topicArn and roleArn must be in the same AWS partition" }}{{- end -}}
+{{- if ne (index $topic 4) (index $role 4) -}}{{ fail "alerting.heartbeat.topicArn and roleArn must belong to the same AWS account" }}{{- end -}}
+{{- $interval := toString (dig "repeatInterval" "5m" $hb) -}}
+{{- if or (not (regexMatch "^([0-9]+(ms|s|m|h|d|w|y))+$" $interval)) (not (regexMatch "[1-9]" $interval)) -}}{{ fail "alerting.heartbeat.repeatInterval must be a positive duration such as 5m" }}{{- end -}}
+{{- $sa := dig "alertmanager" "serviceAccount" dict .Values.components.kubePrometheusStack.values -}}
+{{- if eq (dig "create" true $sa) false -}}{{ fail "alerting.heartbeat.enabled needs the Alertmanager ServiceAccount: components.kubePrometheusStack.values.alertmanager.serviceAccount.create must not be false" }}{{- end -}}
+{{- $existing := dig "annotations" "eks.amazonaws.com/role-arn" "" $sa -}}
+{{- if and $existing (ne (toString $existing) $hb.roleArn) -}}{{ fail "components.kubePrometheusStack.values.alertmanager.serviceAccount.annotations eks.amazonaws.com/role-arn conflicts with alerting.heartbeat.roleArn" }}{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Settings this chart derives from the top-level values, per component: (list $ key) */}}
 {{- define "lgtm-stack.generated" -}}
 {{- $ := index . 0 -}}
@@ -371,6 +404,12 @@ alertmanager:
     # The platform route must receive alerts from every namespace.
     alertmanagerConfiguration:
       name: slack
+{{- end }}
+{{- if include "lgtm-stack.heartbeatEnabled" $ }}
+  # IRSA: the pod's web identity supplies the SNS credentials; the receiver sets only the region
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: {{ $v.alerting.heartbeat.roleArn | quote }}
 {{- end }}
 {{- else if eq $key "grafana" }}
 {{- if include "lgtm-stack.hasTenantDashboards" $ }}
