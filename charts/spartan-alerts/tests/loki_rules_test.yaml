@@ -18,7 +18,7 @@ tests:
       logRules.configMaps: []
     asserts:
       - hasDocuments: {count: 0}
-  - it: preserves opaque rule content and uses the release namespace
+  - it: expands tokens in rule content and uses the release namespace
     set:
       logRules.configMaps:
         - name: api
@@ -53,7 +53,7 @@ tests:
                   rules:
                   - alert: Errors
                     annotations:
-                      summary: '{{ $labels.pod }} ${NAMESPACE}'
+                      summary: '{{ $labels.pod }} tenant-prod'
                     expr: sum(count_over_time({app="api"} | k8s_namespace_name="tenant-prod" [5m]))
                       > 0
   - it: honours explicit namespace

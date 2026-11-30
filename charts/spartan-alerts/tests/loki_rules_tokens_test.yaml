@@ -1,0 +1,144 @@
+suite: Loki rule group tokens
+templates:
+  - templates/loki-rules.yaml
+release:
+  name: alerts
+  namespace: tenant-dev
+set:
+  service.name: service-example
+  env: dev
+  workloadCluster: cluster-test
+  grafanaUrl: https://grafana.example.test
+  slack.secretName: webhook-test
+  slack.channel: alerts-test
+  catalogue.runbookUrl: https://docs.example.test/runbook
+tests:
+  - it: expands every supported token across group names labels and expressions
+    set:
+      logRules.configMaps:
+        - name: api
+          groups:
+            - name: 'talkvela-log-signals-${ENV}'
+              rules:
+                - alert: Errors
+                  expr: 'count_over_time({service="${SERVICE_NAME}"} | k8s_namespace_name="${NAMESPACE}" [5m]) > 0'
+                  labels:
+                    namespace: '${NAMESPACE}'
+                    short: '${SERVICE_SHORT}'
+                    env: '${ENV}'
+                    cluster: '${CLUSTER_NAME}'
+                    secret: '${ALERT_SLACK_SECRET}'
+                    channel: '${ALERT_SLACK_CHANNEL}'
+                  annotations:
+                    dashboard: '${GRAFANA_URL}/d/test'
+                    runbook: '${RUNBOOK_URL}#errors'
+                    summary: '{{ $labels.pod }}'
+    asserts:
+      - equal:
+          path: data["api.yaml"]
+          value: |
+            groups:
+              - name: talkvela-log-signals-dev
+                rules:
+                - alert: Errors
+                  annotations:
+                    dashboard: https://grafana.example.test/d/test
+                    runbook: https://docs.example.test/runbook#errors
+                    summary: '{{ $labels.pod }}'
+                  expr: count_over_time({service="service-example"} | k8s_namespace_name="tenant-dev"
+                    [5m]) > 0
+                  labels:
+                    channel: alerts-test
+                    cluster: cluster-test
+                    env: dev
+                    namespace: tenant-dev
+                    secret: webhook-test
+                    short: example
+  - it: preserves hash-prefixed token values in group names labels and expressions
+    set:
+      slack.channel: '#alerts'
+      logRules.configMaps:
+        - name: api
+          groups:
+            - name: '${ALERT_SLACK_CHANNEL}'
+              rules:
+                - expr: '${ALERT_SLACK_CHANNEL}'
+                  labels:
+                    channel: '${ALERT_SLACK_CHANNEL}'
+    asserts:
+      - equal:
+          path: data["api.yaml"]
+          value: |
+            groups:
+              - name: '#alerts'
+                rules:
+                - expr: '#alerts'
+                  labels:
+                    channel: '#alerts'
+  - it: preserves colon-space token values in group names labels and expressions
+    set:
+      slack.channel: 'team: alerts'
+      logRules.configMaps:
+        - name: api
+          groups:
+            - name: '${ALERT_SLACK_CHANNEL}'
+              rules:
+                - expr: '${ALERT_SLACK_CHANNEL}'
+                  labels:
+                    channel: '${ALERT_SLACK_CHANNEL}'
+    asserts:
+      - equal:
+          path: data["api.yaml"]
+          value: |
+            groups:
+              - name: 'team: alerts'
+                rules:
+                - expr: 'team: alerts'
+                  labels:
+                    channel: 'team: alerts'
+  - it: names the groups field for an unknown token
+    set:
+      logRules.configMaps:
+        - name: api
+          groups: [{name: logs, rules: [{expr: '${BOGUS}'}]}]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'logRules.configMaps[0] (api).groups: unknown group token: ${BOGUS}'
+  - it: names the groups field for an empty token value
+    set:
+      env: ''
+      logRules.configMaps:
+        - name: api
+          groups: [{name: 'logs-${ENV}', rules: [{expr: up}]}]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'logRules.configMaps[0] (api).groups: empty group token: ${ENV}'
+  - it: preserves token-free rule bytes and literal template expressions
+    set:
+      logRules.configMaps:
+        - name: api
+          groups:
+            - name: logs
+              interval: 1m
+              limit: 5
+              rules:
+                - alert: Errors
+                  expr: up
+                  labels: {namespace: tenant-dev}
+                  annotations:
+                    summary: '{{ $labels.pod }} ${1}'
+    asserts:
+      - equal:
+          path: data["api.yaml"]
+          value: |
+            groups:
+              - interval: 1m
+                limit: 5
+                name: logs
+                rules:
+                - alert: Errors
+                  annotations:
+                    summary: '{{ $labels.pod }} ${1}'
+                  expr: up
+                  labels:
+                    namespace: tenant-dev

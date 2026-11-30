@@ -283,6 +283,7 @@ Names must be unique DNS-1123 labels, at most 40 characters. Namespace defaults 
 `monitoring` is forbidden, including as the default. This is an exception to the release-namespace rule above.
 Each item needs a non-empty groups list; every group needs a name and non-empty rules list.
 Unknown keys on `logRules` or an item fail rendering.
+`logRules.configMaps[].groups` expands the same tokens as consumer `groups` in names, labels and expressions; unknown or empty tokens fail rendering and name the groups field.
 
 ConfigMaps do nothing unless a Loki rules sidecar watches the target namespace.
 The namespace label and pipeline filter inside the rules are the tenant's responsibility and are not validated here.

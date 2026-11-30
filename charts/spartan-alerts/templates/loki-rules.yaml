@@ -64,5 +64,13 @@ metadata:
 data:
   {{ printf "%s.yaml" $name | quote }}: |
     groups:
-{{ toYaml $item.groups | indent 6 }}
+{{- $groups := toYaml $item.groups -}}
+{{- if regexMatch `\$\{[A-Z][A-Z0-9_]*\}` $groups -}}
+{{- $tokens := include "spartan-alerts.tokens" $ | fromJson -}}
+{{- range $token, $value := $tokens -}}
+{{- $_ := set $tokens $token ($value | toJson | trimPrefix "\"" | trimSuffix "\"") -}}
+{{- end -}}
+{{- $groups = include "spartan-alerts.expand" (dict "text" (toJson $item.groups) "tokens" $tokens "field" (printf "%s.groups" $context)) | fromJsonArray | toYaml -}}
+{{- end }}
+{{ $groups | indent 6 }}
 {{- end }}

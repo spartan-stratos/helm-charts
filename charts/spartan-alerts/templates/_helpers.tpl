@@ -24,10 +24,12 @@
 
 {{- define "spartan-alerts.expand" -}}
 {{- $text := .text | toString -}}
+{{- $context := "" -}}
+{{- if .field -}}{{- $context = printf "%s: " .field -}}{{- end -}}
 {{- range $token := regexFindAll `\$\{[A-Z][A-Z0-9_]*\}` $text -1 | uniq -}}
-{{- if not (hasKey $.tokens $token) -}}{{- fail (printf "unknown group token: %s" $token) -}}{{- end -}}
+{{- if not (hasKey $.tokens $token) -}}{{- fail (printf "%sunknown group token: %s" $context $token) -}}{{- end -}}
 {{- $value := index $.tokens $token -}}
-{{- if empty $value -}}{{- fail (printf "empty group token: %s" $token) -}}{{- end -}}
+{{- if empty $value -}}{{- fail (printf "%sempty group token: %s" $context $token) -}}{{- end -}}
 {{- $text = replace $token $value $text -}}
 {{- end -}}
 {{- $text -}}
