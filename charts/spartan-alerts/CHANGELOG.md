@@ -2,6 +2,14 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.7.0 (2026-11-30)
+
+### Features
+
+* Add opt-in `logRules.configMaps` for plain Loki rule groups labelled `loki_rule: "1"`. Empty by default; existing resources stay unchanged.
+* ConfigMaps do nothing unless a Loki rules sidecar watches the target namespace.
+* Removing an item prunes its ConfigMap when the alerts Application prunes resources.
+
 ## 0.6.3 (2026-11-29)
 
 ### Bug Fixes

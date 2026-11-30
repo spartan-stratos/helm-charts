@@ -18,6 +18,8 @@ externalSecrets:
   serviceAccount: alert-secrets
   roleArn: ""
 groups: []
+logRules:
+  configMaps: []
 catalogue:
   enabled: false
   alertPrefix: ""
