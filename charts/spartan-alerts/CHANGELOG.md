@@ -6,6 +6,7 @@ All notable changes to this chart will be documented in this file.
 
 ### Bug Fixes
 
+* Preserve YAML-special characters in expanded log rule tokens without changing token-free rule output.
 * Expand all supported group tokens in `logRules.configMaps[].groups`, including group names, labels and expressions. Literal `${NAME}` tokens in logRules are no longer passed through. Unknown or empty tokens fail rendering and name the groups field. Rules without tokens retain their rendered content.
 
 ## 0.7.1 (2026-11-30)
