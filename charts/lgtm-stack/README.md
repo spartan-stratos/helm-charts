@@ -126,7 +126,7 @@ Before the first sync, the target cluster needs the `gp3-enc-retain` StorageClas
 | `lgtm-grafana` | 40 | `grafana` + `presets/grafana.yaml` (+ `grafana-sso-<provider>.yaml`) |
 | `lgtm-dashboards` | 41 | Dashboard ConfigMaps from `files/dashboards/` |
 | `lgtm-project` | 42 | The project folder: its dashboards and rules (only with `project.enabled`) |
-| `lgtm-log-rules` | 49 | Tenant rule ConfigMap read permissions, platform canary and ruler health alerts (only with `logRules.enabled` and tenant namespaces) |
+| `lgtm-log-rules` | 49 | Tenant rule ConfigMap read permissions, platform canary and ruler health alerts, plus `LokiEcsLogRulesNotLoaded` per ECS opt-in tenant (only with `logRules.enabled` and tenant namespaces or an ECS opt-in) |
 | `lgtm-loki` | 50 | `loki` + `presets/loki.yaml` |
 | `lgtm-grafana-datasources` | 51 | Loki and Tempo datasource ConfigMaps |
 | `lgtm-alloy` | 52 | `alloy` + `presets/alloy.yaml` |
@@ -166,6 +166,7 @@ default. Lists are replaced, not appended.
 | `logRules.sidecar.resources` | requests: 10m CPU, 64Mi; memory limit: 128Mi | Resources per tenant sidecar |
 | `logRules.limits.maxRuleGroupsPerTenant` / `.maxRulesPerRuleGroup` | `10` / `10` | Maximum groups per tenant and rules per group |
 | `tenants[].ruleNamespaces` | tenant's `namespaces` | Subset containing rule ConfigMaps on the Loki cluster |
+| `tenants[].logRules.ecs.enabled` | `false` | Load Loki rules for an ECS-only tenant from ConfigMap `loki-rules-ecs-<id>` in the stack namespace. Requires `logRules.enabled`, no `namespaces` or `ruleNamespaces`, and an ECS receiver; see "ECS tenant log rules" |
 | `placement.nodeSelector` / `.tolerations` | `{}` / `[]` | Pin every pod, e.g. to a dedicated node. Alloy and node-exporter (DaemonSets that read their own node) take only the tolerations, so they run on every node the tolerations admit; with a nodeSelector Alloy's Service uses `internalTrafficPolicy: Cluster`. To cover node pools with other taints, override both DaemonSets' tolerations under `components` |
 | `grafana.domain` | `""` | `root_url` and Ingress host |
 | `grafana.ingress.enabled` / `.className` / `.annotations` | `false` / `alb` / `{}` | Grafana Ingress |
@@ -285,7 +286,20 @@ ECS receivers require chart 0.21.0 or later and are opt-in under `tenants[].rece
 Enable backend tenant authentication as described below before setting `tenantIsolation.enabled: true`.
 An ECS-only tenant may omit `namespaces`. A mixed tenant lists only its real Kubernetes namespaces.
 No Kubernetes workload namespace, dashboard sidecar or namespace ruler is fabricated for an ECS lane.
-This capability alone does not provision ECS instrumentation, dashboards, alert rules or Slack routing.
+This capability alone does not provision ECS instrumentation, dashboards, Slack routing or rule content; ECS log alert rules are an opt-in described below.
+
+#### ECS tenant log rules
+
+ECS log rules require chart 0.22.0 or later. Set `tenants[].logRules.ecs.enabled: true` on an ECS-only tenant, with `logRules.enabled: true`.
+Rendering fails if the tenant also sets `namespaces` or `ruleNamespaces`, has no ECS receiver, or sets an unknown `logRules` key.
+
+- The chart mounts ConfigMap `loki-rules-ecs-<id>` (optional) from the stack namespace at `/rules/<id>`. It does not create the ConfigMap; the platform owner delivers it, one data key per rule file. A wrong name loads zero rules and `LokiEcsLogRulesNotLoaded` fires after 10 minutes.
+- Opting in or out restarts the single-replica Loki. Editing the ConfigMap does not: the ruler re-reads it within a few minutes.
+- A malformed file stops rule sync for every tenant. Check content with `files/tests/test-loki-rules-load.sh <rules-dir> <tenant>` before delivery.
+- Every rule needs labels `severity`, `env` and `service`, and an expression selecting `{service_name="<service>", deployment_environment="<env>"}`. Dev and prod receivers share one Loki tenant, so omitting the environment selector mixes them.
+- Alerts are relabeled: an alert with any `namespace` label is dropped, `env` and `service` are kept only when they match the tenant's ECS receivers (`environment` and `ecs.serviceNames`), and `tenant` is overwritten with the tenant id.
+- With no `namespace`, an alert is delivered by the shared Slack route, so the shared channel receives it. A dedicated route per tenant is not provided. Prefix alert names with the tenant so the namespace-less inhibit rule cannot mute another tenant's alert of the same name and service.
+- Annotations carry counts and thresholds only, never log bodies or identifiers.
 
 #### ECS sender and hub boundary
 
@@ -599,6 +613,8 @@ their data contains Loki ruler `groups` files. `ruleNamespaces` defaults to the
 tenant's `namespaces` and must be a subset. Those namespaces must exist on the Loki
 cluster, and the ArgoCD project must allow them as destinations. This allows a
 tenant's development namespace to exist only on a remote cluster.
+An ECS-only tenant has no namespace and uses the separate ConfigMap source in
+"ECS tenant log rules"; the namespace rules in this section do not apply to it.
 
 Rules see the tenant's OTLP logs sent through the gateway. A tenant is the isolation
 boundary: its namespaces can read each other's logs. Node stdout logs belong to the

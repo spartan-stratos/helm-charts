@@ -58,6 +58,7 @@ logRules:
     maxRuleGroupsPerTenant: 10
     maxRulesPerRuleGroup: 10
 # See README.md Tenant gateway receivers for Kubernetes/ECS identity and credential isolation.
+# An ECS-only tenant opts in to Loki rules with tenants[].logRules.ecs.enabled; see README.md ECS tenant log rules.
 # Configure tenant Grafana groups before orgId; a missing-org provider makes Grafana exit 1.
 tenants: []
 # Keep tenant logs and traces disabled until their backends enforce tenant authentication.

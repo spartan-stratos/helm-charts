@@ -230,6 +230,55 @@ instrumentation:
   files: [instrumentation.yaml]
 {{- end -}}
 
+{{/* Tenants that opt in to ECS log rules, with the sorted union of their ECS receivers' environments and service names. Scope: root. */}}
+{{- define "lgtm-stack.ecsLogRuleTenants" -}}
+{{- $out := list -}}
+{{- range $tenant := .Values.tenants -}}
+{{- if eq (dig "logRules" "ecs" "enabled" false $tenant) true -}}
+{{- $environments := list -}}
+{{- $services := list -}}
+{{- range $receiver := ($tenant.receivers | default list) -}}
+{{- if eq (get $receiver "mode") "ecs" -}}
+{{- $environments = append $environments $receiver.environment -}}
+{{- $services = concat $services $receiver.ecs.serviceNames -}}
+{{- end -}}
+{{- end -}}
+{{- $out = append $out (dict "id" $tenant.id "environments" (uniq $environments | sortAlpha) "services" (uniq $services | sortAlpha)) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $out -}}
+{{- end -}}
+
+{{/* Fail an ECS log rule opt-in that cannot be honored safely. Scope: root. */}}
+{{- define "lgtm-stack.validateEcsLogRules" -}}
+{{- range $tenant := .Values.tenants -}}
+{{- if hasKey $tenant "logRules" -}}
+{{- $rules := $tenant.logRules -}}
+{{- if not (kindIs "map" $rules) -}}{{ fail (printf "tenant %s logRules must be an object" $tenant.id) }}{{- end -}}
+{{- range $key, $_ := $rules -}}
+{{- if ne $key "ecs" -}}{{ fail (printf "tenant %s logRules has unknown key %s" $tenant.id $key) }}{{- end -}}
+{{- end -}}
+{{- if hasKey $rules "ecs" -}}
+{{- if not (kindIs "map" $rules.ecs) -}}{{ fail (printf "tenant %s logRules.ecs must be an object" $tenant.id) }}{{- end -}}
+{{- range $key, $_ := $rules.ecs -}}
+{{- if ne $key "enabled" -}}{{ fail (printf "tenant %s logRules.ecs has unknown key %s" $tenant.id $key) }}{{- end -}}
+{{- end -}}
+{{- if not (kindIs "bool" (dig "enabled" false $rules.ecs)) -}}{{ fail (printf "tenant %s logRules.ecs.enabled must be a boolean" $tenant.id) }}{{- end -}}
+{{- if eq (dig "enabled" false $rules.ecs) true -}}
+{{- if not (eq $.Values.logRules.enabled true) -}}{{ fail (printf "tenant %s logRules.ecs.enabled requires logRules.enabled true" $tenant.id) }}{{- end -}}
+{{- if $tenant.namespaces -}}{{ fail (printf "tenant %s logRules.ecs.enabled cannot be combined with namespaces" $tenant.id) }}{{- end -}}
+{{- if hasKey $tenant "ruleNamespaces" -}}{{ fail (printf "tenant %s logRules.ecs.enabled cannot be combined with ruleNamespaces" $tenant.id) }}{{- end -}}
+{{- $ecsReceivers := 0 -}}
+{{- range $receiver := ($tenant.receivers | default list) -}}
+{{- if eq (get $receiver "mode") "ecs" -}}{{ $ecsReceivers = add1 $ecsReceivers }}{{- end -}}
+{{- end -}}
+{{- if eq $ecsReceivers 0 -}}{{ fail (printf "tenant %s logRules.ecs.enabled requires a receiver with mode ecs" $tenant.id) }}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Settings this chart derives from the top-level values, per component: (list $ key) */}}
 {{- define "lgtm-stack.generated" -}}
 {{- $ := index . 0 -}}
@@ -266,6 +315,19 @@ instrumentation:
 {{- $relabels := list (dict "action" "keep" "source_labels" (list "namespace") "regex" (printf "^(%s)$" (join "|" $tenant.namespaces))) (dict "action" "replace" "target_label" "tenant" "replacement" $tenant.id) }}
 {{- $_ := set $overrides $tenant.id (dict "ruler_max_rule_groups_per_tenant" $v.logRules.limits.maxRuleGroupsPerTenant "ruler_max_rules_per_rule_group" $v.logRules.limits.maxRulesPerRuleGroup "ruler_alertmanager_config" (dict "alertmanager_url" $alertmanager "enable_alertmanager_v2" true "alert_relabel_configs" $relabels)) }}
 {{- end }}
+{{- end }}
+{{- /* ECS tenants have no Kubernetes namespace: mount a platform-owned ConfigMap straight at the tenant's rule path and relabel alerts to the tenant's declared ECS identity. */}}
+{{- range $ecs := (include "lgtm-stack.ecsLogRuleTenants" $ | fromYamlArray) }}
+{{- $volume := printf "rules-ecs-%s" $ecs.id }}
+{{- $volumes = append $volumes (dict "name" $volume "configMap" (dict "name" (printf "loki-rules-ecs-%s" $ecs.id) "optional" true)) }}
+{{- $mounts = append $mounts (dict "name" $volume "mountPath" (printf "/rules/%s" $ecs.id) "readOnly" true) }}
+{{- $environments := list }}
+{{- range $ecs.environments }}{{ $environments = append $environments (regexQuoteMeta .) }}{{ end }}
+{{- $services := list }}
+{{- range $ecs.services }}{{ $services = append $services (regexQuoteMeta .) }}{{ end }}
+{{- /* No namespace label is ever admitted; env and service must match the tenant's ECS receivers; tenant is always overwritten. */}}
+{{- $relabels := list (dict "action" "keep" "source_labels" (list "namespace") "regex" "^$") (dict "action" "keep" "source_labels" (list "env") "regex" (printf "^(%s)$" (join "|" $environments))) (dict "action" "keep" "source_labels" (list "service") "regex" (printf "^(%s)$" (join "|" $services))) (dict "action" "replace" "target_label" "tenant" "replacement" $ecs.id) }}
+{{- $_ := set $overrides $ecs.id (dict "ruler_max_rule_groups_per_tenant" $v.logRules.limits.maxRuleGroupsPerTenant "ruler_max_rules_per_rule_group" $v.logRules.limits.maxRulesPerRuleGroup "ruler_alertmanager_config" (dict "alertmanager_url" $alertmanager "enable_alertmanager_v2" true "alert_relabel_configs" $relabels)) }}
 {{- end }}
 loki:
   rulerConfig:

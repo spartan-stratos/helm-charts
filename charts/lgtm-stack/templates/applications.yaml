@@ -5,6 +5,7 @@
 {{- include "lgtm-stack.validateRemovedGrafanaKeys" . }}
 {{- include "lgtm-stack.validateTenantDashboards" . }}
 {{- include "lgtm-stack.validateSettleSeconds" . }}
+{{- include "lgtm-stack.validateEcsLogRules" . }}
 {{- if .Values.logRules.enabled }}
 {{- if not (eq .Values.components.loki.enabled true) }}{{ fail "logRules.enabled requires components.loki.enabled true" }}{{ end }}
 {{- /* Lists replace on merge and overrides could drop sidecars or the tenant relabel guard. */}}
@@ -105,6 +106,7 @@ spec:
 {{- end }}
 {{- end }}
 {{- $hasTenantNamespaces := false }}
+{{- $hasEcsLogRules := not (empty (include "lgtm-stack.ecsLogRuleTenants" . | fromYamlArray)) }}
 {{- range $tenant := .Values.tenants }}
 {{- if $tenant.namespaces }}
 {{- $hasTenantNamespaces = true }}
@@ -157,7 +159,7 @@ spec:
 {{- else if eq $key "tenantRules" }}
 {{- $enabled = and $hasTenantNamespaces $.Values.components.promLabelProxy.enabled }}
 {{- else if eq $key "logRules" }}
-{{- $enabled = and $hasTenantNamespaces $.Values.logRules.enabled }}
+{{- $enabled = and (or $hasTenantNamespaces $hasEcsLogRules) $.Values.logRules.enabled }}
 {{- else if eq $key "tenantOrgs" }}
 {{- $enabled = and (not (empty $.Values.tenants)) $.Values.components.grafana.enabled }}
 {{- else if $a.rules }}

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.22.0 (2026-11-30)
+
+### Features
+
+* Add opt-in `tenants[].logRules.ecs.enabled` so an ECS-only tenant with no Kubernetes namespace gets Loki ruler rules. The chart mounts the platform-owned ConfigMap `loki-rules-ecs-<id>` (optional) at `/rules/<id>`; rule content is delivered by the hub, not by this chart. Enabling or disabling it restarts Loki.
+* ECS rule alerts keep only alerts with no `namespace` label whose `env` and `service` match the tenant's ECS receivers, and `tenant` is overwritten. Combining it with `namespaces` or `ruleNamespaces`, with `logRules.enabled` false, or with no ECS receiver fails rendering. Unknown `logRules` keys fail rendering.
+* Add the per-tenant alert `LokiEcsLogRulesNotLoaded`, and render the `lgtm-log-rules` addon for ECS-only tenants. Kubernetes tenants render unchanged.
+* Add `files/tests/test-loki-rules-load.sh`, which loads a rule directory into a pinned Loki and fails on a malformed or cross-tenant-visible rule, run in PR CI.
+
 ## 0.21.0 (2026-11-27)
 
 ### Features
