@@ -192,3 +192,7 @@ jobs:
       - name: Check bundled dashboards
         if: matrix.chart == 'lgtm-stack' # jq is preinstalled on the runner
         run: charts/lgtm-stack/files/tests/test-dashboards.sh
+
+      - name: Load log rules into the pinned Loki
+        if: matrix.chart == 'lgtm-stack' # docker, jq and yq are preinstalled on the runner
+        run: bash charts/lgtm-stack/files/tests/test-loki-rules-load.sh charts/lgtm-stack/files/tests/loki-rules example
