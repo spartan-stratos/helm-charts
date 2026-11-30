@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.23.0 (2026-11-30)
+
+### Features
+
+* Add opt-in `logRules.namespacedTenants` (default true, not in `values.yaml`). Set it to false, with `logRules.enabled: true` and at least one tenant with `logRules.ecs.enabled: true`, to switch off only the namespaced path: no per-tenant sidecar, namespaced mount or override, and no per-namespace Role or RoleBinding. The platform canary, `LokiLogRulesNotLoaded`, the ECS mount, override and `LokiEcsLogRulesNotLoaded` stay. Absent or true renders unchanged. Changing it restarts Loki.
+* Rendering fails when the knob is not a boolean, or is false with no ECS opt-in.
+
 ## 0.22.0 (2026-11-30)
 
 ### Features

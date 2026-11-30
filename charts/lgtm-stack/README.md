@@ -293,6 +293,7 @@ This capability alone does not provision ECS instrumentation, dashboards, Slack 
 ECS log rules require chart 0.22.0 or later. Set `tenants[].logRules.ecs.enabled: true` on an ECS-only tenant, with `logRules.enabled: true`.
 Rendering fails if the tenant also sets `namespaces` or `ruleNamespaces`, has no ECS receiver, or sets an unknown `logRules` key.
 
+- To run ECS rules on a hub whose namespaced tenants must not get rule sidecars, set `logRules.enabled: true`, `logRules.namespacedTenants: false` and the tenant's `logRules.ecs.enabled: true` (chart 0.23.0 or later). The knob defaults to true when absent and is not in `values.yaml`. With it false, only the platform canary and the ECS mount, override and alert render: no per-tenant sidecar, namespaced mount or override, and no Role or RoleBinding. It must be a boolean and needs at least one ECS opt-in.
 - The chart mounts ConfigMap `loki-rules-ecs-<id>` (optional) from the stack namespace at `/rules/<id>`. It does not create the ConfigMap; the platform owner delivers it, one data key per rule file. A wrong name loads zero rules and `LokiEcsLogRulesNotLoaded` fires after 10 minutes.
 - Opting in or out restarts the single-replica Loki. Editing the ConfigMap does not: the ruler re-reads it within a few minutes.
 - A malformed file stops rule sync for every tenant. Check content with `files/tests/test-loki-rules-load.sh <rules-dir> <tenant>` before delivery.
