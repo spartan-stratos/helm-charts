@@ -1,7 +1,9 @@
 {{- if and (eq .Values.mode "addon") (eq .Values.addon "logRules") .Values.logRules.enabled }}
 {{- $active := list }}
+{{- if dig "namespacedTenants" true .Values.logRules }}
 {{- range .Values.tenants }}
 {{- if .namespaces }}{{ $active = append $active . }}{{ end }}
+{{- end }}
 {{- end }}
 {{- $ecs := include "lgtm-stack.ecsLogRuleTenants" . | fromYamlArray }}
 {{- range $tenant := $active }}

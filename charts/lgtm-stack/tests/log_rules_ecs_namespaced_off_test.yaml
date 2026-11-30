@@ -1,0 +1,155 @@
+suite: ECS tenant log rules with the namespaced path switched off
+templates:
+  - templates/applications.yaml
+  - templates/addon.yaml
+  - templates/log-rules.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  components.alloyGateway.enabled: false
+  tenantIsolation.enabled: true
+  components.loki.values.loki.auth_enabled: true
+  logRules.enabled: true
+  logRules.namespacedTenants: false
+  tenants:
+    - { id: t1, namespaces: [t1-dev, t1-prod], port: 4321 }
+    - { id: t2, namespaces: [t2-dev, t2-prod], port: 4322 }
+    - { id: t3, namespaces: [t3-dev, t3-prod], port: 4323 }
+    - { id: t4, namespaces: [t4-dev, t4-prod], port: 4324 }
+    - { id: t5, namespaces: [t5-dev, t5-prod], port: 4325 }
+    - { id: t6, namespaces: [t6-dev, t6-prod], port: 4326 }
+    - { id: t7, namespaces: [t7-dev, t7-prod], port: 4327 }
+    - { id: t8, namespaces: [t8-dev, t8-prod], port: 4328 }
+    - id: censuscare
+      logRules: { ecs: { enabled: true } }
+      receivers:
+        - name: dev
+          mode: ecs
+          environment: dev
+          port: 4400
+          htpasswdSecret: { name: censuscare-dev-otlp, key: htpasswd }
+          ecs:
+            accountId: "123456789012"
+            clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/censuscare-dev
+            serviceNames: [service-censuscare]
+tests:
+  - it: mounts only the platform and ECS volumes and adds no sidecar
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumes
+          value:
+            - { name: rules-platform, configMap: { name: loki-rules-platform, optional: true } }
+            - { name: rules-ecs-censuscare, configMap: { name: loki-rules-ecs-censuscare, optional: true } }
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts
+          value:
+            - { name: rules-platform, mountPath: /rules/platform, readOnly: true }
+            - { name: rules-ecs-censuscare, mountPath: /rules/censuscare, readOnly: true }
+      - equal: { path: spec.source.helm.valuesObject.singleBinary.extraContainers, value: [] }
+  - it: has exactly one override, for the ECS tenant
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides
+          value:
+            censuscare:
+              ruler_max_rule_groups_per_tenant: 10
+              ruler_max_rules_per_rule_group: 10
+              ruler_alertmanager_config:
+                alertmanager_url: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
+                enable_alertmanager_v2: true
+                alert_relabel_configs:
+                  - { action: keep, source_labels: [namespace], regex: '^$' }
+                  - { action: keep, source_labels: [env], regex: '^(dev)$' }
+                  - { action: keep, source_labels: [service], regex: '^(service-censuscare)$' }
+                  - { action: replace, target_label: tenant, replacement: censuscare }
+  - it: renders the log rules addon
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-log-rules }
+    asserts:
+      - equal: { path: spec.source.helm.valuesObject.addon, value: logRules }
+  - it: addon renders the canary and the rules with no Role or RoleBinding
+    template: templates/log-rules.yaml
+    set: { mode: addon, addon: logRules }
+    asserts:
+      - hasDocuments: { count: 2 }
+      - isKind: { of: ConfigMap }
+        documentIndex: 0
+      - equal: { path: metadata.name, value: loki-rules-platform }
+        documentIndex: 0
+      - isKind: { of: PrometheusRule }
+        documentIndex: 1
+      - lengthEqual: { path: 'spec.groups[0].rules', count: 4 }
+        documentIndex: 1
+      - equal: { path: 'spec.groups[0].rules[2].alert', value: LokiLogRulesNotLoaded }
+        documentIndex: 1
+      - equal: { path: 'spec.groups[0].rules[3].alert', value: LokiEcsLogRulesNotLoaded }
+        documentIndex: 1
+      - equal: { path: 'spec.groups[0].rules[3].expr', value: 'absent(loki_prometheus_rule_group_rules{user="censuscare"})' }
+        documentIndex: 1
+  - it: knob true keeps every namespaced sidecar and mount
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    set:
+      logRules.namespacedTenants: true
+    asserts:
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraContainers, count: 8 }
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts, count: 10 }
+  - it: knob true keeps the Roles and RoleBindings
+    template: templates/log-rules.yaml
+    set:
+      mode: addon
+      addon: logRules
+      logRules: { enabled: true, namespacedTenants: true }
+    asserts:
+      - hasDocuments: { count: 34 }
+  - it: rejects a non-boolean knob
+    template: templates/applications.yaml
+    set:
+      logRules.namespacedTenants: 'false'
+    asserts:
+      - failedTemplate: { errorMessage: 'logRules.namespacedTenants must be a boolean' }
+  - it: rejects the knob off without an ECS opt-in
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - { id: a, namespaces: [a-dev], port: 4320 }
+    asserts:
+      - failedTemplate: { errorMessage: 'logRules.namespacedTenants false requires at least one tenant with logRules.ecs.enabled true' }
+  - it: rejects an ECS opt-in combined with namespaces when the knob is off
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - id: c
+          namespaces: [c-ns]
+          logRules: { ecs: { enabled: true } }
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4330
+              htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+                serviceNames: [c-api]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules.ecs.enabled cannot be combined with namespaces' }
+  - it: ecs tenant rules cannot reach another tenant or namespace
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - contains:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts
+          content: { name: rules-ecs-censuscare, mountPath: /rules/censuscare, readOnly: true }
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts, count: 2 }
+      - equal: { path: spec.source.helm.valuesObject.singleBinary.extraContainers, value: [] }
+      - notExists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t1 }
+      - notExists: { path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.t8 }
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.censuscare.ruler_alertmanager_config.alert_relabel_configs[0]
+          value: { action: keep, source_labels: [namespace], regex: '^$' }
