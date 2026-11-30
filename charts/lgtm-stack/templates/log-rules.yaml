@@ -3,6 +3,7 @@
 {{- range .Values.tenants }}
 {{- if .namespaces }}{{ $active = append $active . }}{{ end }}
 {{- end }}
+{{- $ecs := include "lgtm-stack.ecsLogRuleTenants" . | fromYamlArray }}
 {{- range $tenant := $active }}
 {{- $ruleNamespaces := $tenant.namespaces }}
 {{- if hasKey $tenant "ruleNamespaces" }}{{ $ruleNamespaces = $tenant.ruleNamespaces }}{{ end }}
@@ -34,7 +35,7 @@ subjects:
     namespace: {{ $.Values.namespace }}
 {{- end }}
 {{- end }}
-{{- if $active }}
+{{- if or $active $ecs }}
 {{- $o := "{{" }}{{ $c := "}}" }}
 ---
 apiVersion: v1
@@ -95,5 +96,17 @@ spec:
           annotations:
             summary: '0 log rule groups loaded for 10m; expected the platform canary.'
             description: 'No tenant log alert rule is evaluating; check the Loki log for "unable to list rules" first.'
+{{- range $e := $ecs }}
+        - alert: LokiEcsLogRulesNotLoaded
+          expr: absent(loki_prometheus_rule_group_rules{user="{{ $e.id }}"})
+          for: 10m
+          labels:
+            severity: critical
+            namespace: {{ $.Values.namespace }}
+            tenant: {{ $e.id | quote }}
+          annotations:
+            summary: '0 log rule groups loaded for ECS tenant {{ $e.id }} for 10m; expected at least one.'
+            description: 'ECS tenant {{ $e.id }} has no evaluating log alert rule; check that ConfigMap loki-rules-ecs-{{ $e.id }} exists in {{ $.Values.namespace }} and the Loki log for "unable to list rules".'
+{{- end }}
 {{- end }}
 {{- end }}

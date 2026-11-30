@@ -1,0 +1,17 @@
+# Kubernetes-only tenants with log rules on: the render before/after an ECS rule source change must stay byte-identical
+argocd:
+  project: example
+  destination: { name: example-cluster }
+cluster: { name: example-cluster }
+tenantIsolation: { enabled: true }
+logRules: { enabled: true }
+components:
+  alloyGateway: { enabled: false }
+  loki:
+    values:
+      loki:
+        auth_enabled: true
+tenants:
+  - { id: a, namespaces: [a-dev, a-prod], port: 4320 }
+  - { id: b, namespaces: [b-prod], ruleNamespaces: [b-prod], port: 4321 }
+  - { id: empty, namespaces: [], port: 4322 }

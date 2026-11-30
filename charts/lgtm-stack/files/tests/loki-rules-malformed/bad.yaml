@@ -1,0 +1,11 @@
+# Negative control for test-loki-rules-load.sh: the expression is not valid LogQL, so the load check must fail.
+groups:
+  - name: example-api-broken
+    interval: 1m
+    rules:
+      - alert: ExampleApiBroken
+        expr: 'sum(count_over_time({service_name="example-api", deployment_environment="dev"} |= [1h])) >'
+        labels:
+          severity: warning
+          env: dev
+          service: example-api

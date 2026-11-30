@@ -1,0 +1,341 @@
+suite: ECS tenant log rules
+templates:
+  - templates/applications.yaml
+  - templates/addon.yaml
+  - templates/log-rules.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  components.alloyGateway.enabled: false
+  logRules.enabled: true
+  tenantIsolation.enabled: true
+  components.loki.values.loki.auth_enabled: true
+  tenants:
+    - { id: a, namespaces: [a-dev, a-prod], port: 4320 }
+    - { id: b, namespaces: [b-prod], port: 4321 }
+    - id: c
+      logRules: { ecs: { enabled: true } }
+      receivers:
+        - name: dev
+          mode: ecs
+          environment: dev
+          port: 4330
+          htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+          ecs:
+            accountId: "123456789012"
+            clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+            serviceNames: [c-worker, c-api]
+        - name: prod
+          mode: ecs
+          environment: prod
+          port: 4331
+          htpasswdSecret: { name: c-prod-otlp, key: htpasswd }
+          ecs:
+            accountId: "210987654321"
+            clusterArn: arn:aws:ecs:us-west-2:210987654321:cluster/c-prod
+            serviceNames: [c-api]
+tests:
+  - it: mounts the platform ConfigMap at the ECS tenant path next to namespaced tenants
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumes
+          value:
+            - { name: rules-platform, configMap: { name: loki-rules-platform, optional: true } }
+            - { name: rules-0, emptyDir: {} }
+            - { name: rules-1, emptyDir: {} }
+            - { name: rules-ecs-c, configMap: { name: loki-rules-ecs-c, optional: true } }
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts
+          value:
+            - { name: rules-platform, mountPath: /rules/platform, readOnly: true }
+            - { name: rules-0, mountPath: /rules/a, readOnly: true }
+            - { name: rules-1, mountPath: /rules/b, readOnly: true }
+            - { name: rules-ecs-c, mountPath: /rules/c, readOnly: true }
+  - it: adds no sidecar for the ECS tenant and leaves namespaced sidecars unchanged
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraContainers, count: 2 }
+      - equal: { path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[0].name', value: rules-a }
+      - equal: { path: 'spec.source.helm.valuesObject.singleBinary.extraContainers[1].name', value: rules-b }
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraContainers[0].env
+          value:
+            - { name: FOLDER, value: /rules/a }
+            - { name: HEALTH_PORT, value: '8080' }
+            - { name: LABEL, value: loki_rule }
+            - { name: METHOD, value: WATCH }
+            - { name: NAMESPACE, value: 'a-dev,a-prod' }
+            - { name: RESOURCE, value: configmap }
+            - { name: UNIQUE_FILENAMES, value: 'true' }
+            - { name: WATCH_CLIENT_TIMEOUT, value: '60' }
+            - { name: WATCH_SERVER_TIMEOUT, value: '60' }
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraContainers[1].env
+          value:
+            - { name: FOLDER, value: /rules/b }
+            - { name: HEALTH_PORT, value: '8081' }
+            - { name: LABEL, value: loki_rule }
+            - { name: METHOD, value: WATCH }
+            - { name: NAMESPACE, value: b-prod }
+            - { name: RESOURCE, value: configmap }
+            - { name: UNIQUE_FILENAMES, value: 'true' }
+            - { name: WATCH_CLIENT_TIMEOUT, value: '60' }
+            - { name: WATCH_SERVER_TIMEOUT, value: '60' }
+  - it: relabels ECS alerts to the union of the tenant's receivers
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.c
+          value:
+            ruler_max_rule_groups_per_tenant: 10
+            ruler_max_rules_per_rule_group: 10
+            ruler_alertmanager_config:
+              alertmanager_url: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
+              enable_alertmanager_v2: true
+              alert_relabel_configs:
+                - { action: keep, source_labels: [namespace], regex: '^$' }
+                - { action: keep, source_labels: [env], regex: '^(dev|prod)$' }
+                - { action: keep, source_labels: [service], regex: '^(c-api|c-worker)$' }
+                - { action: replace, target_label: tenant, replacement: c }
+  - it: ecs tenant rules cannot reach another tenant or namespace
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-loki }
+    asserts:
+      # c is mounted only at its own path, and only through its own ConfigMap
+      - contains:
+          path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts
+          content: { name: rules-ecs-c, mountPath: /rules/c, readOnly: true }
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraVolumeMounts, count: 4 }
+      - lengthEqual: { path: spec.source.helm.valuesObject.singleBinary.extraVolumes, count: 4 }
+      # no other tenant's sidecar volume, mount or folder names c
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraContainers[0].volumeMounts
+          value: [{ name: rules-0, mountPath: /rules/a }]
+      - equal:
+          path: spec.source.helm.valuesObject.singleBinary.extraContainers[1].volumeMounts
+          value: [{ name: rules-1, mountPath: /rules/b }]
+      - contains:
+          path: spec.source.helm.valuesObject.singleBinary.extraContainers[0].env
+          content: { name: FOLDER, value: /rules/a }
+      - contains:
+          path: spec.source.helm.valuesObject.singleBinary.extraContainers[1].env
+          content: { name: FOLDER, value: /rules/b }
+      # c admits only alerts with no namespace at all, so it can never match a namespaced tenant's allowlist
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.c.ruler_alertmanager_config.alert_relabel_configs[0]
+          value: { action: keep, source_labels: [namespace], regex: '^$' }
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.c.ruler_alertmanager_config.alert_relabel_configs[3]
+          value: { action: replace, target_label: tenant, replacement: c }
+      # a and b overrides equal the namespaced-only render
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.a
+          value:
+            ruler_max_rule_groups_per_tenant: 10
+            ruler_max_rules_per_rule_group: 10
+            ruler_alertmanager_config:
+              alertmanager_url: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
+              enable_alertmanager_v2: true
+              alert_relabel_configs:
+                - { action: keep, source_labels: [namespace], regex: '^(a-dev|a-prod)$' }
+                - { action: replace, target_label: tenant, replacement: a }
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.b
+          value:
+            ruler_max_rule_groups_per_tenant: 10
+            ruler_max_rules_per_rule_group: 10
+            ruler_alertmanager_config:
+              alertmanager_url: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
+              enable_alertmanager_v2: true
+              alert_relabel_configs:
+                - { action: keep, source_labels: [namespace], regex: '^(b-prod)$' }
+                - { action: replace, target_label: tenant, replacement: b }
+  - it: renders the log rules addon for ECS-only tenants
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-log-rules }
+    set:
+      tenants:
+        - id: c
+          logRules: { ecs: { enabled: true } }
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4330
+              htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+                serviceNames: [c-api]
+    asserts:
+      - equal: { path: spec.source.helm.valuesObject.addon, value: logRules }
+      - equal: { path: 'spec.source.helm.valuesObject.tenants[0].logRules.ecs.enabled', value: true }
+  - it: omits the log rules addon for ECS tenants that did not opt in
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - id: c
+          logRules: { ecs: { enabled: false } }
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4330
+              htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+                serviceNames: [c-api]
+    asserts:
+      - notEqual: { path: metadata.name, value: lgtm-log-rules }
+  - it: keeps the canary and ruler alerts and adds a per-tenant not-loaded alert
+    template: templates/log-rules.yaml
+    set: { mode: addon, addon: logRules }
+    documentSelector: { path: metadata.name, value: lgtm-log-rules }
+    asserts:
+      - lengthEqual: { path: 'spec.groups[0].rules', count: 4 }
+      - equal: { path: 'spec.groups[0].rules[0].alert', value: LokiRulerEvaluationFailures }
+      - equal: { path: 'spec.groups[0].rules[1].alert', value: LokiRulerAlertSendFailures }
+      - equal: { path: 'spec.groups[0].rules[2].alert', value: LokiLogRulesNotLoaded }
+      - equal:
+          path: 'spec.groups[0].rules[2].expr'
+          value: 'absent(loki_prometheus_rule_group_rules{user="platform", rule_group=~".*;lgtm-log-rules-canary"})'
+      - equal: { path: 'spec.groups[0].rules[3].alert', value: LokiEcsLogRulesNotLoaded }
+      - equal: { path: 'spec.groups[0].rules[3].expr', value: 'absent(loki_prometheus_rule_group_rules{user="c"})' }
+      - equal: { path: 'spec.groups[0].rules[3].for', value: 10m }
+      - equal:
+          path: 'spec.groups[0].rules[3].labels'
+          value: { severity: critical, namespace: monitoring, tenant: c }
+  - it: keeps the namespaced role documents when an ECS tenant is added
+    template: templates/log-rules.yaml
+    set: { mode: addon, addon: logRules }
+    asserts:
+      - hasDocuments: { count: 8 }
+      - isKind: { of: ConfigMap }
+        documentIndex: 6
+      - equal: { path: metadata.name, value: loki-rules-platform }
+        documentIndex: 6
+  - it: renders the canary and the not-loaded alert for ECS-only tenants
+    template: templates/log-rules.yaml
+    set:
+      mode: addon
+      addon: logRules
+      tenants:
+        - id: c
+          logRules: { ecs: { enabled: true } }
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4330
+              htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+                serviceNames: [c-api]
+    asserts:
+      - hasDocuments: { count: 2 }
+      - isKind: { of: ConfigMap }
+        documentIndex: 0
+      - equal: { path: metadata.name, value: loki-rules-platform }
+        documentIndex: 0
+      - isKind: { of: PrometheusRule }
+        documentIndex: 1
+      - equal: { path: 'spec.groups[0].rules[3].expr', value: 'absent(loki_prometheus_rule_group_rules{user="c"})' }
+        documentIndex: 1
+  - it: leaves the log rules addon unchanged without an ECS opt-in
+    template: templates/log-rules.yaml
+    set:
+      mode: addon
+      addon: logRules
+      tenants:
+        - { id: a, namespaces: [a-dev, a-prod], port: 4320 }
+    documentSelector: { path: metadata.name, value: lgtm-log-rules }
+    asserts:
+      - lengthEqual: { path: 'spec.groups[0].rules', count: 3 }
+  - it: rejects ECS rules combined with namespaces
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - id: c
+          namespaces: [c-ns]
+          logRules: { ecs: { enabled: true } }
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4330
+              htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+                serviceNames: [c-api]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules.ecs.enabled cannot be combined with namespaces' }
+  - it: rejects ECS rules combined with ruleNamespaces
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - id: c
+          ruleNamespaces: [c-ns]
+          logRules: { ecs: { enabled: true } }
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4330
+              htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+                serviceNames: [c-api]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules.ecs.enabled cannot be combined with ruleNamespaces' }
+  - it: rejects ECS rules without an ECS receiver
+    template: templates/applications.yaml
+    set:
+      tenants: [{ id: c, port: 4330, logRules: { ecs: { enabled: true } } }]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules.ecs.enabled requires a receiver with mode ecs' }
+  - it: rejects ECS rules when logRules is disabled
+    template: templates/applications.yaml
+    set:
+      logRules.enabled: false
+      tenants:
+        - id: c
+          logRules: { ecs: { enabled: true } }
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4330
+              htpasswdSecret: { name: c-dev-otlp, key: htpasswd }
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/c-dev
+                serviceNames: [c-api]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules.ecs.enabled requires logRules.enabled true' }
+  - it: rejects an unknown logRules key
+    template: templates/applications.yaml
+    set:
+      tenants: [{ id: c, port: 4330, logRules: { rules: [] } }]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules has unknown key rules' }
+  - it: rejects an unknown logRules.ecs key
+    template: templates/applications.yaml
+    set:
+      tenants: [{ id: c, port: 4330, logRules: { ecs: { enabled: true, namespace: x } } }]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules.ecs has unknown key namespace' }
+  - it: rejects a non-boolean logRules.ecs.enabled
+    template: templates/applications.yaml
+    set:
+      tenants: [{ id: c, port: 4330, logRules: { ecs: { enabled: 'true' } } }]
+    asserts:
+      - failedTemplate: { errorMessage: 'tenant c logRules.ecs.enabled must be a boolean' }
