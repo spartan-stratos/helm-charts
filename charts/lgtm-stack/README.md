@@ -11,6 +11,7 @@ A project installs it as one Application and keeps one values file. Updating the
 Tenant organization mapping and confined parent folders are enabled exactly when at least one tenant has
 non-empty `tenants[].grafana.viewers` or `editors` groups. The rule applies to the whole tenant list.
 Dashboard delivery starts per tenant when `tenants[].grafana.orgId` is set and requires org mapping to be enabled.
+A tenant with an org id needs either `namespaces` (sidecar delivery) or the opt-in ECS source below (ConfigMap projection); with neither, rendering fails.
 When at least one tenant has an org id, the main sidecar watches only
 `grafana.tenantDashboards.platformNamespaces` (default `[monitoring]`). This list must be nonempty and
 must not contain any tenant namespace. Delivery overrides through `extraContainers`, `extraVolumes`,
@@ -55,6 +56,24 @@ uids `prometheus`, `loki`, `tempo`, with tenant namespace filters. Files land fl
 `grafana_folder` annotations are ignored. ConfigMaps must be on Grafana's cluster: a production Grafana
 cannot watch ConfigMaps on a separate development cluster. Both dashboard mounts are outside `/tmp/dashboards`
 so the main-org provider cannot load tenant files.
+
+### ECS dashboard source
+
+Requires chart 0.25.0 or later. An ECS-only tenant has no Kubernetes namespace to watch, so it opts in with
+`tenants[].grafana.ecsDashboards.enabled: true` and gets dashboards from one platform-owned ConfigMap, with no sidecar.
+
+```yaml
+tenants:
+  - id: acme
+    grafana: { viewers: [acme-viewers], orgId: 5, ecsDashboards: { enabled: true } }
+```
+
+- Rendering fails unless the tenant has a valid integer `orgId` (not 1, unique), its own `viewers` or `editors` groups, no `namespaces` and no `ruleNamespaces`. `ecsDashboards` accepts only `enabled`. A tenant with an org id and neither `namespaces` nor this source also fails. User `dashboardProviders` paths under `/var/lib/grafana-tenant-dashboards` and user `extraVolumeMounts` are rejected.
+- ConfigMap name contract: `grafana-ecs-dashboards-<id>`, in the Grafana namespace, one `*.json` data key per dashboard. It must NOT carry the `grafana_dashboard` label, so no sidecar loads it. The chart mounts it `optional`, read-only, without `subPath`, at `/var/lib/grafana-tenant-dashboards/<id>`, and the file provider reads that same path into the folder whose uid is the tenant id. A missing ConfigMap leaves Grafana running with no tenant dashboards. The chart creates only the home ConfigMap `grafana-tenant-home-<id>` (read-only provider on the same folder uid, so the folder cannot be deleted).
+- The hub must emit the ConfigMap inert: it is never labelled and carries only dashboard JSON. Dashboards must use tenant-prefixed uids (never `<id>-home`), no top-level `id` and no `__inputs`, datasource uids `prometheus`, `loki`, `tempo`, and stay under the 1 MiB ConfigMap limit.
+- Latency: kubelet propagation plus the 30 second provider poll. Use 3 minutes as the acceptance timeout.
+- `orgId` with groups changes `grafana.ini` `org_mapping`, so land the groups and the opt-in in one hub commit. Adding or removing a provider restarts Grafana.
+- Rollback order: ONE hub commit removing `orgId` and `ecsDashboards` together; confirm Grafana is healthy; then remove the ConfigMap; revert the chart pin last.
 
 ## Install
 
@@ -286,7 +305,7 @@ ECS receivers require chart 0.21.0 or later and are opt-in under `tenants[].rece
 Enable backend tenant authentication as described below before setting `tenantIsolation.enabled: true`.
 An ECS-only tenant may omit `namespaces`. A mixed tenant lists only its real Kubernetes namespaces.
 No Kubernetes workload namespace, dashboard sidecar or namespace ruler is fabricated for an ECS lane.
-This capability alone does not provision ECS instrumentation, dashboards, Slack routing or rule content; ECS log alert rules are an opt-in described below.
+This capability alone does not provision ECS instrumentation, Slack routing or rule content; ECS dashboards are the opt-in [ECS dashboard source](#ecs-dashboard-source) (chart 0.25.0 or later) and ECS log alert rules are an opt-in described below.
 
 #### ECS tenant log rules
 
