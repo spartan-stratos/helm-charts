@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.23.1 (2026-11-30)
+
+### Fixes
+
+* No template change. Republishes the 0.23.0 contents because the release run for 0.23.0 failed before the chart index was updated. The release workflow now skips releases that already exist (`skip_existing`).
+
 ## 0.23.0 (2026-11-30)
 
 ### Features
