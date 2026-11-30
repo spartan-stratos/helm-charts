@@ -92,6 +92,15 @@ data:
 {{- $m = replace "__SLACK_ROOT_RECEIVER__" "\"null\"" $m }}
 {{- $m = regexReplaceAll "(?m)^.*__SLACK_UNROUTED_[A-Z_]+__.*\\n?" $m "" }}
 {{- end }}
+{{- if include "lgtm-stack.heartbeatEnabled" $ }}
+{{- include "lgtm-stack.validateHeartbeat" $ }}
+{{- /* First child route: the global Watchdog route must match before the info|none drop route */}}
+{{- $hb := $.Values.alerting.heartbeat }}
+{{- $m = replace "__WATCHDOG_HEARTBEAT_ROUTE__" (printf "- receiver: watchdog-sns\n        continue: false\n        matchers:\n          - name: alertname\n            matchType: \"=\"\n            value: Watchdog\n        groupBy: [alertname]\n        groupWait: 0s\n        groupInterval: 1m\n        repeatInterval: %s" (dig "repeatInterval" "5m" $hb)) $m }}
+{{- $m = replace "__WATCHDOG_HEARTBEAT_RECEIVER__" (printf "- name: watchdog-sns\n      snsConfigs:\n        - topicARN: %s\n          sendResolved: false\n          sigv4:\n            region: %s" ($hb.topicArn | quote) ($hb.region | quote)) $m }}
+{{- else }}
+{{- $m = regexReplaceAll "(?m)^.*__WATCHDOG_HEARTBEAT_[A-Z_]+__.*\n?" $m "" }}
+{{- end }}
 {{- with $.Values.grafana.domain }}
 {{- $m = replace "__GRAFANA_URL__" (printf "https://%s" .) $m }}
 {{- else }}

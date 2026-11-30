@@ -1,0 +1,319 @@
+suite: "Watchdog heartbeat"
+
+templates:
+  - "templates/applications.yaml"
+  - "templates/addon.yaml"
+
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  alerting.slack.enabled: true
+
+tests:
+  - it: "adds no receiver or route while disabled"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+    asserts:
+      - lengthEqual:
+          path: spec.route.routes
+          count: 2
+      - lengthEqual:
+          path: spec.receivers
+          count: 3
+      - equal:
+          path: spec.route.routes[0].receiver
+          value: slack
+      - equal:
+          path: spec.receivers[1].name
+          value: slack
+
+  - it: "renders the same with an explicit disabled block and no required inputs"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.heartbeat: { enabled: false, topicArn: "", region: "", roleArn: "", repeatInterval: "0s" }
+    asserts:
+      - lengthEqual:
+          path: spec.route.routes
+          count: 2
+      - lengthEqual:
+          path: spec.receivers
+          count: 3
+
+  - it: "routes the Watchdog to SNS before every other route"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.heartbeat: &hb
+        enabled: true
+        topicArn: arn:aws:sns:eu-west-1:111122223333:watchdog
+        region: eu-west-1
+        roleArn: arn:aws:iam::111122223333:role/alertmanager-sns
+    asserts:
+      - lengthEqual:
+          path: spec.route.routes
+          count: 3
+      - equal:
+          path: spec.route.routes[0]
+          value:
+            receiver: watchdog-sns
+            continue: false
+            matchers: [{ name: alertname, matchType: "=", value: Watchdog }]
+            groupBy: [alertname]
+            groupWait: 0s
+            groupInterval: 1m
+            repeatInterval: 5m
+      - equal:
+          path: spec.route.routes[1].receiver
+          value: slack
+      - equal:
+          path: spec.route.routes[2]
+          value:
+            receiver: "null"
+            continue: true
+            matchers: [{ name: severity, matchType: "=~", value: "info|none" }]
+
+  - it: "renders the SNS receiver with the region only"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.heartbeat: *hb
+    asserts:
+      - lengthEqual:
+          path: spec.receivers
+          count: 4
+      - equal:
+          path: spec.receivers[0]
+          value: { name: "null" }
+      - equal:
+          path: spec.receivers[1]
+          value:
+            name: watchdog-sns
+            snsConfigs:
+              - topicARN: arn:aws:sns:eu-west-1:111122223333:watchdog
+                sendResolved: false
+                sigv4: { region: eu-west-1 }
+      - equal:
+          path: spec.receivers[2].name
+          value: slack
+      - equal:
+          path: spec.receivers[3].name
+          value: slack-unrouted
+      - notExists:
+          path: spec.receivers[1].snsConfigs[0].sigv4.roleArn
+      - notExists:
+          path: spec.receivers[1].snsConfigs[0].sigv4.accessKey
+      - notExists:
+          path: spec.receivers[1].snsConfigs[0].sigv4.secretKey
+      - notExists:
+          path: spec.receivers[1].snsConfigs[0].sigv4.profile
+
+  - it: "honours repeatInterval and keeps the other routes with owned namespaces"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.slack.unrouted.enabled: false
+      alerting.heartbeat:
+        enabled: true
+        topicArn: arn:aws:sns:eu-west-1:111122223333:watchdog
+        region: eu-west-1
+        roleArn: arn:aws:iam::111122223333:role/alertmanager-sns
+        repeatInterval: 2m
+    asserts:
+      - lengthEqual:
+          path: spec.route.routes
+          count: 2
+      - equal:
+          path: spec.route.routes[0].repeatInterval
+          value: 2m
+      - equal:
+          path: spec.route.routes[1].receiver
+          value: slack
+      - equal:
+          path: spec.route.receiver
+          value: "null"
+
+  - it: "annotates the Alertmanager ServiceAccount for IRSA and keeps other annotations"
+    template: templates/applications.yaml
+    documentSelector:
+      path: metadata.name
+      value: lgtm-kube-prometheus-stack
+    set:
+      alerting.heartbeat: *hb
+      components.kubePrometheusStack.values:
+        alertmanager:
+          serviceAccount:
+            annotations: { team: sre }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.alertmanager.serviceAccount.annotations
+          value:
+            team: sre
+            eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/alertmanager-sns
+      - equal:
+          path: spec.source.helm.valuesObject.alertmanager.alertmanagerSpec.alertmanagerConfiguration.name
+          value: slack
+
+  - it: "accepts the same role annotation set by hand"
+    template: templates/applications.yaml
+    documentSelector:
+      path: metadata.name
+      value: lgtm-kube-prometheus-stack
+    set:
+      alerting.heartbeat: *hb
+      components.kubePrometheusStack.values:
+        alertmanager:
+          serviceAccount:
+            annotations: { eks.amazonaws.com/role-arn: "arn:aws:iam::111122223333:role/alertmanager-sns" }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.alertmanager.serviceAccount.annotations["eks.amazonaws.com/role-arn"]
+          value: arn:aws:iam::111122223333:role/alertmanager-sns
+
+  - it: "adds no ServiceAccount settings while disabled"
+    template: templates/applications.yaml
+    documentSelector:
+      path: metadata.name
+      value: lgtm-kube-prometheus-stack
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.alertmanager.serviceAccount
+
+  - it: "rejects a conflicting role annotation"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: *hb
+      components.kubePrometheusStack.values:
+        alertmanager:
+          serviceAccount:
+            annotations: { eks.amazonaws.com/role-arn: "arn:aws:iam::111122223333:role/other" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "conflicts with alerting.heartbeat.roleArn"
+
+  - it: "rejects a disabled Alertmanager ServiceAccount"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: *hb
+      components.kubePrometheusStack.values:
+        alertmanager:
+          serviceAccount: { create: false }
+    asserts:
+      - failedTemplate:
+          errorPattern: "serviceAccount.create must not be false"
+
+  - it: "requires the global slack AlertmanagerConfig"
+    template: templates/applications.yaml
+    set:
+      alerting.slack.enabled: false
+      alerting.heartbeat: *hb
+    asserts:
+      - failedTemplate:
+          errorPattern: "requires alerting.slack.enabled true"
+
+  - it: "requires the kube-prometheus-stack component"
+    template: templates/applications.yaml
+    set:
+      components.kubePrometheusStack.enabled: false
+      alerting.heartbeat: *hb
+    asserts:
+      - failedTemplate:
+          errorPattern: "requires components.kubePrometheusStack.enabled true"
+
+  - it: "requires a topicArn"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "alerting.heartbeat.topicArn is required"
+
+  - it: "requires a region"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "alerting.heartbeat.region is required"
+
+  - it: "requires a roleArn"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1 }
+    asserts:
+      - failedTemplate:
+          errorPattern: "alerting.heartbeat.roleArn is required"
+
+  - it: "rejects a region that differs from the topic region"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: us-east-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "must equal the region of alerting.heartbeat.topicArn"
+
+  - it: "rejects a role in another account than the topic"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::999988887777:role/alertmanager-sns" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "same AWS account"
+
+  - it: "rejects a topicArn that is not an SNS topic"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sqs:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be an SNS topic ARN"
+
+  - it: "rejects a zero repeatInterval"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns", repeatInterval: 0s }
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a positive duration"
+
+  - it: "rejects repeatInterval units out of order"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns", repeatInterval: 1s5m }
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a positive duration"
+
+  - it: "accepts a compound repeatInterval"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns", repeatInterval: 1m30s }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].repeatInterval
+          value: 1m30s
+
+  - it: "rejects a malformed repeatInterval"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: true, topicArn: "arn:aws:sns:eu-west-1:111122223333:watchdog", region: eu-west-1, roleArn: "arn:aws:iam::111122223333:role/alertmanager-sns", repeatInterval: five }
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a positive duration"
+
+  - it: "rejects a non-boolean enabled"
+    template: templates/applications.yaml
+    set:
+      alerting.heartbeat: { enabled: "true" }
+    asserts:
+      - failedTemplate:
+          errorPattern: "enabled must be a boolean"

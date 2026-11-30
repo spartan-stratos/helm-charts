@@ -6,6 +6,7 @@
 {{- include "lgtm-stack.validateTenantDashboards" . }}
 {{- include "lgtm-stack.validateSettleSeconds" . }}
 {{- include "lgtm-stack.validateEcsLogRules" . }}
+{{- include "lgtm-stack.validateHeartbeat" . }}
 {{- if .Values.logRules.enabled }}
 {{- if not (eq .Values.components.loki.enabled true) }}{{ fail "logRules.enabled requires components.loki.enabled true" }}{{ end }}
 {{- /* Lists replace on merge and overrides could drop sidecars or the tenant relabel guard. */}}
