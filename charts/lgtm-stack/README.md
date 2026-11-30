@@ -775,6 +775,36 @@ To silence a noisy kube-prometheus-stack default, set
 with an `[UNROUTED]` title and guidance to add a `spartan-alerts` release or list the namespace in `sharedNamespaces`.
 Severity `info` and `none` never reach this fallback; missing or other severities can. Set it false to keep the old silent drop.
 
+### Watchdog heartbeat
+
+Opt-in, off by default: with `alerting.heartbeat.enabled` unset or false the render is byte-identical to before.
+When enabled, Alertmanager publishes the always-firing `Watchdog` alert to an AWS SNS topic, so a downstream monitor can
+page when the heartbeat stops. It needs `alerting.slack.enabled: true`: the route lives in the global `slack`
+AlertmanagerConfig (a namespaced config would get a `namespace` matcher and never match the cluster-wide Watchdog).
+
+| Value | Default | Meaning |
+| --- | --- | --- |
+| `alerting.heartbeat.enabled` | `false` | Turns the heartbeat on |
+| `alerting.heartbeat.topicArn` | none, required | SNS topic ARN |
+| `alerting.heartbeat.region` | none, required | Region of the topic; must equal the ARN's region |
+| `alerting.heartbeat.roleArn` | none, required | IAM role for the Alertmanager ServiceAccount (IRSA); must be in the topic's account and partition |
+| `alerting.heartbeat.repeatInterval` | `5m` | How often the heartbeat is re-sent; a positive duration |
+
+Rendering fails when an input is missing or inconsistent, when `alerting.slack.enabled` is false, or when
+`components.kubePrometheusStack.values.alertmanager.serviceAccount` has a different `eks.amazonaws.com/role-arn`
+annotation or `create: false`.
+
+The chart adds a `watchdog-sns` receiver (`sigv4.region` only) and a first child route matching `alertname = Watchdog`
+(`continue: false`, group by `alertname`, group wait `0s`, interval `1m`), ahead of the route that drops `info|none`
+alerts. It sets the Alertmanager ServiceAccount annotation `eks.amazonaws.com/role-arn` to `roleArn`, keeping other
+annotations. No access key, secret key, profile or Secret is used: the pod's web identity supplies credentials.
+
+The role needs `sns:Publish` on the topic and a trust policy for the `monitoring` Alertmanager ServiceAccount
+(`kube-prometheus-stack-alertmanager`) through the cluster's OIDC provider. A new annotation restarts the Alertmanager
+pod on the next sync.
+
+Rollback: set `alerting.heartbeat.enabled: false`. The receiver, route and annotation disappear on the next sync.
+
 ### Service alerts
 
 `alerting.rules.services` turns Tempo span metrics (server spans) into four recording rules per service

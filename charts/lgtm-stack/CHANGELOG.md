@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.24.0 (2026-11-30)
+
+### Features
+
+* Add opt-in `alerting.heartbeat` (default off, not in `values.yaml`): Alertmanager sends the always-firing Watchdog alert to an AWS SNS topic using IRSA credentials. Inputs: `topicArn`, `region`, `roleArn` (all required when enabled) and `repeatInterval` (default `5m`). The receiver `watchdog-sns` and a first Watchdog route are added to the global `slack` AlertmanagerConfig, and the Alertmanager ServiceAccount gets the `eks.amazonaws.com/role-arn` annotation. Disabled renders are byte-identical to 0.23.1.
+* Rendering fails when enabled without `alerting.slack.enabled`, with a missing or inconsistent topic, region or role (region and account must match the topic), a non-positive `repeatInterval`, a conflicting role annotation or `serviceAccount.create: false`. Enabling restarts Alertmanager once for the new annotation; rollback is `enabled: false`.
+
 ## 0.23.1 (2026-11-30)
 
 ### Fixes
