@@ -153,6 +153,10 @@ jobs:
         if: matrix.chart == 'spartan-alerts'
         run: python3 .github/scripts/spartan-alerts/check-rendered.py --self-test
 
+      - name: Check Loki rule lint integration
+        if: matrix.chart == 'spartan-alerts'
+        run: bash .github/scripts/spartan-alerts/test-log-rules-lint.sh
+
       - name: Check scalar catalogue
         if: matrix.chart == 'spartan-alerts'
         run: bash .github/scripts/spartan-alerts/check.sh --chart-dir charts/spartan-alerts --values-file charts/spartan-alerts/files/tests/catalogue-values.yaml --namespace default --service-name catalogue-test

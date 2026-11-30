@@ -1,0 +1,11 @@
+logRules:
+  configMaps:
+    - name: api
+      groups:
+        - name: logs
+          rules:
+            - alert: Errors
+              expr: sum(count_over_time({app="api"} | k8s_namespace_name="default" [5m])) > 0
+              labels:
+                namespace: default
+                severity: warning

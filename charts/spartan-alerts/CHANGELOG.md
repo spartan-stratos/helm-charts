@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.7.1 (2026-11-30)
+
+### Features
+
+* The shipped alerts check lints rendered `loki_rule` ConfigMaps with the namespaced-rules lint. The reusable workflow takes an optional `log-rules-lanes` input of `<file-glob>=<namespace>` entries; without it every rule file is checked against the release namespace. Renders without such ConfigMaps are unchanged. No template or default value changes.
+
 ## 0.7.0 (2026-11-30)
 
 ### Features

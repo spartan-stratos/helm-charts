@@ -23,6 +23,9 @@ on:
       tests-file:
         default: ''
         type: string
+      log-rules-lanes:
+        default: ''
+        type: string
       runs-on:
         description: Runner label or labels as a JSON string. Linux amd64 or arm64.
         default: '"ubuntu-latest"'
@@ -45,10 +48,11 @@ jobs:
           name: ${{ inputs.values-artifact }}
           path: .
       - run: bash .spartan-alerts-ci/.github/scripts/spartan-alerts/install-tools.sh
-      - run: bash .spartan-alerts-ci/.github/scripts/spartan-alerts/check.sh --chart-dir .spartan-alerts-ci/charts/spartan-alerts --values-files "$VALUES_FILES" --namespace "$NAMESPACE" --release-name "$RELEASE_NAME" --service-names "$SERVICE_NAMES" --tests-file "$TESTS_FILE"
+      - run: bash .spartan-alerts-ci/.github/scripts/spartan-alerts/check.sh --chart-dir .spartan-alerts-ci/charts/spartan-alerts --values-files "$VALUES_FILES" --namespace "$NAMESPACE" --release-name "$RELEASE_NAME" --service-names "$SERVICE_NAMES" --tests-file "$TESTS_FILE" --log-rule-lanes "$LOG_RULES_LANES"
         env:
           VALUES_FILES: ${{ inputs.values-files }}
           NAMESPACE: ${{ inputs.namespace }}
           RELEASE_NAME: ${{ inputs.release-name }}
           SERVICE_NAMES: ${{ inputs.service-names }}
           TESTS_FILE: ${{ inputs.tests-file }}
+          LOG_RULES_LANES: ${{ inputs.log-rules-lanes }}

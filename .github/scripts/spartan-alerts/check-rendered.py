@@ -54,11 +54,17 @@ def check(docs, namespace, services):
             continue
         kind, meta = doc.get('kind'), doc.get('metadata', {})
         name = f"{kind}/{meta.get('name')}"
-        if (doc.get('apiVersion'), kind) not in allowed:
+        loki_rules = (doc.get('apiVersion') == 'v1' and kind == 'ConfigMap' and
+                      (meta.get('labels') or {}).get('loki_rule') == '1')
+        if (doc.get('apiVersion'), kind) not in allowed and not loki_rules:
             errors.append(f'{name}: kind not allowed')
             continue
         if meta.get('namespace') != namespace:
             errors.append(f'{name}: metadata.namespace must be {namespace!r}')
+        if loki_rules:
+            keys = list((doc.get('data') or {}).keys())
+            if not keys or not all(isinstance(key, str) and key.endswith('.yaml') for key in keys):
+                errors.append(f'{name}: Loki rule data keys must end in .yaml')
         spec = doc.get('spec') or {}
         if kind == 'PrometheusRule':
             for group in spec.get('groups', []):
@@ -94,6 +100,11 @@ spec:
       labels: {namespace: test}
     - record: Strings
       expr: label_replace(a{service_name="app"},"dst","{foo}","src",".*") atan2 b{service="worker"} != NaN or vector(Inf)
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: loki-good, namespace: test, labels: {loki_rule: "1"}}
+data: {"good.yaml": "groups: []"}
 '''
     assert not check(yaml.safe_load_all(good), 'test', ['app', 'worker'])
     for expr, expected in [('up == 0', 'up'),
@@ -129,10 +140,27 @@ metadata: {name: bad, namespace: test}
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata: {name: bad, namespace: other}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: unlabelled, namespace: test}
+data: {"rules.yaml": "groups: []"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: loki-bad-key, namespace: test, labels: {loki_rule: "1"}}
+data: {"rules.txt": "groups: []"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: loki-wrong-ns, namespace: other, labels: {loki_rule: "1"}}
+data: {"rules.yaml": "groups: []"}
 '''
     errors = check(yaml.safe_load_all(bad), 'test', ['app'])
     for expected in ['metadata.namespace', 'group missing has no rules', 'group empty has no rules',
-                     'http_requests_total', 'static namespace', 'route lacks', 'kind not allowed', 'ExternalSecret/bad']:
+                     'http_requests_total', 'static namespace', 'route lacks', 'kind not allowed', 'ExternalSecret/bad',
+                     'ConfigMap/unlabelled: kind not allowed', 'ConfigMap/loki-bad-key: Loki rule data keys',
+                     'ConfigMap/loki-wrong-ns: metadata.namespace']:
         assert any(expected in error for error in errors), expected
     print('self-test ok: literal pinned and unpinned fixtures checked')
 
