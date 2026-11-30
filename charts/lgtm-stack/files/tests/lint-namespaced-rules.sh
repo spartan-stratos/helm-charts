@@ -77,6 +77,8 @@ for path in files:
             expr = scalar(expr_node) or ""
             if not expr:
                 err(path, rule, "alert has no expr")
+            if "`" in expr:
+                err(path, expr_node, "backtick strings are not allowed in expr")
             for selector in re.findall(r"\{[^{}]*\}", expr):
                 if "k8s_namespace_name" in selector:
                     err(path, expr_node, "k8s_namespace_name must be a pipeline filter, not inside the stream selector")
@@ -92,9 +94,9 @@ for path in files:
                         err(path, value, "%s %s must be a plain string (no merge keys or nested values)" % (scope, key))
                         continue
                     text = scalar(value)
-                    for action in re.findall(r"\{\{(.*?)\}\}", text, re.S):
-                        if re.search(r"\$(labels|externalLabels)\b", action) or not re.match(r"\s*\$value\b(?!\w)", action):
-                            err(path, value, "%s %s may template only $value (counts and thresholds), found {{%s}}" % (scope, key, action.strip()))
+                    rest = re.sub(r"\{\{\s*\$value\s*\}\}", "", text)
+                    if "{{" in rest or "}}" in rest:
+                        err(path, value, "%s %s may template only a bare {{ $value }} (counts and thresholds)" % (scope, key))
 
 for line in errors:
     print(line, file=sys.stderr)
