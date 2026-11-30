@@ -81,14 +81,17 @@ for path in files:
                 if "k8s_namespace_name" in selector:
                     err(path, expr_node, "k8s_namespace_name must be a pipeline filter, not inside the stream selector")
             if ns in allowed:
-                pattern = r"\|\s*k8s_namespace_name\s*=\s*\"%s\"" % re.escape(ns)
-                if not re.search(pattern, expr):
-                    err(path, expr_node, 'expr needs the pipeline filter | k8s_namespace_name="%s"' % ns)
-            for key, value in mapping(fields.get("annotations")).items():
-                text = scalar(value) or ""
-                for action in re.findall(r"\{\{(.*?)\}\}", text):
-                    if not action.strip().startswith("$value"):
-                        err(path, value, "annotation %s may template only $value (counts and thresholds), found {{%s}}" % (key, action))
+                # every stream selector must be followed directly by the filter, so a second unfiltered sub-query fails
+                pattern = r"\}\s*\|\s*k8s_namespace_name\s*=\s*\"%s\"" % re.escape(ns)
+                selectors = len(re.findall(r"\{[^{}]*\}", expr))
+                if selectors == 0 or len(re.findall(pattern, expr)) != selectors:
+                    err(path, expr_node, 'every stream selector needs the pipeline filter | k8s_namespace_name="%s" right after it' % ns)
+            for scope, block in (("annotation", fields.get("annotations")), ("label", fields.get("labels"))):
+                for key, value in mapping(block).items():
+                    text = scalar(value) or ""
+                    for action in re.findall(r"\{\{(.*?)\}\}", text, re.S):
+                        if not action.strip().startswith("$value"):
+                            err(path, value, "%s %s may template only $value (counts and thresholds), found {{%s}}" % (scope, key, action.strip()))
 
 for line in errors:
     print(line, file=sys.stderr)
