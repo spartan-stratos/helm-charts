@@ -20,6 +20,7 @@
 {{/* Dashboard providers require the org and folder provisioned by org mapping. */}}
 {{- define "lgtm-stack.validateTenantDashboards" -}}
 {{- $mapping := include "lgtm-stack.orgMapping" . -}}
+{{- include "lgtm-stack.validateEcsDashboards" . -}}
 {{- range .Values.tenants -}}
 {{- if and (hasKey (.grafana | default dict) "orgId") (not $mapping) -}}
 {{- fail "tenants[].grafana.orgId requires tenant Grafana viewers or editors groups; dashboards need the organization and folder from the tenant-orgs job" -}}
@@ -34,6 +35,41 @@
 {{- if not (regexMatch "^[0-9]+$" (toString $settle)) -}}
 {{- fail "grafana.orgMapping.settleSeconds must be a non-negative integer" -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* "true" when the tenant opts in to the ECS dashboard source (grafana.ecsDashboards.enabled). */}}
+{{- define "lgtm-stack.ecsDashboards" -}}
+{{- $g := .grafana | default dict -}}
+{{- if and (kindIs "map" ($g.ecsDashboards | default dict)) (eq (dig "enabled" false ($g.ecsDashboards | default dict)) true) -}}true{{- end -}}
+{{- end -}}
+
+{{/* Where an ECS tenant's dashboards ConfigMap is projected; the volume mount and the file provider both use it. */}}
+{{- define "lgtm-stack.ecsDashboardsPath" -}}
+{{- printf "/var/lib/grafana-tenant-dashboards/%s" . -}}
+{{- end -}}
+
+{{/* ECS dashboard source: opt-in, no sidecar, so the tenant needs its own org, own groups and no namespaces. */}}
+{{- define "lgtm-stack.validateEcsDashboards" -}}
+{{- $orgIds := dict -}}
+{{- range $tenant := .Values.tenants -}}
+{{- $g := $tenant.grafana | default dict -}}
+{{- if hasKey $g "ecsDashboards" -}}
+{{- if not (kindIs "map" $g.ecsDashboards) -}}{{ fail (printf "tenants[%s].grafana.ecsDashboards must be a map" $tenant.id) }}{{- end -}}
+{{- range $key, $_ := $g.ecsDashboards -}}
+{{- if ne $key "enabled" -}}{{ fail (printf "tenants[%s].grafana.ecsDashboards has unknown key %s; only enabled is supported" $tenant.id $key) }}{{- end -}}
+{{- end -}}
+{{- if not (kindIs "bool" (dig "enabled" false $g.ecsDashboards)) -}}{{ fail (printf "tenants[%s].grafana.ecsDashboards.enabled must be a boolean" $tenant.id) }}{{- end -}}
+{{- end -}}
+{{- if include "lgtm-stack.ecsDashboards" $tenant -}}
+{{- if or (not (hasKey $g "orgId")) (kindIs "string" $g.orgId) (not (regexMatch "^[1-9][0-9]*$" (toString $g.orgId))) -}}{{ fail "tenants[].grafana.ecsDashboards requires tenants[].grafana.orgId to be a positive integer" }}{{- end -}}
+{{- if eq (toString $g.orgId) "1" -}}{{ fail "tenants[].grafana.orgId must not be 1" }}{{- end -}}
+{{- if hasKey $orgIds (toString $g.orgId) -}}{{ fail "tenants[].grafana.orgId must be unique across tenants" }}{{- end -}}
+{{- if $tenant.namespaces -}}{{ fail "tenants[].grafana.ecsDashboards cannot be combined with tenants[].namespaces" }}{{- end -}}
+{{- if $tenant.ruleNamespaces -}}{{ fail "tenants[].grafana.ecsDashboards cannot be combined with tenants[].ruleNamespaces" }}{{- end -}}
+{{- if not (or $g.viewers $g.editors) -}}{{ fail "tenants[].grafana.ecsDashboards requires the tenant's own grafana.viewers or grafana.editors groups" }}{{- end -}}
+{{- end -}}
+{{- if hasKey $g "orgId" -}}{{- $_ := set $orgIds (toString $g.orgId) true -}}{{- end -}}
 {{- end -}}
 {{- end -}}
 
@@ -434,12 +470,18 @@ alertmanager:
 {{- $_ := set $providerNames .name true }}
 {{- end }}
 {{- end }}
+{{- range $providerFile := (dig "dashboardProviders" dict $v.components.grafana.values) }}
+{{- range $providerFile.providers }}
+{{- if hasPrefix "/var/lib/grafana-tenant-dashboards" (toString (dig "options" "path" "" .)) }}{{ fail "components.grafana.values.dashboardProviders must not read /var/lib/grafana-tenant-dashboards; that path belongs to tenant dashboards" }}{{ end }}
+{{- end }}
+{{- end }}
 {{- $healthPort := 8085 }}
 {{- $volumes := list }}
 {{- $mounts := list }}
 {{- $containers := list }}
 {{- $providers := list }}
 {{- $objects := list }}
+{{- $mountPaths := dict }}
 {{- range $tenant := $v.tenants }}
 {{- if has $tenant.id (list "general" "volume") }}{{ fail "tenant dashboard id must not be general or volume" }}{{ end }}
 {{- range $tenant.namespaces }}
@@ -455,7 +497,8 @@ alertmanager:
 {{- if eq (toString .orgId) "1" }}{{ fail "tenants[].grafana.orgId must not be 1" }}{{ end }}
 {{- if hasKey $orgIds (toString .orgId) }}{{ fail "tenants[].grafana.orgId must be unique across tenants" }}{{ end }}
 {{- $_ := set $orgIds (toString .orgId) true }}
-{{- if empty $tenant.namespaces }}{{ fail "tenants[].namespaces must be set when tenants[].grafana.orgId is set; an empty sidecar NAMESPACE watches the Grafana namespace" }}{{ end }}
+{{- $ecs := include "lgtm-stack.ecsDashboards" $tenant }}
+{{- if and (empty $tenant.namespaces) (not $ecs) }}{{ fail "tenants[].namespaces must be set when tenants[].grafana.orgId is set; an empty sidecar NAMESPACE watches the Grafana namespace" }}{{ end }}
 {{- $id := $tenant.id }}
 {{- $volume := printf "tenant-dash-%s" $id }}
 {{- $home := printf "tenant-home-%s" $id }}
@@ -467,12 +510,19 @@ alertmanager:
 {{- if hasKey $providerNames $name }}{{ fail "tenant dashboard provider names must be unique" }}{{ end }}
 {{- $_ := set $providerNames $name true }}
 {{- end }}
-{{- $path := printf "/var/lib/grafana-tenant-dashboards/%s" $id }}
+{{- $path := include "lgtm-stack.ecsDashboardsPath" $id }}
 {{- $homePath := printf "/etc/grafana/tenant-home/%s" $id }}
+{{- if $ecs }}
+{{- /* An unlabelled ConfigMap (the sidecar never sees it), optional so a missing one leaves the pod running. */}}
+{{- $volumes = append $volumes (dict "name" $volume "configMap" (dict "name" (printf "grafana-ecs-dashboards-%s" $id) "optional" true)) }}
+{{- else }}
 {{- $volumes = append $volumes (dict "name" $volume "emptyDir" dict) }}
+{{- end }}
 {{- $volumes = append $volumes (dict "name" $home "configMap" (dict "name" (printf "grafana-tenant-home-%s" $id))) }}
 {{- $mounts = append $mounts (dict "name" $volume "mountPath" $path "readOnly" true) }}
+{{- $_ := set $mountPaths $volume $path }}
 {{- $mounts = append $mounts (dict "name" $home "mountPath" $homePath "readOnly" true) }}
+{{- if not $ecs }}
 {{- $env := list }}
 {{- $env = append $env (dict "name" "HEALTH_PORT" "value" (toString $healthPort)) }}
 {{- $healthPort = add1 $healthPort }}
@@ -481,9 +531,11 @@ alertmanager:
 {{- end }}
 {{- $security := dict "readOnlyRootFilesystem" true "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL")) "seccompProfile" (dict "type" "RuntimeDefault") }}
 {{- $containers = append $containers (dict "name" (printf "grafana-sc-dashboard-%s" $id) "image" "quay.io/kiwigrid/k8s-sidecar:2.11.2" "env" $env "securityContext" $security "volumeMounts" (list (dict "name" $volume "mountPath" $path "readOnly" false))) }}
+{{- end }}
 {{- range $isHome := list false true }}
 {{- $providers = append $providers (dict "name" (printf "%s-%s" (ternary "home" "tenant" $isHome) $id) "orgId" $tenant.grafana.orgId "folder" $id "folderUid" $id "type" "file" "updateIntervalSeconds" 30 "allowUiUpdates" false "disableDeletion" $isHome "options" (dict "path" (ternary $homePath $path $isHome) "foldersFromFilesStructure" false)) }}
 {{- end }}
+{{- if ne (index (index $providers (sub (len $providers) 2)).options "path") (index $mountPaths $volume) }}{{ fail "tenant dashboard provider path must equal its volume mount path" }}{{ end }}
 {{- $dashboard := dict "uid" (printf "%s-home" $id) "title" (printf "%s home" $id) "schemaVersion" 39 "panels" (list (dict "id" 1 "type" "text" "title" "Your dashboards" "gridPos" (dict "h" 6 "w" 24 "x" 0 "y" 0) "options" (dict "mode" "markdown" "content" (printf "Save dashboards and sub-folders inside the %s folder. Copy Git-managed dashboards to edit them." $id)))) }}
 {{- $objects = append $objects (dict "apiVersion" "v1" "kind" "ConfigMap" "metadata" (dict "name" (printf "grafana-tenant-home-%s" $id) "namespace" $v.namespace) "data" (dict (printf "%s-home.json" $id) (toJson $dashboard))) }}
 {{- end }}
@@ -492,10 +544,13 @@ alertmanager:
 sidecar:
   dashboards:
     searchNamespace: {{ toYaml $platform | nindent 6 }}
-{{- if $containers }}
+{{- if $volumes }}
 extraVolumes: {{ toYaml $volumes | nindent 2 }}
 extraVolumeMounts: {{ toYaml $mounts | nindent 2 }}
+{{- /* Only sidecar tenants run a container; a chart given extraContainers: "[]" would still render a sidecar list. */}}
+{{- if $containers }}
 extraContainers: {{ toYaml $containers | quote }}
+{{- end }}
 dashboardProviders:
   tenant-dashboardproviders.yaml:
     apiVersion: 1
