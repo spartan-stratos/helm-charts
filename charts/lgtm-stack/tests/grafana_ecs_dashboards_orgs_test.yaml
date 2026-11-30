@@ -1,0 +1,32 @@
+suite: Grafana ECS dashboard source in the tenant-orgs job
+templates:
+  - templates/tenant-orgs.yaml
+set:
+  mode: addon
+  addon: tenantOrgs
+  cluster.name: example-cluster
+  grafana.sso.provider: keycloak
+  grafana.sso.keycloak: { url: https://sso.example.com, realm: example, clientId: grafana }
+tests:
+  - it: renders for an ECS tenant with no namespaces
+    set:
+      tenants:
+        - { id: alpha, port: 4320, htpasswdSecret: { name: a, key: htpasswd }, grafana: { viewers: [a-viewer], orgId: 2, ecsDashboards: { enabled: true } } }
+    asserts:
+      - isKind:
+          of: ConfigMap
+        documentIndex: 0
+  - it: rejects the source with namespaces
+    set:
+      tenants:
+        - { id: alpha, port: 4320, htpasswdSecret: { name: a, key: htpasswd }, namespaces: [alpha-dev], grafana: { viewers: [a-viewer], orgId: 2, ecsDashboards: { enabled: true } } }
+    asserts:
+      - failedTemplate:
+          errorMessage: tenants[].grafana.ecsDashboards cannot be combined with tenants[].namespaces
+  - it: rejects an unknown key in the source block
+    set:
+      tenants:
+        - { id: alpha, port: 4320, htpasswdSecret: { name: a, key: htpasswd }, grafana: { viewers: [a-viewer], orgId: 2, ecsDashboards: { enabled: true, extra: 1 } } }
+    asserts:
+      - failedTemplate:
+          errorMessage: tenants[alpha].grafana.ecsDashboards has unknown key extra; only enabled is supported

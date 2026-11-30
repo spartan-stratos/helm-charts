@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.25.0 (2026-11-30)
+
+### Features
+
+* Add opt-in `tenants[].grafana.ecsDashboards.enabled` (default off, not in `values.yaml`): an ECS-only tenant with a Grafana org id and no `namespaces` gets dashboards from the unlabelled ConfigMap `grafana-ecs-dashboards-<id>` in the Grafana namespace, mounted optional and read-only at `/var/lib/grafana-tenant-dashboards/<id>` and read by a file provider on the tenant org and folder, plus the protected home dashboard. No sidecar is added; the ConfigMap is never labelled `grafana_dashboard`.
+* An org id now needs either `namespaces` or this source. Rendering fails for the source with a missing, duplicate or `1` org id, with `namespaces` or `ruleNamespaces`, without the tenant's own `viewers` or `editors`, with unknown keys, or with a user dashboard provider or `extraVolumeMounts` aimed at the tenant dashboards path. `extraContainers` is omitted when no tenant has a sidecar. Renders without the opt-in are byte-identical to 0.24.0. Adding or removing the source restarts Grafana; roll back by removing `orgId` and the source in one commit.
+
 ## 0.24.0 (2026-11-30)
 
 ### Features
