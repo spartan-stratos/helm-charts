@@ -131,7 +131,7 @@ jobs:
 
       - name: Install helm-unittest plugin
         run: |
-          helm plugin install --verify=false --version v1.2.1 https://github.com/helm-unittest/helm-unittest.git
+          helm plugin install --verify=false --version v1.3.0 https://github.com/helm-unittest/helm-unittest.git
 
       - name: Run helm-unittest
         run: |
