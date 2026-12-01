@@ -1,0 +1,81 @@
+{{- $cfg := .Values.logCatalogue -}}
+{{- if not (kindIs "map" $cfg) -}}{{- fail "logCatalogue: must be a map" -}}{{- end -}}
+{{- range $key, $_ := $cfg -}}
+{{- if not (has $key (list "enabled" "selector" "oomPattern" "errorPattern" "errorBurstThreshold" "volume" "overrides")) -}}{{- fail (printf "logCatalogue: unknown key %s" $key) -}}{{- end -}}
+{{- end -}}
+{{- if not (kindIs "bool" $cfg.enabled) -}}{{- fail "logCatalogue.enabled: must be a boolean" -}}{{- end -}}
+{{- if not (kindIs "map" $cfg.volume) -}}{{- fail "logCatalogue.volume: must be a map" -}}{{- end -}}
+{{- range $key, $value := $cfg.volume -}}
+{{- if not (has $key (list "warnBytes" "critBytes" "spikeFactor" "spikeFloorBytes")) -}}{{- fail (printf "logCatalogue.volume: unknown key %s" $key) -}}{{- end -}}
+{{- if or (not (has (kindOf $value) (list "float64" "int" "int64" "json.Number"))) (le (float64 $value) 0.0) -}}{{- fail (printf "logCatalogue.volume.%s: must be a positive number" $key) -}}{{- end -}}
+{{- end -}}
+{{- if le (float64 $cfg.volume.critBytes) (float64 $cfg.volume.warnBytes) -}}{{- fail "logCatalogue.volume.critBytes: must exceed warnBytes" -}}{{- end -}}
+{{- if or (not (regexMatch `^[0-9]+$` (toString $cfg.errorBurstThreshold))) (le (float64 $cfg.errorBurstThreshold) 0.0) -}}{{- fail "logCatalogue.errorBurstThreshold: must be a positive integer" -}}{{- end -}}
+{{- range $key := list "selector" "oomPattern" "errorPattern" -}}
+{{- if or (not (kindIs "string" (index $cfg $key))) (empty (index $cfg $key)) -}}{{- fail (printf "logCatalogue.%s: must be a non-empty string" $key) -}}{{- end -}}
+{{- end -}}
+{{- if not (kindIs "map" $cfg.overrides) -}}{{- fail "logCatalogue.overrides: must be a map" -}}{{- end -}}
+{{- range $name, $override := $cfg.overrides -}}
+{{- if not (has $name (list "LogOutOfMemory" "LogErrorBurst" "LogVolumeHigh" "LogVolumeSpike")) -}}{{- fail (printf "logCatalogue: unknown override key %s" $name) -}}{{- end -}}
+{{- if not (kindIs "map" $override) -}}{{- fail (printf "logCatalogue.overrides.%s: must be a map" $name) -}}{{- end -}}
+{{- range $key, $value := $override -}}
+{{- if not (has $key (list "enabled" "tier")) -}}{{- fail (printf "logCatalogue.overrides.%s: unknown key %s" $name $key) -}}{{- end -}}
+{{- if and (eq $key "enabled") (not (kindIs "bool" $value)) -}}{{- fail (printf "logCatalogue.overrides.%s.enabled: must be a boolean" $name) -}}{{- end -}}
+{{- if and (eq $key "tier") (not (has $value (list "P1" "P2" "P3"))) -}}{{- fail (printf "logCatalogue.overrides.%s: bad tier" $name) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $cfg.enabled -}}
+{{- $configMapName := include "spartan-alerts.lokiRulesName" (dict "root" . "name" "log-catalogue") -}}
+{{- if or (gt (len $configMapName) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $configMapName)) -}}{{- fail "logCatalogue: ConfigMap name must be a DNS-1123 label of at most 63 characters; shorten the release name" -}}{{- end -}}
+{{- $prefix := .Values.catalogue.alertPrefix -}}
+{{- $tokens := include "spartan-alerts.tokens" . | fromJson -}}
+{{- $selector := include "spartan-alerts.expand" (dict "text" $cfg.selector "tokens" $tokens "field" "logCatalogue.selector") -}}
+{{- $oom := include "spartan-alerts.expand" (dict "text" $cfg.oomPattern "tokens" $tokens "field" "logCatalogue.oomPattern") -}}
+{{- $error := include "spartan-alerts.expand" (dict "text" $cfg.errorPattern "tokens" $tokens "field" "logCatalogue.errorPattern") -}}
+{{- $bytes := printf "sum(bytes_over_time(%s | k8s_namespace_name=%s [1h]))" $selector (.Release.Namespace | toJson) -}}
+{{- $previous := printf "sum(bytes_over_time(%s | k8s_namespace_name=%s [1h] offset 1d))" $selector (.Release.Namespace | toJson) -}}
+{{- $texts := dict "${SELECTOR}" $selector "${NAMESPACE_QUOTED}" (.Release.Namespace | toJson) "${OOM_PATTERN}" ($oom | toJson) "${ERROR_PATTERN}" ($error | toJson) "${ERROR_THRESHOLD}" (printf "%.0f" (float64 $cfg.errorBurstThreshold)) "${BYTES}" $bytes "${PREVIOUS_BYTES}" $previous "${WARN_BYTES}" (printf "%v" $cfg.volume.warnBytes) "${CRIT_BYTES}" (printf "%v" $cfg.volume.critBytes) "${SPIKE_FACTOR}" (printf "%v" $cfg.volume.spikeFactor) "${SPIKE_FLOOR}" (printf "%v" $cfg.volume.spikeFloorBytes) -}}
+{{- $rules := list -}}
+{{- range (.Files.Get "files/log-catalogue.yaml" | fromYaml).rules -}}
+{{- $entry := . -}}
+{{- $override := default (dict) (index $cfg.overrides $entry.alert) -}}
+{{- if or (not (hasKey $override "enabled")) $override.enabled -}}
+{{- $name := printf "%s%s" $prefix $entry.alert -}}
+{{- range $item := (default (dict) $.Values.logRules).configMaps -}}
+{{- if kindIs "map" $item -}}
+{{- if eq (default "" $item.name) "log-catalogue" -}}{{- fail "logCatalogue: logRules.configMaps name log-catalogue is reserved while the catalogue is enabled" -}}{{- end -}}
+{{- range $group := $item.groups -}}
+{{- if kindIs "map" $group -}}
+{{- range $rule := $group.rules -}}
+{{- if and (kindIs "map" $rule) (hasKey $rule "alert") -}}
+{{- $customName := include "spartan-alerts.expand" (dict "text" $rule.alert "tokens" $tokens "field" "logRules.configMaps alert") -}}
+{{- if eq $customName $name -}}{{- fail (printf "logCatalogue: alert %s collides with logRules.configMaps; disable its catalogue override or remove the custom rule" $name) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $expr := $entry.expr -}}
+{{- range $token, $value := $texts -}}{{- $expr = replace $token $value $expr -}}{{- end -}}
+{{- $annotations := dict "summary" (replace "${NAMESPACE}" $.Release.Namespace $entry.summary) "description" $entry.description -}}
+{{- if $.Values.catalogue.runbookUrl -}}{{- $_ := set $annotations "runbook_url" (include "spartan-alerts.expand" (dict "text" $.Values.catalogue.runbookUrl "tokens" $tokens "field" "catalogue.runbookUrl")) -}}{{- end -}}
+{{- $rules = append $rules (dict "alert" $name "expr" $expr "for" $entry.for "labels" (dict "namespace" $.Release.Namespace "severity" $entry.severity "tier" (default $entry.tier $override.tier)) "annotations" $annotations) -}}
+{{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $configMapName | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app.kubernetes.io/name: {{ .Chart.Name | quote }}
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+    app.kubernetes.io/managed-by: {{ .Release.Service | quote }}
+    helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | quote }}
+    loki_rule: "1"
+data:
+  log-catalogue.yaml: |
+    groups:
+{{ toYaml (list (dict "name" (printf "%s-log-%s" $prefix .Values.env) "rules" $rules)) | indent 6 }}
+{{- end }}

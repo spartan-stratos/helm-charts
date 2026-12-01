@@ -1,0 +1,36 @@
+rules:
+  - alert: LogOutOfMemory
+    expr: 'sum by (service_name) (count_over_time(${SELECTOR} | k8s_namespace_name=${NAMESPACE_QUOTED} |~ ${OOM_PATTERN} [5m])) > 0'
+    for: 0m
+    severity: critical
+    tier: P2
+    summary: 'Memory or stack exhaustion in ${NAMESPACE}'
+    description: 'Check the first stack trace and any stack trace loop; review deploys in the last hour and application memory limits.'
+  - alert: LogErrorBurst
+    expr: 'sum(count_over_time(${SELECTOR} | k8s_namespace_name=${NAMESPACE_QUOTED} |~ ${ERROR_PATTERN} [10m])) > ${ERROR_THRESHOLD}'
+    for: 10m
+    severity: warning
+    tier: P3
+    summary: 'Error log burst in ${NAMESPACE}'
+    description: 'Check for a stack trace loop, a noisy logger or debug level, and a deploy in the last hour.'
+  - alert: LogVolumeHigh
+    expr: '${BYTES} > ${WARN_BYTES}'
+    for: 15m
+    severity: warning
+    tier: P3
+    summary: 'High hourly log volume in ${NAMESPACE}'
+    description: 'Check for a noisy logger or debug level, a stack trace loop, and a deploy in the last hour.'
+  - alert: LogVolumeHigh
+    expr: '${BYTES} > ${CRIT_BYTES}'
+    for: 15m
+    severity: critical
+    tier: P2
+    summary: 'Critical hourly log volume in ${NAMESPACE}'
+    description: 'Check for a noisy logger or debug level, a stack trace loop, and a deploy in the last hour.'
+  - alert: LogVolumeSpike
+    expr: '(${BYTES} > ${SPIKE_FACTOR} * ${PREVIOUS_BYTES}) and (${BYTES} > ${SPIKE_FLOOR})'
+    for: 30m
+    severity: warning
+    tier: P3
+    summary: 'Hourly log volume spike in ${NAMESPACE}'
+    description: 'Check a deploy in the last hour, a noisy logger or debug level, and a stack trace loop. Compare with the same hour yesterday.'

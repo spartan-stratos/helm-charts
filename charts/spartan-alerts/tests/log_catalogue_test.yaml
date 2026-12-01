@@ -1,0 +1,115 @@
+suite: Default log catalogue
+templates:
+  - templates/log-catalogue-rules.yaml
+release:
+  name: alerts
+  namespace: tenant-dev
+set:
+  env: dev
+  catalogue.alertPrefix: Api
+tests:
+  - it: renders all five dev rules with labels and default thresholds
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal: {path: metadata.name, value: alerts-loki-rules-log-catalogue}
+      - equal: {path: metadata.namespace, value: tenant-dev}
+      - equal: {path: metadata.labels.loki_rule, value: "1"}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'name: Api-log-dev'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogOutOfMemory'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogErrorBurst'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogVolumeHigh'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogVolumeSpike'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'namespace: tenant-dev'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'offset 1d'}
+      - notMatchRegex: {path: 'data["log-catalogue.yaml"]', pattern: '\$\{'}
+  - it: renders every rule in prod with token substitution and runbook
+    release:
+      namespace: tenant-prod
+    set:
+      env: prod
+      logCatalogue.selector: '{service_name=~"api-${ENV}.+"}'
+      catalogue.runbookUrl: 'https://example.com/${ENV}'
+    asserts:
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'name: Api-log-prod'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogOutOfMemory'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogErrorBurst'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogVolumeHigh'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogVolumeSpike'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'api-prod'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'namespace: tenant-prod'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'runbook_url: https://example.com/prod'}
+  - it: supports tenant opt out
+    set:
+      logCatalogue.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: disables both volume severities and overrides a tier
+    set:
+      logCatalogue.overrides.LogVolumeHigh.enabled: false
+      logCatalogue.overrides.LogErrorBurst.tier: P2
+    asserts:
+      - notMatchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogVolumeHigh'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: '(?s)alert: ApiLogErrorBurst.*tier: P2'}
+  - it: rejects custom alert collisions after token expansion
+    set:
+      service.short: Api
+      logRules.configMaps:
+        - name: custom
+          groups:
+            - name: custom
+              rules:
+                - alert: '${SERVICE_SHORT}LogOutOfMemory'
+                  expr: up
+    asserts:
+      - failedTemplate:
+          errorMessage: 'logCatalogue: alert ApiLogOutOfMemory collides with logRules.configMaps; disable its catalogue override or remove the custom rule'
+  - it: allows a custom replacement when disabled
+    set:
+      logCatalogue.overrides.LogOutOfMemory.enabled: false
+      logRules.configMaps:
+        - name: custom
+          groups: [{name: custom, rules: [{alert: ApiLogOutOfMemory, expr: up}]}]
+    asserts:
+      - notMatchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'alert: ApiLogOutOfMemory'}
+  - it: rejects unknown values
+    set:
+      logCatalogue.typo: true
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue: unknown key typo'}
+  - it: rejects unknown volume fields
+    set:
+      logCatalogue.volume.typo: 1
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue.volume: unknown key typo'}
+  - it: rejects unknown override alerts
+    set:
+      logCatalogue.overrides.Typo.enabled: false
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue: unknown override key Typo'}
+  - it: rejects unknown override fields
+    set:
+      logCatalogue.overrides.LogErrorBurst.threshold: 1
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue.overrides.LogErrorBurst: unknown key threshold'}
+  - it: rejects unknown tokens
+    set:
+      logCatalogue.selector: '{service_name="${TYPO}"}'
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue.selector: unknown group token: ${TYPO}'}
+  - it: rejects inverted volume thresholds
+    set:
+      logCatalogue.volume.warnBytes: 600000000
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue.volume.critBytes: must exceed warnBytes'}
+  - it: rejects reserved custom ConfigMap names
+    set:
+      logRules.configMaps:
+        - name: log-catalogue
+          groups: [{name: custom, rules: [{alert: Custom, expr: up}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue: logRules.configMaps name log-catalogue is reserved while the catalogue is enabled'}
+  - it: rejects invalid tiers
+    set:
+      logCatalogue.overrides.LogErrorBurst.tier: P4
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue.overrides.LogErrorBurst: bad tier'}

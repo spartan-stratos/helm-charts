@@ -5,7 +5,7 @@ Provide namespace-scoped alert routing with optional webhook secret synchronizat
 ## Introduction
 
 This chart creates two AlertmanagerConfig objects: one matches the namespace label, and one matches the service label on alerts from outside the release namespace, so an alert carrying both labels posts once.
-Both route warning and critical alerts to Slack. Rules come from consumer-supplied `groups` or the opt-in catalogue. Neither renders rules by default.
+Both route warning and critical alerts to Slack. Metric rules come from consumer-supplied `groups` or the opt-in catalogue. The log catalogue renders by default.
 
 ## Prerequisites
 
@@ -163,6 +163,27 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `externalSecrets.roleArn` | `""` | IAM role ARN annotated on the ServiceAccount; required when enabled. |
 | `alerting.tierRoutes` | `{}` | Per-tier repeat intervals, for example `{P1: {repeatInterval: 1h}, P2: {repeatInterval: 1h}}`. Keys are P1, P2 or P3; `repeatInterval` is required and looks like `1h` or `30m`. Empty renders nothing extra. |
 | `groups` | `[]` | PrometheusRule groups rendered in order with supported tokens expanded. Empty renders no PrometheusRule. |
+| `logCatalogue.enabled` | `true` | Render one Loki rule ConfigMap in the release namespace. Set false to opt out. |
+| `logCatalogue.selector` | `{service_name=~".+"}` | LogQL stream selector. Supports group tokens; every query also filters structured `k8s_namespace_name` to the release namespace. |
+| `logCatalogue.oomPattern` | `OutOfMemoryError\|StackOverflowError` | Memory exhaustion line regex. |
+| `logCatalogue.errorPattern` | `(?i)(\bERROR\b\|\bFATAL\b\|Exception)` | Error line regex. |
+| `logCatalogue.errorBurstThreshold` | `200` | Error lines per 10m, sustained for 10m. |
+| `logCatalogue.volume.warnBytes` | `100000000` | Hourly bytes warning, sustained for 15m. Decimal MB. |
+| `logCatalogue.volume.critBytes` | `500000000` | Hourly bytes critical, sustained for 15m. Must exceed warnBytes. |
+| `logCatalogue.volume.spikeFactor` | `5` | Multiplier of the same hour yesterday, sustained for 30m. |
+| `logCatalogue.volume.spikeFloorBytes` | `25000000` | Current hourly bytes must also exceed this floor for a spike. |
+| `logCatalogue.overrides` | `{}` | Base names LogOutOfMemory, LogErrorBurst, LogVolumeHigh, LogVolumeSpike accept enabled and tier P1/P2/P3. LogVolumeHigh controls both severities. |
+
+The log catalogue uses `catalogue.alertPrefix` and `catalogue.runbookUrl`. Its group is `<alertPrefix>-log-<env>`.
+The default stream selector relies on Loki tenant isolation through `X-Scope-OrgID`; it does not pin tenant-specific service names.
+Only logs carrying the release namespace as structured `k8s_namespace_name` match. Missing metadata leaves these rules silent.
+The platform must watch the release namespace and load the ConfigMap into the correct tenant.
+Custom log rules with a rendered catalogue alert name fail rendering unless that catalogue alert is disabled.
+No previous-day series means the spike comparison stays silent; the absolute volume rules still apply.
+
+Validate log rules with `helm unittest charts/spartan-alerts` and `bash charts/spartan-alerts/files/tests/test-log-catalogue.sh`.
+Add `--runtime` to run the pinned Loki load, evaluation and isolation checks and volume expression fire/quiet checks using Docker.
+The volume checks use small byte thresholds and assert query results; they do not wait through the 15m alert pending period.
 
 The chart's namespace route matches on a static `namespace` label, so every alerting rule needs one.
 For each rule with an `alert` key and no `namespace` label, the chart sets it to the release namespace; an explicit value is kept.

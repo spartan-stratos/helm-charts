@@ -20,6 +20,18 @@ externalSecrets:
 groups: []
 logRules:
   configMaps: []
+logCatalogue:
+  enabled: true
+  selector: '{service_name=~".+"}'
+  oomPattern: 'OutOfMemoryError|StackOverflowError'
+  errorPattern: '(?i)(\bERROR\b|\bFATAL\b|Exception)'
+  errorBurstThreshold: 200
+  volume:
+    warnBytes: 100000000
+    critBytes: 500000000
+    spikeFactor: 5
+    spikeFloorBytes: 25000000
+  overrides: {}
 catalogue:
   enabled: false
   alertPrefix: ""

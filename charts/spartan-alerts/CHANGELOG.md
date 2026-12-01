@@ -2,6 +2,18 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.8.0 (2026-12-01)
+
+### Features
+
+* Enable namespace-filtered Loki alerts for memory exhaustion, error bursts, hourly volume and daily volume spikes by default.
+* Add strict log catalogue values, per-alert disabling and tier overrides, and custom alert name collision checks.
+
+### Migration
+
+* Set `logCatalogue.enabled: false` to opt out. Rules require a tenant-scoped Loki rules sidecar and structured `k8s_namespace_name` metadata.
+* Remove conflicting custom log rules or disable their catalogue counterparts before upgrading.
+
 ## 0.7.2 (2026-11-30)
 
 ### Bug Fixes
