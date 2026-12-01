@@ -53,11 +53,17 @@
 {{- if eq $mode "ecs" -}}
 {{- $lanes = append $lanes (dict "id" $tenant.id "name" .name "port" .port "path" (.path | default (printf "/%s/%s" $tenant.id .name)) "ingress" $ingress "mode" $mode "environment" .environment "ecs" .ecs "htpasswdSecret" .htpasswdSecret) -}}
 {{- else -}}
+{{- include "lgtm-stack.gateway.kubernetes.validateLogDrop" . -}}
 {{- $lanes = append $lanes (dict "id" $tenant.id "name" .name "port" .port "path" (.path | default (printf "/%s/%s" $tenant.id .name)) "ingress" $ingress "namespaces" .namespaces "stampNamespace" (.stampNamespace | default "") "htpasswdSecret" (.htpasswdSecret | default dict)) -}}
+{{- $_ := set (last $lanes) "logDropLevels" (.logDropLevels | default list) -}}
+{{- $_ := set (last $lanes) "logKeepPatterns" (.logKeepPatterns | default list) -}}
 {{- end -}}
 {{- end -}}
 {{- else -}}
+{{- include "lgtm-stack.gateway.kubernetes.validateLogDrop" . -}}
 {{- $lanes = append $lanes (dict "id" .id "name" .id "port" .port "path" (printf "/%s" .id) "ingress" true "namespaces" .namespaces "htpasswdSecret" (.htpasswdSecret | default dict)) -}}
+{{- $_ := set (last $lanes) "logDropLevels" (.logDropLevels | default list) -}}
+{{- $_ := set (last $lanes) "logKeepPatterns" (.logKeepPatterns | default list) -}}
 {{- end -}}
 {{- end -}}
 {{- toYaml $lanes -}}

@@ -1,0 +1,117 @@
+"""Render parity and a reference evaluator for the generated OTTL regexes."""
+import copy
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+CHART = Path(__file__).resolve().parents[2]
+REPO = CHART.parents[1]
+SEVERITY = r"(?i)^(info)$"
+JSON_DROP = r'(?i)"level"\s*:\s*"(info)"'
+JSON_PRESENT = r'(?i)"level"\s*:\s*"[^"]*"'
+LOGFMT = r"(?i)(^|\s)level=(info)(\s|$)"
+KEEP = "OutOfMemoryError|StackOverflowError"
+
+
+def condition():
+    patterns = [json.dumps(p) for p in (SEVERITY, JSON_DROP, JSON_PRESENT, LOGFMT)]
+    return ('(IsMatch(severity_text, %s) or ((severity_text == nil or severity_text == "") '
+            'and IsString(body) and (IsMatch(body, %s) or (not IsMatch(body, %s) '
+            'and IsMatch(body, %s)))))' % tuple(patterns)
+            + " and not (IsString(body) and IsMatch(body, " + json.dumps(KEEP) + "))")
+
+
+def drops(body, severity=""):
+    if isinstance(body, str) and re.search(KEEP, body):
+        return False
+    if severity:
+        return bool(re.search(SEVERITY, severity))
+    if not isinstance(body, str):
+        return False
+    if re.search(JSON_PRESENT, body):
+        return bool(re.search(JSON_DROP, body))
+    return bool(re.search(LOGFMT, body))
+
+
+def values():
+    return dict(argocd=dict(project="example", destination=dict(name="example-cluster")),
+                cluster=dict(name="example-cluster"), tenantIsolation=dict(enabled=True),
+                tenants=[dict(id="example", namespaces=["example-prod"], receivers=[
+                    dict(name="prod", port=4320, namespaces=["example-prod"],
+                         htpasswdSecret=dict(name="example-otlp", key="htpasswd"))]),
+                    dict(id="other", namespaces=["other-prod"], port=4321,
+                         htpasswdSecret=dict(name="other-otlp", key="htpasswd"))])
+
+
+def render(chart, config):
+    result = subprocess.run(["helm", "template", "test", str(chart), "-f", "-"],
+                            input=json.dumps(config), capture_output=True, text=True, check=True)
+    documents = list(yaml.safe_load_all(result.stdout))
+    application = next(d for d in documents if d and d["metadata"]["name"] == "lgtm-alloy-gateway")
+    return application["spec"]["source"]["helm"]["valuesObject"]["alloy"]["configMap"]["content"]
+
+
+class LogDropTest(unittest.TestCase):
+    def test_samples(self):
+        for body, severity, expected in [
+            ('{"level":"INFO","message":"hello"}', "", True),
+            ('{"level" : "iNfO"}', "", True),
+            ("level=info message=hello", "", True),
+            ('{"level":"WARN"}', "", False),
+            ('{"level":"ERROR","message":"stack trace"}', "", False),
+            ('{"level":"FATAL"}', "", False),
+            ("ok", "", False), ("Caused by:", "", False), ("", "", False),
+            ('{"level":""} level=info', "", False),
+            ('{"level":"WARN"} level=info', "", False),
+            ("level=information", "", False), (None, "", False),
+            ('{"level":"INFO"}', "ERROR", False),
+            ('{"level":"ERROR"}', "INFO", True),
+            ("plain", "unknown", False),
+            ('{"level":"INFO","message":"OutOfMemoryError"}', "", False),
+            ("level=info StackOverflowError", "INFO", False),
+        ]:
+            with self.subTest(body=body, severity=severity):
+                self.assertEqual(drops(body, severity), expected)
+
+    def test_rendered_expression_and_lane_scope(self):
+        config = values()
+        before = render(CHART, config)
+        lane = config["tenants"][0]["receivers"][0]
+        lane.update(logDropLevels=["info"], logKeepPatterns=[KEEP])
+        after = render(CHART, config)
+        expression = next(line.split("log_record = [", 1)[1][:-1]
+                          for line in after.splitlines() if "log_record = [" in line
+                          and "severity_text" in line)
+        self.assertEqual(json.loads(expression), condition())
+        self.assertIn("logs = [otelcol.processor.filter.log_drop_0.input]", after)
+        self.assertNotIn("log_drop_1", after)
+        self.assertEqual(before[before.index('otelcol.auth.basic "tenant_1"'):],
+                         after[after.index('otelcol.auth.basic "tenant_1"'):])
+        print("Rendered filter condition:", json.loads(expression))
+
+    def test_default_output_matches_original_templates(self):
+        config = values()
+        base = os.environ.get("BASE_REF", "origin/master")
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "chart"
+            shutil.copytree(CHART, original)
+            for name in ("_gateway.tpl", "_gateway-kubernetes.tpl"):
+                source = subprocess.run(["git", "show", base + ":charts/lgtm-stack/templates/" + name],
+                                        cwd=REPO, capture_output=True, text=True, check=True)
+                (original / "templates" / name).write_text(source.stdout)
+            expected = render(original, config)
+            self.assertEqual(render(CHART, config), expected)
+            explicit = copy.deepcopy(config)
+            explicit["tenants"][0]["receivers"][0].update(logDropLevels=[], logKeepPatterns=[])
+            self.assertEqual(render(CHART, explicit), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

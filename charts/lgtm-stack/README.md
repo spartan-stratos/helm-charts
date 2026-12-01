@@ -1,5 +1,30 @@
 # lgtm-stack
 
+## Gateway log level filtering
+
+Kubernetes receivers support `logDropLevels: []` and `logKeepPatterns: []`.
+Both default to empty and preserve existing gateway output. Configure each environment's
+receiver independently; legacy tenants without `receivers` accept these fields directly.
+ECS-mode receivers do not support these settings. Log forwarding requires `tenantIsolation.enabled: true`.
+
+```yaml
+logDropLevels: [info]
+logKeepPatterns: ["OutOfMemoryError|StackOverflowError"]
+allowDropErrorLevels: false
+```
+
+Levels are case-insensitive exact matches: `trace`, `debug`, `info`, `warn`, `error`, `fatal`.
+Unknown levels fail rendering. Error and fatal are refused unless the receiver explicitly sets
+`allowDropErrorLevels: true` (default false). Warn is retained unless explicitly selected.
+Dropped records cannot trigger Loki alerts.
+
+The gateway checks OTLP `severity_text` first when non-empty, then a JSON body
+`"level"` string (allowing spaces around the colon), then logfmt `level=value`.
+Unknown or empty levels and plain text are kept. A present JSON level prevents logfmt fallback.
+Body keep regexes use RE2 syntax and override every drop, including INFO OOM or stack overflow lines.
+Filtering runs after namespace admission and before attribute stamping. It affects only that lane's logs;
+metrics, traces and other lanes retain their existing routing.
+
 LGTM Lite as ArgoCD Applications: Prometheus + Alertmanager (kube-prometheus-stack), Grafana, Loki, Alloy, Tempo and
 the OpenTelemetry Operator, with the Spartan presets built in. The chart renders **ArgoCD Application CRs** (app of
 apps), not the workloads themselves, so each component keeps its own sync wave, retries and ignored diffs.
