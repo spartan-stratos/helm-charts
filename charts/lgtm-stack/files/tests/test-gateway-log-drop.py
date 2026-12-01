@@ -1,6 +1,7 @@
 """Render parity and a reference evaluator for the generated OTTL regexes."""
 import copy
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -97,11 +98,12 @@ class LogDropTest(unittest.TestCase):
 
     def test_default_output_matches_original_templates(self):
         config = values()
+        base = os.environ.get("BASE_REF", "origin/master")
         with tempfile.TemporaryDirectory() as directory:
             original = Path(directory) / "chart"
             shutil.copytree(CHART, original)
             for name in ("_gateway.tpl", "_gateway-kubernetes.tpl"):
-                source = subprocess.run(["git", "show", "HEAD:charts/lgtm-stack/templates/" + name],
+                source = subprocess.run(["git", "show", base + ":charts/lgtm-stack/templates/" + name],
                                         cwd=REPO, capture_output=True, text=True, check=True)
                 (original / "templates" / name).write_text(source.stdout)
             expected = render(original, config)
