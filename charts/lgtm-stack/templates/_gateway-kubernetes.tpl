@@ -86,7 +86,11 @@ otelcol.processor.filter "tenant_{{ .index }}" {
 {{- end }}
   output {
 {{- if .isolation }}
+{{- if $lane.logDropLevels }}
+    logs = [otelcol.processor.filter.log_drop_{{ .index }}.input]
+{{- else }}
     logs = [{{ .attributesInput }}]
+{{- end }}
 {{- end }}
     metrics = [{{ .attributesInput }}]
 {{- if .isolation }}
@@ -94,6 +98,52 @@ otelcol.processor.filter "tenant_{{ .index }}" {
 {{- end }}
   }
 }
+{{- if and .isolation $lane.logDropLevels }}
+otelcol.processor.filter "log_drop_{{ .index }}" {
+  error_mode = "ignore"
+  logs {
+    log_record = [{{ include "lgtm-stack.gateway.kubernetes.logDropCondition" $lane | quote }}]
+  }
+  output {
+    logs = [{{ .attributesInput }}]
+  }
+}
+{{- end }}
+{{- end -}}
+
+{{/* Validate even when the gateway is rendered as an ingress-only addon. */}}
+{{- define "lgtm-stack.gateway.kubernetes.validateLogDrop" -}}
+{{- range $field := list "logDropLevels" "logKeepPatterns" -}}
+{{- if hasKey $ $field -}}
+{{- if not (kindIs "slice" (get $ $field)) -}}{{ fail (printf "%s must be a list of strings" $field) }}{{- end -}}
+{{- range get $ $field -}}
+{{- if not (kindIs "string" .) -}}{{ fail (printf "%s must be a list of strings" $field) }}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey . "allowDropErrorLevels" -}}
+{{- if not (kindIs "bool" .allowDropErrorLevels) -}}{{ fail "allowDropErrorLevels must be a boolean" }}{{- end -}}
+{{- end -}}
+{{- range .logDropLevels -}}
+{{- $level := lower . -}}
+{{- if not (has $level (list "trace" "debug" "info" "warn" "error" "fatal")) -}}{{ fail (printf "unknown logDropLevels level: %s" .) }}{{- end -}}
+{{- if and (has $level (list "error" "fatal")) (not ($.allowDropErrorLevels | default false)) -}}{{ fail "dropping error or fatal requires allowDropErrorLevels: true" }}{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Severity wins; a present JSON level prevents falling back to logfmt. */}}
+{{- define "lgtm-stack.gateway.kubernetes.logDropCondition" -}}
+{{- $levels := list -}}
+{{- range .logDropLevels -}}{{- $levels = append $levels (lower .) -}}{{- end -}}
+{{- $selected := join "|" $levels -}}
+{{- $jsonPresent := `(?i)"level"\s*:\s*"[^"]*"` -}}
+{{- $jsonDrop := printf `(?i)"level"\s*:\s*"(%s)"` $selected -}}
+{{- $logfmtDrop := printf `(?i)(^|\s)level=(%s)(\s|$)` $selected -}}
+{{- $condition := printf `(IsMatch(severity_text, %s) or ((severity_text == nil or severity_text == "") and IsString(body) and (IsMatch(body, %s) or (not IsMatch(body, %s) and IsMatch(body, %s)))))` ((printf "(?i)^(%s)$" $selected) | toJson) ($jsonDrop | toJson) ($jsonPresent | toJson) ($logfmtDrop | toJson) -}}
+{{- range .logKeepPatterns -}}
+{{- $condition = printf "%s and not (IsString(body) and IsMatch(body, %s))" $condition (. | toJson) -}}
+{{- end -}}
+{{- $condition -}}
 {{- end -}}
 
 {{/* Kubernetes namespace and tenant stamping. Scope: lane and isolation. */}}

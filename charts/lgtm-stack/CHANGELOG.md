@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.28.0 (2026-12-01)
+
+### Features
+
+* Add optional per-receiver `logDropLevels` and `logKeepPatterns` to Kubernetes gateway lanes, including legacy tenant lanes. Empty lists preserve existing output. Filtering runs before attribute stamping and respects severity text, JSON level, then logfmt level.
+* Error and fatal drops require `allowDropErrorLevels: true`; body keep patterns always preserve matching records. Unknown levels fail rendering.
+
 ## 0.27.0 (2026-11-30)
 
 ### Features

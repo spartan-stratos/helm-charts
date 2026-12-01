@@ -1,0 +1,87 @@
+suite: Gateway log drop validation
+templates:
+  - templates/applications.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  tenantIsolation.enabled: true
+  tenants:
+    - id: example
+      namespaces: [example-prod]
+      port: 4320
+      htpasswdSecret: {name: example-otlp, key: htpasswd}
+tests:
+  - it: preserves logs by default
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: log_drop_
+  - it: inserts a filter before attributes
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          logDropLevels: [INFO]
+          logKeepPatterns: [OutOfMemoryError|StackOverflowError]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: '(?s)logs = \[otelcol.processor.filter.log_drop_0.input\].*otelcol.processor.filter "log_drop_0".*OutOfMemoryError\|StackOverflowError.*logs = \[otelcol.processor.attributes.tenant_0.input\]'
+  - it: rejects unknown levels
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          logDropLevels: [information]
+    asserts:
+      - failedTemplate:
+          errorMessage: "unknown logDropLevels level: information"
+  - it: refuses error without explicit opt in
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          logDropLevels: [error]
+    asserts:
+      - failedTemplate:
+          errorMessage: "dropping error or fatal requires allowDropErrorLevels: true"
+  - it: refuses fatal without explicit opt in
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          logDropLevels: [fatal]
+    asserts:
+      - failedTemplate:
+          errorMessage: "dropping error or fatal requires allowDropErrorLevels: true"
+  - it: allows explicit error and fatal drops
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          logDropLevels: [error, fatal]
+          allowDropErrorLevels: true
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: log_drop_0
