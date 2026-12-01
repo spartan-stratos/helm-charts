@@ -1,0 +1,100 @@
+suite: Opt-in hourly log volume
+templates:
+  - templates/log-volume-rules.yaml
+  - templates/loki-rules.yaml
+release:
+  name: alerts
+  namespace: svc-dev
+set:
+  service.name: svc
+  env: dev
+tests:
+  - it: leaves the default render unchanged by adding no documents
+    template: templates/log-volume-rules.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: renders nothing when explicitly switched off
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: configures firing above the default 25 MiB ceiling
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: true
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal: {path: metadata.name, value: alerts-loki-rules-log-volume}
+      - equal: {path: metadata.labels.loki_rule, value: "1"}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'name: svc-log-volume-dev'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'sum\(bytes_over_time\(\{service_name=~"svc\.\*"\} \| k8s_namespace_name="svc-dev"\s+\[1h\]\)\) > 26214400'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'for: 30m'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'namespace: svc-dev'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'severity: warning'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'tier: P3'}
+      - notMatchRegex: {path: 'data["log-volume.yaml"]', pattern: '\$\{'}
+  - it: scopes both rules to an overridden service and namespace selector
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: true
+      logVolume.selector: '{service_name="worker-${ENV}"} | k8s_namespace_name="${NAMESPACE}"'
+      logVolume.mibPerHour: 1.5
+      logVolume.for: 10m
+      logVolume.severity: critical
+      logVolume.tier: P2
+    asserts:
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'service_name="worker-dev"'}
+      - notMatchRegex: {path: 'data["log-volume.yaml"]', pattern: 'service_name=~"svc'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: '> 1572864'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'for: 10m'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'severity: critical'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'tier: P2'}
+  - it: guards the surge with a 5 MiB floor and previous seven-day hourly mean
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: true
+    asserts:
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'alert: LogVolumeHourlySurge'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: '> 5 \* \(sum\(bytes_over_time\('}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: '\[7d\] offset 1h\)\) / 168\)'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: '(?s)and \(sum\(bytes_over_time\(.* > 5242880\)'}
+  - it: allows surge tuning
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: true
+      logVolume.surgeFactor: 3
+      logVolume.floorMib: 2
+      logVolume.surgeFor: 15m
+    asserts:
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: '> 3 \*'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: '> 2097152\)'}
+      - matchRegex: {path: 'data["log-volume.yaml"]', pattern: 'for: 15m'}
+  - it: rejects a zero ceiling
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.mibPerHour: 0
+    asserts:
+      - failedTemplate: {errorMessage: 'logVolume.mibPerHour: must be a positive number'}
+  - it: rejects invalid duration
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.surgeFor: invalid
+    asserts:
+      - failedTemplate: {errorMessage: 'logVolume.surgeFor: must be a duration'}
+  - it: rejects unknown tokens
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: true
+      logVolume.selector: '{service_name="${TYPO}"}'
+    asserts:
+      - failedTemplate: {errorMessage: 'logVolume.selector: unknown group token: ${TYPO}'}
+  - it: reserves its ConfigMap name
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: true
+      logRules.configMaps:
+        - name: log-volume
+          groups: [{name: custom, rules: [{alert: Custom, expr: up}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'logVolume: logRules.configMaps name log-volume is reserved while enabled'}

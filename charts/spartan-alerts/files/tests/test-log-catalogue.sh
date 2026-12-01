@@ -8,7 +8,7 @@ git -C "$root" archive a096fcc charts/spartan-alerts | tar -x -C "$tmp"
 base="$tmp/charts/spartan-alerts"
 chart="$root/charts/spartan-alerts"
 # Compare template bytes at the same chart version, including existing chart-version labels.
-yq -i '.version = "0.8.0"' "$base/Chart.yaml"
+yq -i '.version = "0.9.0"' "$base/Chart.yaml"
 for fixture in catalogue-values.yaml catalogue-workloads-values.yaml rds-derived-values.yaml tenant-platform-values.yaml log-rules-values.yaml; do
   helm template alerts "$base" --namespace tenant-dev -f "$chart/files/tests/$fixture" > "$tmp/base.yaml"
   helm template alerts "$chart" --namespace tenant-dev -f "$chart/files/tests/$fixture" > "$tmp/current.yaml"
