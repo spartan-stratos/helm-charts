@@ -20,6 +20,16 @@ externalSecrets:
 groups: []
 logRules:
   configMaps: []
+logVolume:
+  enabled: false
+  selector: '{service_name=~"${SERVICE_NAME}.*"} | k8s_namespace_name="${NAMESPACE}"'
+  mibPerHour: 25
+  for: 30m
+  severity: warning
+  tier: P3
+  surgeFactor: 5
+  floorMib: 5
+  surgeFor: 30m
 logCatalogue:
   enabled: true
   selector: '{service_name=~".+"}'

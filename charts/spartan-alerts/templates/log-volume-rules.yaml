@@ -1,0 +1,35 @@
+{{- $cfg := .Values.logVolume -}}
+{{- if not (kindIs "map" $cfg) -}}{{- fail "logVolume: must be a map" -}}{{- end -}}
+{{- range $key, $_ := $cfg -}}
+{{- if not (has $key (list "enabled" "selector" "mibPerHour" "for" "severity" "tier" "surgeFactor" "floorMib" "surgeFor")) -}}{{- fail (printf "logVolume: unknown key %s" $key) -}}{{- end -}}
+{{- end -}}
+{{- if not (kindIs "bool" $cfg.enabled) -}}{{- fail "logVolume.enabled: must be a boolean" -}}{{- end -}}
+{{- range $key := list "mibPerHour" "surgeFactor" "floorMib" -}}
+{{- $value := index $cfg $key -}}
+{{- if or (not (has (kindOf $value) (list "float64" "int" "int64" "json.Number"))) (le (float64 $value) 0.0) -}}{{- fail (printf "logVolume.%s: must be a positive number" $key) -}}{{- end -}}
+{{- end -}}
+{{- if or (not (kindIs "string" $cfg.selector)) (empty $cfg.selector) -}}{{- fail "logVolume.selector: must be a non-empty string" -}}{{- end -}}
+{{- range $key := list "for" "surgeFor" -}}
+{{- if not (regexMatch `^([0-9]+(ms|s|m|h|d|w|y))+$` (toString (index $cfg $key))) -}}{{- fail (printf "logVolume.%s: must be a duration" $key) -}}{{- end -}}
+{{- end -}}
+{{- if not (has $cfg.severity (list "warning" "critical")) -}}{{- fail "logVolume.severity: must be warning or critical" -}}{{- end -}}
+{{- if not (has $cfg.tier (list "P1" "P2" "P3")) -}}{{- fail "logVolume.tier: must be P1, P2 or P3" -}}{{- end -}}
+{{- if $cfg.enabled -}}
+{{- range .Values.logRules.configMaps -}}
+{{- if eq .name "log-volume" -}}{{- fail "logVolume: logRules.configMaps name log-volume is reserved while enabled" -}}{{- end -}}
+{{- end -}}
+{{- $tokens := include "spartan-alerts.tokens" . | fromJson -}}
+{{- $selector := include "spartan-alerts.expand" (dict "text" $cfg.selector "tokens" $tokens "field" "logVolume.selector") -}}
+{{- $group := include "spartan-alerts.expand" (dict "text" "${SERVICE_NAME}-log-volume-${ENV}" "tokens" $tokens "field" "logVolume group") -}}
+{{- $bytes := printf "sum(bytes_over_time(%s [1h]))" $selector -}}
+{{- $ceiling := printf "%.0f" (mulf $cfg.mibPerHour 1048576) -}}
+{{- $floor := printf "%.0f" (mulf $cfg.floorMib 1048576) -}}
+{{- /* Exclude the current hour so a surge does not inflate its own baseline. */ -}}
+{{- $mean := printf "(sum(bytes_over_time(%s [7d] offset 1h)) / 168)" $selector -}}
+{{- $labels := dict "namespace" .Release.Namespace "severity" $cfg.severity "tier" $cfg.tier -}}
+{{- $high := dict "alert" "LogVolumeHourlyHigh" "expr" (printf "%s > %s" $bytes $ceiling) "for" $cfg.for "labels" $labels "annotations" (dict "summary" "Hourly log byte ceiling exceeded" "description" (printf "Hourly log volume exceeds %s bytes." $ceiling)) -}}
+{{- $surge := dict "alert" "LogVolumeHourlySurge" "expr" (printf "(%s > %v * %s) and (%s > %s)" $bytes $cfg.surgeFactor $mean $bytes $floor) "for" $cfg.surgeFor "labels" $labels "annotations" (dict "summary" "Hourly log byte surge" "description" (printf "Hourly log volume exceeds %v times the previous seven-day hourly mean and %s bytes." $cfg.surgeFactor $floor)) -}}
+{{- $context := deepCopy . -}}
+{{- $_ := set $context.Values "logRules" (dict "configMaps" (list (dict "name" "log-volume" "groups" (list (dict "name" $group "rules" (list $high $surge)))))) -}}
+{{ include (print .Template.BasePath "/loki-rules.yaml") $context }}
+{{- end -}}

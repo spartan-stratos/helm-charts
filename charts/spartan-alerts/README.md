@@ -630,6 +630,35 @@ New catalogue labels change alert identity, so firing alerts resolve and refire 
 Match existing alert names with `alertPrefix` where needed, and supply container and pod selectors before enabling workload sources.
 In 0.3.0, keep migration, queue, JVM heap, and connection pool rules in consumer `groups`. Version 0.4.0 adds opt-in sources for these rules.
 
+## Opt-in hourly log volume
+
+Set `logVolume.enabled: true` with `service.name` and `env` to add the Loki group `<service>-log-volume-<env>`.
+It uses the existing `loki_rule` ConfigMap discovery path and requires the tenant Loki ruler and namespace-watching rules sidecar.
+The default selector uses structured `k8s_namespace_name` metadata. Selector overrides must retain namespace scoping.
+
+| Value | Default | Purpose |
+| --- | --- | --- |
+| `logVolume.enabled` | `false` | Add two LogQL byte-count alerts |
+| `logVolume.selector` | `{service_name=~"${SERVICE_NAME}.*"} \| k8s_namespace_name="${NAMESPACE}"` | Selector and pipeline, with existing group tokens |
+| `logVolume.mibPerHour` | `25` | Hourly ceiling in MiB, where 1 MiB is 1048576 bytes |
+| `logVolume.for` | `30m` | Ceiling breach duration |
+| `logVolume.severity` | `warning` | Severity for both rules |
+| `logVolume.tier` | `P3` | Tier for both rules |
+| `logVolume.surgeFactor` | `5` | Multiplier of the previous seven-day hourly mean |
+| `logVolume.floorMib` | `5` | Minimum hourly MiB for a surge |
+| `logVolume.surgeFor` | `30m` | Surge breach duration |
+
+`LogVolumeHourlyHigh` compares the last hour's bytes with the ceiling.
+`LogVolumeHourlySurge` requires both the relative threshold and absolute floor to be exceeded.
+Its baseline is the previous seven days' bytes divided by 168, excluding the current hour with `offset 1h`.
+No matching streams produce no alert. Annotations contain byte thresholds only, never log content.
+
+This option adds one group with two rules. The default log catalogue adds one group with five rules.
+Account for custom `logRules.configMaps` and other releases before enabling: each tenant allows at most 10 groups and 10 rules.
+These two options together consume two groups and seven rules, leaving three rules for custom alerts.
+Disable overlapping catalogue volume rules to avoid duplicate notifications.
+With this option off, no extra resources are rendered; chart-version labels still follow the release version.
+
 ## Uninstalling the Chart
 
 ```sh

@@ -2,6 +2,13 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.9.0 (2026-12-01)
+
+### Features
+
+* Add opt-in service-scoped hourly log volume and seven-day baseline surge alerts, with configurable MiB thresholds and durations.
+* Existing rules remain unchanged when `logVolume.enabled` is false.
+
 ## 0.8.0 (2026-12-01)
 
 ### Features
