@@ -34,10 +34,12 @@ All resources are **namespace-scoped** (drops in a default-deny
 - `ExternalSecret` that pulls the operator's SCRAM credential from AWS
   Secrets Manager and renders it as a JAAS `admin.properties` file in a
   K8s `Secret`
-- Two placeholder `Secret` objects (`placeholder-ca-cert`,
-  `placeholder-ca-key`) — workaround for Strimzi standalone UO's
-  startup-time CA validation
-  ([Strimzi #8284](https://github.com/strimzi/strimzi-kafka-operator/issues/8284))
+- A placeholder `Secret` (`placeholder-ca-cert`) holding the MSK trust
+  roots — workaround for Strimzi standalone UO's startup-time CA
+  validation
+  ([Strimzi #8284](https://github.com/strimzi/strimzi-kafka-operator/issues/8284)).
+  `STRIMZI_CA_KEY_NAME` names a Secret that is intentionally not created;
+  Strimzi reads it only for `authentication: tls` KafkaUsers.
 - `Deployment` for the User Operator pod with all required env vars
 
 KafkaUser CRD **instances** (the actual ACL declarations) ship in the
@@ -110,7 +112,8 @@ explicit ACL it wrote for itself.
 - Strimzi UO's stock image does **not** include `aws-msk-iam-auth` —
   hence SASL/SCRAM auth via a dedicated admin user (not SASL/IAM).
 - ACL-only KafkaUser (no `authentication:` block) works via a placeholder
-  CA secret workaround.
+  CA secret workaround. `authentication: tls` KafkaUsers are not
+  supported: no CA key Secret exists, so their reconcile fails.
 - If this approach hits a wall, fallback is a custom thin reconciler
   (~200 LOC) — same chart shape, swap the operator pod for a Job pod.
 
