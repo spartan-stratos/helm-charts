@@ -15,9 +15,8 @@ All notable changes to this chart are documented in this file.
 ### Bug fixes
 
 * Stop rendering `placeholder-ca-key`. Its `ca.key` came from `genCA` and
-  changed on every render, so GitOps controllers re-rendering the chart
-  saw the Secret as drifted and re-synced it (for example Argo CD with
-  server-side diff, about hourly when its diff cache expires).
+  changed on every render, so GitOps controllers that re-render the chart
+  (for example Argo CD) saw the Secret as drifted and re-synced it.
   Strimzi 0.45.x only requires `STRIMZI_CA_KEY_NAME` to be a non-empty
   string and reads that Secret solely to issue certificates for TLS
   users, so the env var stays and the Secret goes. On upgrade, Argo CD
