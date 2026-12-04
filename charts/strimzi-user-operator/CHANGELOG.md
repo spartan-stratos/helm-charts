@@ -2,6 +2,29 @@
 
 All notable changes to this chart are documented in this file.
 
+## [0.5.0](https://github.com/spartan-stratos/helm-charts/releases/tag/strimzi-user-operator-0.5.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* The chart no longer renders the `placeholder-ca-key` Secret, and
+  `authentication: tls` KafkaUsers are not supported: their reconcile
+  fails because no CA key Secret exists. Such users could not work
+  before either, since `ca.crt` holds the MSK trust roots and the key
+  matched none of them.
+
+### Bug fixes
+
+* Stop rendering `placeholder-ca-key`. Its `ca.key` came from `genCA` and
+  changed on every render, so GitOps controllers re-rendering the chart
+  saw the Secret as drifted and re-synced it (for example Argo CD with
+  server-side diff, about hourly when its diff cache expires).
+  Strimzi 0.45.x only requires `STRIMZI_CA_KEY_NAME` to be a non-empty
+  string and reads that Secret solely to issue certificates for TLS
+  users, so the env var stays and the Secret goes. On upgrade, Argo CD
+  with pruning or `helm upgrade` deletes the existing Secret; the running
+  operator is unaffected. Consumers can drop any `ignoreDifferences`
+  entry on `/data/ca.key`.
+
 ## [0.4.0](https://github.com/spartan-stratos/helm-charts/releases/tag/strimzi-user-operator-0.4.0) (2026-05-15)
 
 ### Features

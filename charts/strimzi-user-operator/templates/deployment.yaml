@@ -64,10 +64,11 @@ spec:
             # See templates/placeholder-ca-secrets.yaml.
             - name: STRIMZI_CA_CERT_NAME
               value: placeholder-ca-cert
+            # Startup only requires a non-empty name. No Secret by this name
+            # exists: Strimzi reads it only to issue certificates for
+            # `authentication: tls` KafkaUsers, which are unsupported here.
             - name: STRIMZI_CA_KEY_NAME
               value: placeholder-ca-key
-            # No credential generation (we use authorization-only KafkaUser
-            # CRDs) — but the env var is still required by startup.
             - name: STRIMZI_CA_NAMESPACE
               value: {{ .Values.namespace.name }}
             - name: STRIMZI_SECRET_PREFIX
