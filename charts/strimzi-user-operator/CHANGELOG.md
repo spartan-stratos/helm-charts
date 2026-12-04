@@ -2,6 +2,19 @@
 
 All notable changes to this chart are documented in this file.
 
+## [0.4.1](https://github.com/spartan-stratos/helm-charts/releases/tag/strimzi-user-operator-0.4.1) (2026-12-04)
+
+### Bug fixes
+
+* `placeholder-ca-key` ships a fixed throwaway RSA key from
+  `files/placeholder-ca.key` instead of a `genCA` key generated on every
+  render. The random key made each render differ, so GitOps controllers
+  that re-render the chart (for example Argo CD with server-side diff)
+  saw the Secret as drifted and re-synced it on every manifest cache
+  refresh. Renders are now byte-identical, and consumers can drop any
+  `ignoreDifferences` entry on `/data/ca.key`. The key is not a secret:
+  Strimzi parses the field but never uses it in authorization-only mode.
+
 ## [0.4.0](https://github.com/spartan-stratos/helm-charts/releases/tag/strimzi-user-operator-0.4.0) (2026-05-15)
 
 ### Features
