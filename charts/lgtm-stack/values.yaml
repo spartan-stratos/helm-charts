@@ -13,6 +13,9 @@ argocd:
     server: ""
   # Prefix for the Application names, e.g. lgtm-grafana
   namePrefix: lgtm-
+  # Sync history each Application keeps. Every entry copies the whole source with its inline values, so a large
+  # Application (the gateway) passes the etcd object limit at ArgoCD's default of 10. 0 or null keeps that default.
+  revisionHistoryLimit: 3
   syncPolicy:
     automated:
       prune: true
