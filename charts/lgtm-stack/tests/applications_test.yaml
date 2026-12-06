@@ -266,7 +266,7 @@ tests:
           value: lgtm-cluster-info
       - equal:
           path: spec.source.targetRevision
-          value: 0.28.0
+          value: 0.29.0
         documentSelector:
           path: metadata.name
           value: lgtm-cluster-info
@@ -511,3 +511,18 @@ tests:
       - equal:
           path: spec.receivers[0]
           value: { name: "null" }
+
+  - it: caps the sync history of every Application at 3 by default
+    template: templates/applications.yaml
+    asserts:
+      - equal:
+          path: spec.revisionHistoryLimit
+          value: 3
+
+  - it: leaves the ArgoCD history default when revisionHistoryLimit is null
+    template: templates/applications.yaml
+    set:
+      argocd.revisionHistoryLimit: null
+    asserts:
+      - notExists:
+          path: spec.revisionHistoryLimit

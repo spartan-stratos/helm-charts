@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.29.0 (2026-12-06)
+
+### Features
+
+* Add `argocd.revisionHistoryLimit` (default 3) to every child Application. Each history entry copies the whole source with its inline values, so the gateway Application passed the etcd object limit at ArgoCD's default of 10 and could no longer sync (`etcdserver: request is too large`). Set it to null to keep the ArgoCD default.
+
 ## 0.28.0 (2026-12-01)
 
 ### Features

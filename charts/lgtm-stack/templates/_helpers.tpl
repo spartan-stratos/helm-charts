@@ -809,11 +809,14 @@ destination:
   namespace: {{ .Values.namespace }}
 {{- end -}}
 
-{{/* syncPolicy, with RespectIgnoreDifferences added when the Application ignores diffs: (list $ hasIgnores) */}}
+{{/* syncPolicy and revisionHistoryLimit, with RespectIgnoreDifferences added when the Application ignores diffs: (list $ hasIgnores) */}}
 {{- define "lgtm-stack.syncPolicy" -}}
 {{- $policy := deepCopy (index . 0).Values.argocd.syncPolicy -}}
 {{- if index . 1 -}}
 {{- $_ := set $policy "syncOptions" (append ($policy.syncOptions | default list) "RespectIgnoreDifferences=true") -}}
 {{- end -}}
 syncPolicy: {{- toYaml $policy | nindent 2 }}
+{{- with (index . 0).Values.argocd.revisionHistoryLimit }}
+revisionHistoryLimit: {{ . }}
+{{- end }}
 {{- end -}}
