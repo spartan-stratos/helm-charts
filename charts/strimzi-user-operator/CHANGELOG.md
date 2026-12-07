@@ -8,9 +8,9 @@ All notable changes to this chart are documented in this file.
 
 * The chart no longer renders the `placeholder-ca-key` Secret, and
   `authentication: tls` KafkaUsers are not supported: their reconcile
-  fails because no CA key Secret exists. Such users could not work
-  before either, since `ca.crt` holds the MSK trust roots and the key
-  matched none of them.
+  fails with `Secret placeholder-ca-key in namespace <ns> not found`.
+  Such users could not work before either, since `ca.crt` holds the
+  MSK trust roots and the key matched none of them.
 
 ### Bug fixes
 
