@@ -27,6 +27,7 @@ tests:
             receiver: slack-tenant-censuscare
             continue: true
             matchers:
+              - { name: severity, matchType: '=~', value: 'warning|critical' }
               - { name: env, matchType: '=', value: 'prod.*' }
               - { name: tenant, matchType: '=', value: censuscare }
       - equal:

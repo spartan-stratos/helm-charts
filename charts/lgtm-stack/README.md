@@ -6,7 +6,8 @@ Configure `alerting.slack.tenantRoutes` in platform values to route namespace-le
 through the global `monitoring/slack` AlertmanagerConfig. Routes precede shared Slack routes
 and use `continue: true`, preserving shared delivery. The default `[]` preserves existing output.
 Each unique `name` supplies a receiver suffix. `matchers` must be a non-empty map of plain strings
-including `tenant`; all matches use exact equality, including values containing regex characters.
+including `tenant`; configured matches use exact equality, including values containing regex characters.
+Each route also requires severity `warning` or `critical`, excluding `info` and `none` alerts.
 Tenant receivers reuse the shared message templates and send resolved alerts.
 
 ```yaml
