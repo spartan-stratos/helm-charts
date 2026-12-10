@@ -59,13 +59,13 @@ spec:
     - name: lgtm-service-red.recording
       rules:
         - record: service:traces_spanmetrics_calls:rate5m
-          expr: sum by (service) (rate(traces_spanmetrics_calls_total{ {{- $sel -}} }[5m]))
+          expr: sum by (tenant, namespace, service) (rate(traces_spanmetrics_calls_total{ {{- $sel -}} }[5m]))
         - record: service:traces_spanmetrics_errors:rate5m
-          expr: sum by (service) (rate(traces_spanmetrics_calls_total{ {{- $sel -}} ,status_code="STATUS_CODE_ERROR"}[5m]))
+          expr: sum by (tenant, namespace, service) (rate(traces_spanmetrics_calls_total{ {{- $sel -}} ,status_code="STATUS_CODE_ERROR"}[5m]))
         - record: service:traces_spanmetrics_error_ratio:rate5m
-          expr: service:traces_spanmetrics_errors:rate5m / service:traces_spanmetrics_calls:rate5m
+          expr: service:traces_spanmetrics_errors:rate5m / on (tenant, namespace, service) service:traces_spanmetrics_calls:rate5m
         - record: service:traces_spanmetrics_latency_p95:rate5m
-          expr: histogram_quantile(0.95, sum by (service, le) (rate(traces_spanmetrics_latency_bucket{ {{- $sel -}} }[5m])))
+          expr: histogram_quantile(0.95, sum by (tenant, namespace, service, le) (rate(traces_spanmetrics_latency_bucket{ {{- $sel -}} }[5m])))
     - name: lgtm-service-red
       rules:
 {{- /* One default set excludes services with overrides or namespace mappings, then one per special service */}}
@@ -105,7 +105,7 @@ spec:
         - alert: ServiceErrorRateHigh
           expr: |-
             service:traces_spanmetrics_error_ratio:rate5m{ {{- trimPrefix "," $m -}} } > {{ . }}
-            and on (service) {{ $traffic }}
+            and on (tenant, namespace, service) {{ $traffic }}
           for: {{ $t.errorRate.for }}
           labels:
             severity: {{ $sev }}
@@ -124,7 +124,7 @@ spec:
         - alert: ServiceLatencyHigh
           expr: |-
             service:traces_spanmetrics_latency_p95:rate5m{ {{- trimPrefix "," $m -}} } > {{ . }}
-            and on (service) {{ $traffic }}
+            and on (tenant, namespace, service) {{ $traffic }}
           for: {{ $t.latencyP95.for }}
           labels:
             severity: {{ $sev }}

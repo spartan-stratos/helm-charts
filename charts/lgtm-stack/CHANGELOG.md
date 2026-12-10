@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.30.0 (2026-12-10)
+
+### Features
+
+* Preserve `tenant`, `namespace` and `service` in RED recordings and joins so same-name services are evaluated separately and alerts inherit namespace routing. ECS retains tenant without inventing a namespace. Explicit service namespace mappings still override alert namespace labels.
+
 ## 0.29.0 (2026-12-06)
 
 ### Features
