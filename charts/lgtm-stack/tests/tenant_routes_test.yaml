@@ -86,6 +86,20 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'alerting.slack.tenantRoutes matcher "tenant" must be a plain string'
+  - it: rejects empty matcher values
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: { tenant: "" }, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes matcher "tenant" must be a non-empty string'
+  - it: rejects whitespace-only matcher values
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: { tenant: "  " }, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes matcher "tenant" must be a non-empty string'
   - it: rejects duplicate names
     set:
       alerting.slack.tenantRoutes:

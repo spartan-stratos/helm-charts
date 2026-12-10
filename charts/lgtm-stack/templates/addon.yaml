@@ -93,6 +93,7 @@ data:
 {{- $matchers := list (dict "name" "severity" "matchType" "=~" "value" "warning|critical") }}
 {{- range $label, $value := .matchers }}
 {{- if not (kindIs "string" $value) }}{{ fail (printf "alerting.slack.tenantRoutes matcher %q must be a plain string" $label) }}{{ end }}
+{{- if eq (trim $value) "" }}{{ fail (printf "alerting.slack.tenantRoutes matcher %q must be a non-empty string" $label) }}{{ end }}
 {{- $matchers = append $matchers (dict "name" $label "matchType" "=" "value" $value) }}
 {{- end }}
 {{- $receiverName := printf "slack-tenant-%s" $name }}
