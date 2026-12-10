@@ -4,6 +4,74 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  - interval: 1m
+    input_series:
+      - series: 'traces_spanmetrics_calls_total{service="checkout",namespace="a",span_kind="SPAN_KIND_SERVER"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_calls_total{service="checkout",namespace="b",span_kind="SPAN_KIND_SERVER"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_calls_total{service="checkout",span_kind="SPAN_KIND_SERVER"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="checkout",namespace="a",span_kind="SPAN_KIND_SERVER",le="2"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="checkout",namespace="a",span_kind="SPAN_KIND_SERVER",le="+Inf"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="checkout",namespace="b",span_kind="SPAN_KIND_SERVER",le="2"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="checkout",namespace="b",span_kind="SPAN_KIND_SERVER",le="+Inf"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="checkout",span_kind="SPAN_KIND_SERVER",le="2"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="checkout",span_kind="SPAN_KIND_SERVER",le="+Inf"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ServiceLatencyHigh
+        exp_alerts:
+          - exp_labels: { severity: warning, service: checkout, namespace: a }
+            exp_annotations: &checkoutLatency
+              summary: Service checkout p95 latency is 1.9s
+              description: p95 of server spans is above 1s for 10m. Check the slowest routes on the Service overview (RED) dashboard.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
+              dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=checkout
+          - exp_labels: { severity: warning, service: checkout, namespace: b }
+            exp_annotations: *checkoutLatency
+          - exp_labels: { severity: warning, service: checkout, namespace: shop-prod }
+            exp_annotations: *checkoutLatency
+  - interval: 1m
+    input_series:
+      - series: 'traces_spanmetrics_calls_total{service="catalog",namespace="a",span_kind="SPAN_KIND_SERVER"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_calls_total{service="catalog",namespace="b",span_kind="SPAN_KIND_SERVER"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_calls_total{service="catalog",span_kind="SPAN_KIND_SERVER"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="catalog",namespace="a",span_kind="SPAN_KIND_SERVER",le="1"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="catalog",namespace="a",span_kind="SPAN_KIND_SERVER",le="+Inf"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="catalog",namespace="b",span_kind="SPAN_KIND_SERVER",le="1"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="catalog",namespace="b",span_kind="SPAN_KIND_SERVER",le="+Inf"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="catalog",span_kind="SPAN_KIND_SERVER",le="1"}'
+        values: '0+60x30'
+      - series: 'traces_spanmetrics_latency_bucket{service="catalog",span_kind="SPAN_KIND_SERVER",le="+Inf"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ServiceLatencyHigh
+        exp_alerts:
+          - exp_labels: { severity: critical, service: catalog, namespace: a }
+            exp_annotations: &catalogLatency
+              summary: Service catalog p95 latency is 950ms
+              description: p95 of server spans is above 0.5s for 10m. Check the slowest routes on the Service overview (RED) dashboard.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
+              dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=catalog
+          - exp_labels: { severity: critical, service: catalog, namespace: b }
+            exp_annotations: *catalogLatency
+          - exp_labels: { severity: critical, service: catalog, namespace: shop-data }
+            exp_annotations: *catalogLatency
   # Mapped defaults fire once per severity and kind; mapped overrides retain tighter thresholds.
   - interval: 1m
     input_series:

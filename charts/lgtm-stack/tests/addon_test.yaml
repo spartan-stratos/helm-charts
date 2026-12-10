@@ -305,6 +305,47 @@ tests:
           path: spec.groups[1].rules[0].annotations.summary
           value: Service {{ $labels.service }} is failing {{ $value | humanizePercentage }} of requests
 
+  - it: "preserves RED identity and explicit namespace overrides"
+    set:
+      addon: serviceRules
+      alerting.rules.services.namespaces:
+        checkout: shop-prod
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: 'by \(tenant, namespace, service\)'
+      - matchRegex:
+          path: spec.groups[0].rules[1].expr
+          pattern: 'by \(tenant, namespace, service\)'
+      - matchRegex:
+          path: spec.groups[0].rules[2].expr
+          pattern: 'on \(tenant, namespace, service\)'
+      - matchRegex:
+          path: spec.groups[0].rules[3].expr
+          pattern: 'by \(tenant, namespace, service, le\)'
+      - matchRegex:
+          path: spec.groups[1].rules[0].expr
+          pattern: 'and on \(tenant, namespace, service\)'
+      - matchRegex:
+          path: spec.groups[1].rules[1].expr
+          pattern: 'and on \(tenant, namespace, service\)'
+      - notExists:
+          path: spec.groups[1].rules[0].labels.namespace
+      - notExists:
+          path: spec.groups[1].rules[0].labels.tenant
+      - equal:
+          path: spec.groups[1].rules[4].labels.namespace
+          value: shop-prod
+      - matchRegex:
+          path: spec.groups[1].rules[4].expr
+          pattern: 'service="checkout",namespace=""'
+      - matchRegex:
+          path: spec.groups[1].rules[0].expr
+          pattern: 'unless on \(tenant, namespace, service\) service:traces_spanmetrics_calls:rate5m\{service=~`checkout`,namespace=""\}'
+      - notMatchRegex:
+          path: spec.groups[1].rules[0].expr
+          pattern: 'service!~'
+
   - it: "renders the workloads rule bundle"
     set:
       addon: workloadRules
