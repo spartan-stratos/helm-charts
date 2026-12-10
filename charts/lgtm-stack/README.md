@@ -318,7 +318,8 @@ With `tenantIsolation.enabled: false`, Kubernetes receivers forward only metrics
 No tenant log or trace processors or exporters are generated. With `components.promLabelProxy.enabled: true`,
 the tenant-org Job creates the Prometheus datasource, which queries through the tenant's label-enforcing proxy.
 With `components.promLabelProxy.enabled: false`, no tenant Prometheus datasource is created.
-The Job creates organizations and missing datasources; it does not remove existing ones.
+The Job creates organizations and datasources and overwrites its own datasources (`loki`, `tempo`, `prometheus`) on every sync, so manual edits to them do not survive; it does not remove other datasources.
+Tenant Loki links a log's `trace_id` to its Tempo trace, and Tempo opens a span's logs with `{service_name=...} | trace_id="<trace>"`, which matches logs that carry `trace_id` as structured metadata (OTLP logs). Logs read from pod stdout have no `trace_id` and get no link.
 A dashboard provider for a missing `orgId` makes Grafana exit 1, so set `orgId` only after the org exists; every org named in `org_mapping` must exist or all mapped users are refused.
 Its admin Secret name and keys follow the effective Grafana `admin.existingSecret`, `admin.userKey` and `admin.passwordKey` values.
 

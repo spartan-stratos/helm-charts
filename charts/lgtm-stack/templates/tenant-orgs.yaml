@@ -38,11 +38,15 @@ data:
       [ "$attempts" -lt 60 ] || exit 1
       sleep 5
     done
+    # Create the datasource, or overwrite an existing one so every sync restores the chart's settings.
     datasource() {
       request GET -X GET -H "X-Grafana-Org-Id: $org_id" "$base/api/datasources/uid/$1"
       if [ "$code" = 404 ]; then
         request POST -X POST -H "X-Grafana-Org-Id: $org_id" \
           -H 'Content-Type: application/json' -d "$2" "$base/api/datasources"
+      else
+        request PUT -X PUT -H "X-Grafana-Org-Id: $org_id" \
+          -H 'Content-Type: application/json' -d "$2" "$base/api/datasources/uid/$1"
       fi
     }
 {{- if $mapping }}
@@ -105,8 +109,8 @@ data:
     fi
 {{- end }}
 {{- if $.Values.tenantIsolation.enabled }}
-    datasource loki '{"name":"Loki","uid":"loki","type":"loki","access":"proxy","url":"http://loki.monitoring.svc.cluster.local:3100","jsonData":{"httpHeaderName1":"X-Scope-OrgID"},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}'
-    datasource tempo '{"name":"Tempo","uid":"tempo","type":"tempo","access":"proxy","url":"http://tempo.monitoring.svc.cluster.local:3200","jsonData":{"httpHeaderName1":"X-Scope-OrgID"},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}'
+    datasource loki '{"name":"Loki","uid":"loki","type":"loki","access":"proxy","url":"http://loki.monitoring.svc.cluster.local:3100","jsonData":{"httpHeaderName1":"X-Scope-OrgID","derivedFields":[{"name":"TraceID","matcherType":"label","matcherRegex":"trace_id","datasourceUid":"tempo","url":"${__value.raw}","urlDisplayLabel":"View trace"}]},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}'
+    datasource tempo '{"name":"Tempo","uid":"tempo","type":"tempo","access":"proxy","url":"http://tempo.monitoring.svc.cluster.local:3200","jsonData":{"httpHeaderName1":"X-Scope-OrgID","tracesToLogsV2":{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","tags":[{"key":"service.name","value":"service_name"}],"filterByTraceID":false,"filterBySpanID":false,"customQuery":true,"query":"{${__tags}} | trace_id=\"${__span.traceId}\""}},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}'
 {{- end }}
 {{- if $.Values.components.promLabelProxy.enabled }}
     datasource prometheus '{"name":"Prometheus","uid":"prometheus","type":"prometheus","access":"proxy","url":"http://prom-label-proxy-{{ $tenant.id }}.monitoring.svc.cluster.local:8080","isDefault":true}'

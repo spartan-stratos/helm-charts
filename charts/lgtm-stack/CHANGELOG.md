@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.30.0 (2026-12-10)
+
+### Features
+
+* Tenant Grafana organizations link logs and traces: the Loki datasource turns a log's `trace_id` into a link to its Tempo trace, and the Tempo datasource opens a span's logs with `{service_name=...} | trace_id="<trace>"`. The query filters on structured metadata, so it finds OTLP logs; a line-content filter would find none, because OTLP logs keep `trace_id` out of the line.
+* The tenant-org Job now overwrites existing `loki`, `tempo` and `prometheus` datasources on every sync instead of creating only missing ones, so existing organizations receive the links. Manual edits to those three datasources are replaced on the next sync.
+
 ## 0.29.0 (2026-12-06)
 
 ### Features
