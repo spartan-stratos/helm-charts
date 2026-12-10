@@ -79,6 +79,33 @@ data:
 {{- else }}
 {{- $m = regexReplaceAll "(?m)^.*__SLACK_OWNED_[A-Z_]+__.*\n?" $m "" }}
 {{- end }}
+{{- $tenantReceivers := "" }}
+{{- if eq . "alertmanager-slack.yaml" }}
+{{- $names := dict }}
+{{- $routes := "" }}
+{{- $sharedReceiver := regexFind "(?s)    - name: slack\\n.*" $m | trimSuffix "    __SLACK_UNROUTED_RECEIVER__\n" }}
+{{- range $.Values.alerting.slack.tenantRoutes }}
+{{- $name := required "alerting.slack.tenantRoutes entry requires name" .name }}
+{{- if hasKey $names $name }}{{ fail (printf "alerting.slack.tenantRoutes duplicate name %q" $name) }}{{ end }}
+{{- $_ := set $names $name true }}
+{{- if or (not (kindIs "map" .matchers)) (empty .matchers) }}{{ fail "alerting.slack.tenantRoutes matchers must be a non-empty map" }}{{ end }}
+{{- if not (hasKey .matchers "tenant") }}{{ fail "alerting.slack.tenantRoutes matchers must include tenant" }}{{ end }}
+{{- $matchers := list }}
+{{- range $label, $value := .matchers }}
+{{- if not (kindIs "string" $value) }}{{ fail (printf "alerting.slack.tenantRoutes matcher %q must be a plain string" $label) }}{{ end }}
+{{- $matchers = append $matchers (dict "name" $label "matchType" "=" "value" $value) }}
+{{- end }}
+{{- $receiverName := printf "slack-tenant-%s" $name }}
+{{- $route := dict "receiver" $receiverName "continue" true "matchers" $matchers }}
+{{- $routes = printf "%s%s\n" $routes (toYaml (list $route) | indent 6) }}
+{{- /* Clone the shared body so future message changes reach every tenant receiver. */}}
+{{- $receiver := replace "- name: slack\n" (printf "- name: %s\n" ($receiverName | quote)) $sharedReceiver }}
+{{- $apiURL := printf "        - apiURL:\n            name: %s\n            key: %s" $.Values.alerting.slack.secretName $.Values.alerting.slack.secretKey }}
+{{- $tenantAPI := printf "        - apiURL:\n            name: %s\n            key: %s\n          channel: %s" (required "alerting.slack.tenantRoutes entry requires secretName" .secretName | quote) (required "alerting.slack.tenantRoutes entry requires secretKey" .secretKey | quote) (required "alerting.slack.tenantRoutes entry requires channel" .channel | quote) }}
+{{- $tenantReceivers = printf "%s%s" $tenantReceivers (replace $apiURL $tenantAPI $receiver) }}
+{{- end }}
+{{- if $routes }}{{- $m = replace "      __WATCHDOG_HEARTBEAT_ROUTE__\n" (printf "      __WATCHDOG_HEARTBEAT_ROUTE__\n%s" $routes) $m }}{{ end }}
+{{- end }}
 {{- if $.Values.alerting.slack.unrouted.enabled }}
 {{- $m = replace "__SLACK_ROOT_RECEIVER__" "slack-unrouted" $m }}
 {{- $m = replace "__SLACK_UNROUTED_NULL_ROUTE__" "- receiver: \"null\"\n        continue: true\n        matchers:\n          - name: severity\n            matchType: \"=~\"\n            value: info|none" $m }}
@@ -92,6 +119,7 @@ data:
 {{- $m = replace "__SLACK_ROOT_RECEIVER__" "\"null\"" $m }}
 {{- $m = regexReplaceAll "(?m)^.*__SLACK_UNROUTED_[A-Z_]+__.*\\n?" $m "" }}
 {{- end }}
+{{- if $tenantReceivers }}{{- $m = replace "    - name: \"null\"\n" (printf "    - name: \"null\"\n%s" $tenantReceivers) $m }}{{ end }}
 {{- if include "lgtm-stack.heartbeatEnabled" $ }}
 {{- include "lgtm-stack.validateHeartbeat" $ }}
 {{- /* First child route: the global Watchdog route must match before the info|none drop route */}}

@@ -124,6 +124,9 @@ alerting:
     enabled: false
     secretName: alert-slack
     secretKey: webhook-url
+    # Platform-owned routes reach tenants whose alerts have no Kubernetes namespace.
+    # Each webhook Secret must already exist in monitoring, just like the shared webhook Secret.
+    tenantRoutes: []
     unrouted:
       # Surface unclaimed alerts so missing namespace routes cannot silently drop them.
       enabled: true

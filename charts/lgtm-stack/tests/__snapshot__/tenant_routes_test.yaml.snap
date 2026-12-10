@@ -1,0 +1,94 @@
+preserves the empty tenant routes output:
+  1: |
+    apiVersion: monitoring.coreos.com/v1alpha1
+    kind: AlertmanagerConfig
+    metadata:
+      name: slack
+      namespace: monitoring
+    spec:
+      inhibitRules:
+        - equal:
+            - namespace
+            - alertname
+            - persistentvolumeclaim
+            - service
+          sourceMatch:
+            - name: severity
+              value: critical
+          targetMatch:
+            - matchType: =~
+              name: severity
+              value: warning|info
+        - equal:
+            - namespace
+            - alertname
+            - persistentvolumeclaim
+            - service
+          sourceMatch:
+            - name: severity
+              value: warning
+          targetMatch:
+            - name: severity
+              value: info
+        - equal:
+            - namespace
+          sourceMatch:
+            - name: alertname
+              value: InfoInhibitor
+          targetMatch:
+            - name: severity
+              value: info
+        - targetMatch:
+            - name: alertname
+              value: InfoInhibitor
+      receivers:
+        - name: "null"
+        - name: slack
+          slackConfigs:
+            - apiURL:
+                key: webhook-url
+                name: alert-slack
+              sendResolved: true
+              text: |-
+                {{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
+                {{ .Annotations.description }}
+                `cluster=example-cluster{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.persistentvolumeclaim }} pvc={{ .Labels.persistentvolumeclaim }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
+                {{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}
+                {{ end }}
+              title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
+        - name: slack-unrouted
+          slackConfigs:
+            - apiURL:
+                key: webhook-url
+                name: alert-slack
+              sendResolved: true
+              text: |-
+                No route claimed this alert. Add a spartan-alerts release for namespace {{ if .CommonLabels.namespace }}{{ .CommonLabels.namespace }}{{ else }}none{{ end }}, or list it in alerting.slack.sharedNamespaces.
+                {{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
+                {{ .Annotations.description }}
+                `cluster=example-cluster{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.persistentvolumeclaim }} pvc={{ .Labels.persistentvolumeclaim }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
+                {{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}
+                {{ end }}
+              title: '[UNROUTED] [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
+      route:
+        groupBy:
+          - alertname
+          - namespace
+          - service
+        groupInterval: 5m
+        groupWait: 30s
+        receiver: slack-unrouted
+        repeatInterval: 4h
+        routes:
+          - continue: true
+            matchers:
+              - matchType: =~
+                name: severity
+                value: warning|critical
+            receiver: slack
+          - continue: true
+            matchers:
+              - matchType: =~
+                name: severity
+                value: info|none
+            receiver: "null"

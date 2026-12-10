@@ -1,0 +1,95 @@
+suite: Tenant Slack routes
+templates:
+  - templates/addon.yaml
+set:
+  mode: addon
+  addon: alertmanagerConfig
+  cluster.name: example-cluster
+tests:
+  - it: preserves the empty tenant routes output
+    set:
+      alerting.slack.tenantRoutes: []
+    asserts:
+      - matchSnapshot: {}
+  - it: renders exact tenant matchers before shared routes with the same Slack message
+    set:
+      alerting.slack.sharedNamespaces: [platform]
+      alerting.slack.tenantRoutes:
+        - name: censuscare
+          matchers: { tenant: censuscare, env: 'prod.*' }
+          channel: '#tenant-alerts'
+          secretName: tenant-slack
+          secretKey: webhook-url
+    asserts:
+      - equal:
+          path: spec.route.routes[0]
+          value:
+            receiver: slack-tenant-censuscare
+            continue: true
+            matchers:
+              - { name: env, matchType: '=', value: 'prod.*' }
+              - { name: tenant, matchType: '=', value: censuscare }
+      - equal:
+          path: spec.route.routes[1].receiver
+          value: slack
+      - equal:
+          path: spec.route.routes[2].receiver
+          value: slack
+      - lengthEqual:
+          path: spec.route.routes
+          count: 4
+      - equal:
+          path: spec.receivers[1].name
+          value: slack-tenant-censuscare
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].apiURL
+          value: { name: tenant-slack, key: webhook-url }
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].channel
+          value: '#tenant-alerts'
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].sendResolved
+          value: true
+  - it: rejects empty matchers
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: {}, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes matchers must be a non-empty map
+  - it: rejects missing tenant
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: { env: prod }, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes matchers must include tenant
+  - it: rejects numeric matchers
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: { tenant: 42 }, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes matcher "tenant" must be a plain string'
+  - it: rejects boolean matchers
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: { tenant: example, enabled: true }, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes matcher "enabled" must be a plain string'
+  - it: rejects nested matchers
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: { tenant: [example] }, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes matcher "tenant" must be a plain string'
+  - it: rejects duplicate names
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: tenant, matchers: { tenant: example }, channel: '#alerts', secretName: slack, secretKey: url }
+        - { name: tenant, matchers: { tenant: other }, channel: '#other', secretName: other, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes duplicate name "tenant"'
