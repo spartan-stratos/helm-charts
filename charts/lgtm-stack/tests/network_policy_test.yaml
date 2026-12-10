@@ -43,6 +43,7 @@ tests:
                 unrouted: { enabled: true }
                 ownedNamespaces: []
                 sharedNamespaces: []
+                tenantRoutes: []
               rules:
                 services:
                   enabled: true

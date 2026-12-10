@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.31.0 (2026-12-10)
+
+### Features
+
+* Add platform-owned Slack tenant routes to the global AlertmanagerConfig. Exact label matchers require tenant; matching alerts continue to shared routes. Webhooks reference existing monitoring Secrets. Empty tenant routes preserve existing output.
+
 ## 0.30.0 (2026-12-10)
 
 ### Features

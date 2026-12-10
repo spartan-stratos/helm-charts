@@ -1,5 +1,32 @@
 # lgtm-stack
 
+## Platform Slack tenant routes
+
+Configure `alerting.slack.tenantRoutes` in platform values to route namespace-less tenant alerts
+through the global `monitoring/slack` AlertmanagerConfig. Routes precede shared Slack routes
+and use `continue: true`, preserving shared delivery. The default `[]` preserves existing output.
+Each unique `name` supplies a receiver suffix. `matchers` must be a non-empty map of plain strings
+including `tenant`; configured matches use exact equality, including values containing regex characters.
+Each route also requires severity `warning` or `critical`, excluding `info` and `none` alerts.
+Tenant receivers reuse the shared message templates and send resolved alerts.
+
+```yaml
+alerting:
+  slack:
+    enabled: true
+    tenantRoutes:
+      - name: tenant-prod
+        matchers: { tenant: example, env: prod }
+        channel: '#tenant-alerts'
+        secretName: tenant-slack
+        secretKey: webhook-url
+```
+
+The platform must provision each referenced Secret in `monitoring` before reconciliation,
+as it does for the shared `alert-slack` Secret's `webhook-url` key. The chart creates no
+Secret or ExternalSecret. Keep webhook URLs outside chart values. These routes belong to
+platform values, not tenant-managed namespace AlertmanagerConfigs.
+
 ## Gateway log level filtering
 
 Kubernetes receivers support `logDropLevels: []` and `logKeepPatterns: []`.
