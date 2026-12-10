@@ -502,6 +502,23 @@ tests:
       - matchRegex:
           path: data["provision.sh"]
           pattern: '"httpHeaderValue1":"example"'
+  - it: overwrites existing datasources and links tenant logs and traces
+    template: templates/tenant-orgs.yaml
+    set:
+      tenantIsolation.enabled: true
+      components.promLabelProxy.enabled: true
+      tenants: [{ id: example }]
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)if \[ "\$code" = 404 \]; then\n\s+request POST .*?"\$base/api/datasources"\n\s+else\n\s+request PUT -X PUT -H "X-Grafana-Org-Id: \$org_id" \\\n\s+-H .Content-Type: application/json. -d "\$2" "\$base/api/datasources/uid/\$1"\n\s+fi'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '"derivedFields":\[\{"name":"TraceID","matcherType":"label","matcherRegex":"trace_id","datasourceUid":"tempo","url":"\$\{__value.raw\}"'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '"tracesToLogsV2":\{"datasourceUid":"loki",.*"tags":\[\{"key":"service.name","value":"service_name"\}\],"filterByTraceID":false,"filterBySpanID":false,"customQuery":true,"query":"\{\$\{__tags\}\} \| trace_id=\\"\$\{__span.traceId\}\\""'
   - it: provisions only metrics with isolation disabled
     template: templates/tenant-orgs.yaml
     set:
