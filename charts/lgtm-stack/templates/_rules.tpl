@@ -68,7 +68,7 @@ spec:
           expr: histogram_quantile(0.95, sum by (tenant, namespace, service, le) (rate(traces_spanmetrics_latency_bucket{ {{- $sel -}} }[5m])))
     - name: lgtm-service-red
       rules:
-{{- /* One default set excludes services with overrides or namespace mappings, then one per special service */}}
+{{- /* Namespace fallbacks must not collapse existing workload identities. */}}
 {{- $overrides := $cfg.overrides | default dict }}
 {{- $namespaces := $cfg.namespaces | default dict }}
 {{- range $service, $namespace := $namespaces }}
@@ -80,19 +80,34 @@ spec:
 {{- end }}
 {{- end }}
 {{- $sets := list (dict "matcher" "" "t" $cfg "namespace" "") }}
-{{- $names := concat (keys $overrides) (keys $namespaces) | uniq | sortAlpha }}
+{{- $names := keys $overrides | sortAlpha }}
 {{- if $names }}
 {{- /* PromQL raw string, so the regex escapes from regexQuoteMeta stay as they are */}}
 {{- $quoted := list }}
 {{- range $names }}{{ $quoted = append $quoted (regexQuoteMeta .) }}{{ end }}
 {{- $sets = list (dict "matcher" (printf ",service!~`%s`" (join "|" $quoted)) "t" $cfg "namespace" "") }}
 {{- end }}
+{{- $fallbacks := list }}
+{{- range keys $namespaces | sortAlpha }}{{ $fallbacks = append $fallbacks (regexQuoteMeta .) }}{{ end }}
+{{- if $fallbacks }}
+{{- $_ := set (first $sets) "exclude" (printf "service:traces_spanmetrics_calls:rate5m{service=~`%s`,namespace=\"\"}" (join "|" $fallbacks)) }}
+{{- end }}
+{{- $names = concat (keys $overrides) (keys $namespaces) | uniq | sortAlpha }}
 {{- range $names }}
 {{- $t := deepCopy (omit $cfg "overrides" "namespaces") }}
 {{- with index $overrides . }}
 {{- include "lgtm-stack.merge" (list $t .) }}
 {{- end }}
-{{- $sets = append $sets (dict "matcher" (printf `,service="%s"` .) "t" $t "namespace" (index $namespaces . | default "")) }}
+{{- $namespace := index $namespaces . | default "" }}
+{{- $matcher := printf `,service="%s"` . }}
+{{- if $namespace }}
+{{- $sets = append $sets (dict "matcher" (printf `%s,namespace=""` $matcher) "t" $t "namespace" $namespace) }}
+{{- if hasKey $overrides . }}
+{{- $sets = append $sets (dict "matcher" (printf `%s,namespace!=""` $matcher) "t" $t "namespace" "") }}
+{{- end }}
+{{- else }}
+{{- $sets = append $sets (dict "matcher" $matcher "t" $t "namespace" "") }}
+{{- end }}
 {{- end }}
 {{- range $sets }}
 {{- $m := .matcher }}
@@ -100,6 +115,9 @@ spec:
 {{- $namespace := .namespace }}
 {{- if $t.enabled }}
 {{- $traffic := printf "service:traces_spanmetrics_calls:rate5m{%s} > %v" (trimPrefix "," $m) $t.minRequestRate }}
+{{- with .exclude }}
+{{- $traffic = printf "(%s unless on (tenant, namespace, service) %s)" $traffic . }}
+{{- end }}
 {{- range $sev := list "warning" "critical" }}
 {{- with index $t.errorRate $sev }}
         - alert: ServiceErrorRateHigh

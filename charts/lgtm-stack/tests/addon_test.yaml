@@ -336,6 +336,15 @@ tests:
       - equal:
           path: spec.groups[1].rules[4].labels.namespace
           value: shop-prod
+      - matchRegex:
+          path: spec.groups[1].rules[4].expr
+          pattern: 'service="checkout",namespace=""'
+      - matchRegex:
+          path: spec.groups[1].rules[0].expr
+          pattern: 'unless on \(tenant, namespace, service\) service:traces_spanmetrics_calls:rate5m\{service=~`checkout`,namespace=""\}'
+      - notMatchRegex:
+          path: spec.groups[1].rules[0].expr
+          pattern: 'service!~'
 
   - it: "renders the workloads rule bundle"
     set:

@@ -931,7 +931,7 @@ critical:
 
 RED recordings and alerts preserve `tenant`, `namespace` and `service`, separating same-name services across tenants and namespaces. Kubernetes alerts inherit namespace for OnNamespace routing; ECS retains tenant without inventing a namespace.
 
-`namespaces.<service>: <namespace>` overrides the inherited namespace on alerts only, after expression evaluation, and still wins. A mapped service gets its own alert set and is excluded from the default set. The mapping applies across all tenants and namespaces with that service name; omit it to route source namespaces independently.
+`namespaces.<service>: <namespace>` supplies a routing namespace only for series with an absent or empty namespace, such as ECS series. Series already carrying a namespace retain it and remain covered by the default alerts. Per-service threshold `overrides` still apply to both kinds of series. The mapping applies across all tenants with that service name.
 
 Services below `minRequestRate` (0.1 req/s) are not alerted on. `overrides.<service>` is merged over the defaults for
 that service, e.g. `payments: { errorRate: { critical: 0.01 } }`, or `batch: { enabled: false }` to skip it; drop a
