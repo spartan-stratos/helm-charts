@@ -4,6 +4,7 @@ service:
 env: ""
 workloadCluster: ""
 grafanaUrl: ""
+grafanaOrgId: ""
 nameSuffix: ""
 routeMatchers: []
 alerting:

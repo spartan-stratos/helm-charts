@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Catalogue-only variant of lgtm-stack's render, extract, check and test harness.
-# Deliberate differences: one template, explicit filenames, and default duplicate-rule lint.
-# Needs helm, yq and promtool (PROMTOOL overrides the binary).
 set -euo pipefail
 cd "$(dirname "$0")"
+bash test-slack-links.sh
 root=$(git rev-parse --show-toplevel)
 mkdir -p "$root/.compat-tmp"
 tmp=$(mktemp -d "$root/.compat-tmp/rules.XXXXXX")

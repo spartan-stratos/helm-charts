@@ -30,6 +30,9 @@ for fixture in "$base"/files/tests/*values*.yaml; do
   name=$(basename "$fixture")
   render_pair "$fixture" "$chart/files/tests/$name"
   diff -u "$tmp/base.json" "$tmp/current.json"
+  helm template compatibility "$base" --namespace example-dev -f "$fixture" -s templates/alertmanager.yaml > "$tmp/base-alertmanager.yaml"
+  helm template compatibility "$chart" --namespace example-dev -f "$chart/files/tests/$name" -s templates/alertmanager.yaml > "$tmp/current-alertmanager.yaml"
+  diff -u "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   echo "PASS existing fixture: $name"
   count=$((count + 1))
 done

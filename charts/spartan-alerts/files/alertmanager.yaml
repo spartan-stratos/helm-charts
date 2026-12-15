@@ -34,13 +34,13 @@ ${TIER_ROUTES}
           channel: '#${ALERT_SLACK_CHANNEL}'
           sendResolved: true
           title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ if .CommonLabels.tier }}[{{ .CommonLabels.tier }}] {{ end }}{{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
-          titleLink: '${GRAFANA_URL}/alerting/list?search={{ .CommonLabels.alertname | urlquery }}'
+          titleLink: '${SLACK_TITLE_LINK}'
           text: |-
-            {{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
+            ${SLACK_LINK_DEFS}{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
             {{ .Annotations.description }}
             `cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
             {{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}
-            {{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}
+            {{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}${SLACK_ALERT_LINKS}
             {{ end }}
 ---
 apiVersion: monitoring.coreos.com/v1alpha1
@@ -75,11 +75,11 @@ ${TIER_ROUTES}
           channel: '#${ALERT_SLACK_CHANNEL}'
           sendResolved: true
           title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ if .CommonLabels.tier }}[{{ .CommonLabels.tier }}] {{ end }}{{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
-          titleLink: '${GRAFANA_URL}/alerting/list?search={{ .CommonLabels.alertname | urlquery }}'
+          titleLink: '${SLACK_TITLE_LINK}'
           text: |-
-            {{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
+            ${SLACK_LINK_DEFS}{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
             {{ .Annotations.description }}
             `cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
             {{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}
-            {{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}
+            {{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}${SLACK_ALERT_LINKS}
             {{ end }}
