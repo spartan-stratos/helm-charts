@@ -85,6 +85,10 @@ func execute(source string, value any) string {
 }
 
 func checkLink(raw, datasource, query, from, to string) {
+	if strings.HasPrefix(query, "{namespace=") {
+		checkPlatformLink(raw, query, from, to)
+		return
+	}
 	u, err := url.Parse(raw)
 	require(err == nil, "invalid URL: %s", raw)
 	params := u.Query()
@@ -105,13 +109,32 @@ func checkLink(raw, datasource, query, from, to string) {
 	require(p.Range.From == from && p.Range.To == to, "wrong range: %+v, want %s to %s", p.Range, from, to)
 }
 
+func checkPlatformLink(raw, query, from, to string) {
+	u, err := url.Parse(raw)
+	require(err == nil && u.Host == "grafana.example.com" && u.Path == "/explore", "invalid platform URL: %s", raw)
+	params := u.Query()
+	require(params.Get("orgId") == "1" && params.Get("schemaVersion") == "1", "wrong platform org/schema: %s", raw)
+	var panes map[string]pane
+	err = json.Unmarshal([]byte(params.Get("panes")), &panes)
+	require(err == nil && len(panes) == 1, "invalid platform panes: %v", err)
+	p := panes["a"]
+	require(p.Datasource == "loki" && len(p.Queries) == 2, "wrong platform pane: %+v", p)
+	otlp := `{service_name=~".+"} | k8s_namespace_name="platform"`
+	if strings.Contains(query, "pod=") { otlp += ` | k8s_pod_name="example-0"` }
+	for i, expr := range []string{query, otlp} {
+		q := p.Queries[i]
+		require(q.RefID == []string{"A", "B"}[i] && q.Datasource.Type == "loki" && q.Datasource.UID == "loki" && q.QueryType == "range" && q.Expr == expr, "wrong platform query: %+v, want %s", q, expr)
+	}
+	require(p.Range.From == from && p.Range.To == to, "wrong platform range: %+v", p.Range)
+}
+
 func main() {
 	require(len(os.Args) == 2, "expected chart path argument")
 	chart = os.Args[1]
 	values := `{
 		"cluster":{"name":"acme"}, "grafana":{"domain":"grafana.example.com","sso":{"provider":"keycloak","keycloak":{"url":"https://sso.example.com","realm":"acme","clientId":"grafana","admin":["sre"],"member":[]}}},
 		"tenants":[{"id":"acme","namespaces":["acme"],"port":4320,"htpasswdSecret":{"name":"acme-otlp","key":"htpasswd"},"grafana":{"orgId":7,"viewers":["acme-viewers"]}},
-		{"id":"unknown","port":4321,"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}},
+		{"id":"unknown","namespaces":["tenant-receiver"],"ruleNamespaces":["tenant-rules"],"receivers":[{"name":"default","port":4321,"namespaces":["tenant-receiver"],"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}}]},
 		{"id":"link-only","port":4322,"htpasswdSecret":{"name":"link-only-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7}}],
 		"alerting":{"slack":{"enabled":true,"tenantRoutes":[{"name":"acme","matchers":{"tenant":"acme"},"channel":"#alerts","secretName":"acme-slack","secretKey":"url"}]}}
 	}`
@@ -139,6 +162,12 @@ func main() {
 	from := fmt.Sprint(start.Add(-15 * time.Minute).UnixMilli())
 	type fixture struct { name, status string; labels map[string]string; rule, logs, traces string }
 	fixtures := []fixture{
+		{"platform pod", "firing", map[string]string{"namespace":"platform", "pod":"example-0"}, "ServiceLatencyHigh", `{namespace="platform"} | pod="example-0"`, ""},
+		{"platform namespace", "resolved", map[string]string{"namespace":"platform"}, "", `{namespace="platform"}`, ""},
+		{"tenant namespace without tenant", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", "", ""},
+		{"tenant rule namespace without tenant", "firing", map[string]string{"namespace":"tenant-rules"}, "", "", ""},
+		{"tenant receiver namespace without tenant", "firing", map[string]string{"namespace":"tenant-receiver", "pod":"example-0"}, "", "", ""},
+		{"no namespace or tenant", "firing", map[string]string{}, "", "", ""},
 		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
 		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example", service_namespace="acme"}`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`},
 		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`},

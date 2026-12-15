@@ -908,12 +908,13 @@ the message links to Grafana:
 | `Dashboard` | The rule's `dashboard_url`: RED for service alerts, the Pod dashboard for workload alerts, self-monitoring for the stack's own |
 | `Silence` | A new silence in Grafana, pre-filled with the group's `alertname`, `namespace` and `service` |
 
-Explore links require a `tenant` alert label matching `tenants[].id`, that tenant's
+Tenant Explore links require a `tenant` alert label matching `tenants[].id`, that tenant's
 `grafana.orgId` (or `grafana.linkOrgId`), and `grafana.domain`. They use datasource UIDs `loki` and `tempo`.
 Set `tenants[].grafana.linkOrgId` to the positive integer ID logged by the tenant-orgs job for alert links without enabling dashboard delivery; it does not change sidecars, org mapping or the job, and must equal `orgId` when both are set.
 Each alert's window starts 15 minutes before `StartsAt` and ends at `now` while firing
 or `EndsAt` when resolved. Logs require a service or both namespace and pod labels;
 traces require a `trace_query` annotation. No tenant organization means no Explore links.
+Alerts without a `tenant` label link to logs in platform organization 1 when they have a `namespace` absent from every tenant's `namespaces`, `ruleNamespaces` and receiver namespaces. One Loki pane queries stdout with `{namespace="ns"} | pod="p"` and OTLP with `{service_name=~".+"} | k8s_namespace_name="ns" | k8s_pod_name="p"`. The stdout `pod` is metadata, so it is filtered after the stream selector. Without a pod label, both queries filter only by namespace. These alerts have no trace link; the title opens logs. They require `grafana.domain` and use the same time window and first-three-alert link limit.
 These links open Grafana Explore, so users whose organization role cannot use Explore (Viewer by default) need the Editor role.
 
 To silence a noisy kube-prometheus-stack default, set
