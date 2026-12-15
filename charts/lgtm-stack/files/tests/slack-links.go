@@ -234,6 +234,44 @@ func main() {
 			}
 		}
 	}
+	for _, r := range receivers {
+		for _, config := range r.SlackConfigs {
+			for _, labels := range []map[string]string{
+				{"job":"node-exporter", "instance":"10.0.0.1:9100"},
+				{"alertname":"KubeNodeNotReady", "node":"node /example", "namespace":"monitoring", "pod":"metrics-0"},
+			} {
+				for _, status := range []string{"firing", "resolved"} {
+					a := alert{Status:status, Labels:labels, Annotations:map[string]string{"summary":"Node alert", "runbook_url":"https://example.com/runbook"}, StartsAt:start, EndsAt:end}
+					d := data{Status:status, Alerts:alerts{a}, CommonLabels:map[string]string{"alertname":"Example"}}
+					title := execute(config.TitleLink, d)
+					u, err := url.Parse(title)
+					require(err == nil && u.Host == "grafana.example.com", "invalid node URL: %s", title)
+					path, variable, selector := "/d/7d57716318ee0dddbac5a7f451fb7753/node-exporter-nodes", "var-instance", labels["instance"]
+					if labels["node"] != "" { path, variable, selector = "/d/200ac8fdbfbb74b39aff88118e4d1c2c/kubernetes-compute-resources-node-pods", "var-node", labels["node"] }
+					to := "now"
+					if status == "resolved" { to = fmt.Sprint(end.UnixMilli()) }
+					q := u.Query()
+					require(u.Path == path && q.Get("orgId") == "1" && q.Get(variable) == selector && q.Get("from") == from && q.Get("to") == to && len(q) == 4, "wrong node destination/window: %s", title)
+					text := execute(config.Text, d)
+					require(strings.Contains(text, "|Runbook> · <" + title + "|Node>") && !strings.Contains(text, "|Logs>"), "wrong node context: %s", text)
+					d.Alerts = alerts{a, a, a, a}
+					require(strings.Count(execute(config.Text, d), "|Node>") == 3, "node cap failed")
+					resolved, firing := a, a
+					resolved.Status, firing.Status = "resolved", "firing"
+					d.Alerts = alerts{resolved, firing}
+					require(strings.HasSuffix(execute(config.TitleLink, d), "&to=now"), "node title did not select firing alert")
+					a.Annotations["dashboard_url"] = "/d/existing"
+					d.Alerts = alerts{a}
+					require(!strings.Contains(execute(config.Text, d), "|Node>") && strings.Contains(execute(config.Text, d), "|Dashboard>"), "dashboard annotation did not suppress node link")
+				}
+			}
+			tenant := alert{Status:"firing", Labels:map[string]string{"tenant":"acme", "node":"example", "namespace":"acme", "pod":"example-0"}, Annotations:map[string]string{}, StartsAt:start}
+			d := data{Alerts:alerts{tenant}, CommonLabels:map[string]string{"alertname":"Example"}}
+			text := execute(config.Text, d)
+			require(!strings.Contains(text, "|Node>") && strings.Contains(text, "|Logs>"), "tenant node changed logs: %s", text)
+			checkLink(execute(config.TitleLink, d), "loki", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`, from, "now")
+		}
+	}
 	require(count == 3, "expected shared, tenant and unrouted receivers, got %d", count)
 	withoutDomain := render(string(encoded), "--set", "grafana.domain=")
 	receivers = nil
