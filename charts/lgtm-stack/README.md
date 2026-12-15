@@ -901,11 +901,12 @@ the message links to Grafana:
 
 | Link | Opens |
 | --- | --- |
-| The title | First alert's traces, otherwise logs, otherwise Grafana's filtered alert rule list |
+| The title | First firing alert's traces, otherwise logs, otherwise node dashboard, otherwise Grafana's filtered alert rule list; first alert when all are resolved |
 | `Logs` | Tenant Loki Explore filtered by service, or namespace and pod; service error-rate alerts filter error, fatal and critical logs |
 | `Traces` | Tenant Tempo Explore using the rule's `trace_query`; service error-rate and latency rules select error and slow server spans respectively |
 | `Runbook` | The rule's `runbook_url` |
 | `Dashboard` | The rule's `dashboard_url`: RED for service alerts, the Pod dashboard for workload alerts, self-monitoring for the stack's own |
+| `Node` | Without `dashboard_url`, Node Exporter / Nodes for `job="node-exporter"` with `instance`, otherwise Kubernetes / Compute Resources / Node (Pods) for a `node` label without `tenant`; organization 1, URL-encoded selectors and the alert time window |
 | `Silence` | A new silence in Grafana, pre-filled with the group's `alertname`, `namespace` and `service` |
 
 Tenant Explore links require a `tenant` alert label matching `tenants[].id`, that tenant's
@@ -915,7 +916,8 @@ Each alert's window starts 15 minutes before `StartsAt` and ends at `now` while 
 or `EndsAt` when resolved. Logs require a service or both namespace and pod labels;
 traces require a `trace_query` annotation. No tenant organization means no Explore links.
 Alerts without a `tenant` label link to logs in platform organization 1 when they have a `namespace`. One Loki pane queries stdout with `{namespace="ns"} | pod="p"` and OTLP with `{service_name=~".+"} | k8s_namespace_name="ns" | k8s_pod_name="p"`. The stdout `pod` is metadata, so it is filtered after the stream selector. Without a pod label, both queries filter only by namespace. When the namespace is listed in a tenant's `namespaces`, `ruleNamespaces` or receiver namespaces and that tenant has `grafana.orgId` or `grafana.linkOrgId`, a second `Logs (tenant)` link opens that organization with the OTLP query only, because the platform and tenant organizations may each hold the logs. These alerts have no trace link; the title opens the platform logs. They require `grafana.domain` and use the same time window and first-three-alert link limit.
-These links open Grafana Explore, so users whose organization role cannot use Explore (Viewer by default) need the Editor role.
+Alerts with a `node` label omit platform Logs links so kube-state-metrics pod labels do not send readers to unrelated logs. Node links require `grafana.domain`, share the context line and first-three-alert cap, and use the same firing or resolved window as log links.
+Explore links require an organization role that can use Explore (Editor by default); node links open dashboards.
 
 To silence a noisy kube-prometheus-stack default, set
 `components.kubePrometheusStack.values.defaultRules.disabled.<AlertName>: true`.

@@ -45,14 +45,14 @@ spec:
             key: __SLACK_SECRET_KEY__
           sendResolved: true
           title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
-          titleLink: '{{ with index (or .Alerts.Firing .Alerts) 0 }}__SLACK_EXPLORE_LINKS__{{ if $traces }}{{ $traces }}{{ else if $logs }}{{ $logs }}{{ else }}__GRAFANA_URL__/alerting/list?search={{ $.CommonLabels.alertname | urlquery }}{{ end }}{{ end }}'
+          titleLink: '{{ with index (or .Alerts.Firing .Alerts) 0 }}__SLACK_EXPLORE_LINKS__{{ if $traces }}{{ $traces }}{{ else if $logs }}{{ $logs }}{{ else if $node }}{{ $node }}{{ else }}__GRAFANA_URL__/alerting/list?search={{ $.CommonLabels.alertname | urlquery }}{{ end }}{{ end }}'
           text: |-
             {{ range $i, $alert := .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
             {{ .Annotations.description }}
             `cluster=__CLUSTER_NAME__{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.persistentvolumeclaim }} pvc={{ .Labels.persistentvolumeclaim }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
             {{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}
             {{- if .Annotations.dashboard_url }} · <__GRAFANA_URL__{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}
-            {{- if lt $i 3 }}__SLACK_EXPLORE_LINKS__{{ if $logs }} · <{{ $logs }}|Logs>{{ end }}{{ if $tenantLogs }} · <{{ $tenantLogs }}|Logs (tenant)>{{ end }}{{ if $traces }} · <{{ $traces }}|Traces>{{ end }}{{ end }}
+            {{- if lt $i 3 }}__SLACK_EXPLORE_LINKS__{{ if $logs }} · <{{ $logs }}|Logs>{{ end }}{{ if $tenantLogs }} · <{{ $tenantLogs }}|Logs (tenant)>{{ end }}{{ if $traces }} · <{{ $traces }}|Traces>{{ end }}{{ if $node }} · <{{ $node }}|Node>{{ end }}{{ end }}
             {{ end }}
             <__GRAFANA_URL__/alerting/silence/new?alertmanager=alertmanager&matcher={{ printf "alertname=%s" .CommonLabels.alertname | urlquery }}{{ if .CommonLabels.namespace }}&matcher={{ printf "namespace=%s" .CommonLabels.namespace | urlquery }}{{ end }}{{ if .CommonLabels.service }}&matcher={{ printf "service=%s" .CommonLabels.service | urlquery }}{{ end }}|Silence>
     __SLACK_UNROUTED_RECEIVER__

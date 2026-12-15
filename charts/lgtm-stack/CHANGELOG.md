@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.35.0 (2026-12-15)
+
+### Features
+
+* Node alerts link to the node dashboard and alert time window when no dashboard annotation exists. Node-labelled platform alerts omit pod log links.
+
 ## 0.34.0 (2026-12-15)
 
 ### Features
