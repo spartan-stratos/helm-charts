@@ -119,8 +119,10 @@ func checkPlatformLink(raw, query, from, to string) {
 	require(err == nil && len(panes) == 1, "invalid platform panes: %v", err)
 	p := panes["a"]
 	require(p.Datasource == "loki" && len(p.Queries) == 2, "wrong platform pane: %+v", p)
-	otlp := `{service_name=~".+"} | k8s_namespace_name="platform"`
-	if strings.Contains(query, "pod=") { otlp += ` | k8s_pod_name="example-0"` }
+	m := regexp.MustCompile(`^\{namespace="([^"]+)"\}(?: \| pod="([^"]+)")?$`).FindStringSubmatch(query)
+	require(m != nil, "unexpected platform query: %s", query)
+	otlp := fmt.Sprintf(`{service_name=~".+"} | k8s_namespace_name=%q`, m[1])
+	if m[2] != "" { otlp += fmt.Sprintf(` | k8s_pod_name=%q`, m[2]) }
 	for i, expr := range []string{query, otlp} {
 		q := p.Queries[i]
 		require(q.RefID == []string{"A", "B"}[i] && q.Datasource.Type == "loki" && q.Datasource.UID == "loki" && q.QueryType == "range" && q.Expr == expr, "wrong platform query: %+v, want %s", q, expr)
@@ -160,28 +162,28 @@ func main() {
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	end := start.Add(20 * time.Minute)
 	from := fmt.Sprint(start.Add(-15 * time.Minute).UnixMilli())
-	type fixture struct { name, status string; labels map[string]string; rule, logs, traces string }
+	type fixture struct { name, status string; labels map[string]string; rule, logs, traces, tenantLogs string }
 	fixtures := []fixture{
-		{"platform pod", "firing", map[string]string{"namespace":"platform", "pod":"example-0"}, "ServiceLatencyHigh", `{namespace="platform"} | pod="example-0"`, ""},
-		{"platform namespace", "resolved", map[string]string{"namespace":"platform"}, "", `{namespace="platform"}`, ""},
-		{"tenant namespace without tenant", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", "", ""},
-		{"tenant rule namespace without tenant", "firing", map[string]string{"namespace":"tenant-rules"}, "", "", ""},
-		{"tenant receiver namespace without tenant", "firing", map[string]string{"namespace":"tenant-receiver", "pod":"example-0"}, "", "", ""},
-		{"no namespace or tenant", "firing", map[string]string{}, "", "", ""},
-		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
-		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example", service_namespace="acme"}`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`},
-		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`},
-		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
-		{"error resolved", "resolved", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceErrorRateHigh", `{service_name="service-example"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && status=error && kind=server}`},
-		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="service-example-0"`, ""},
-		{"tenant without org", "firing", map[string]string{"tenant":"unknown", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
-		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", ""},
-		{"unlisted tenant", "firing", map[string]string{"tenant":"unlisted", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
-		{"no selector", "firing", map[string]string{"tenant":"acme"}, "", "", ""},
-		{"scrape service", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "service":"service-example"}, "", "", ""},
-		{"escaped service", "firing", map[string]string{"tenant":"acme", "service":"service-\"example\\line\n"}, "", "{service_name=\"service-\\\"example\\\\line\\n\"}", ""},
+		{"platform pod", "firing", map[string]string{"namespace":"platform", "pod":"example-0"}, "ServiceLatencyHigh", `{namespace="platform"} | pod="example-0"`, "", ""},
+		{"platform namespace", "resolved", map[string]string{"namespace":"platform"}, "", `{namespace="platform"}`, "", ""},
+		{"tenant namespace with link org", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", `{namespace="acme"} | pod="example-0"`, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`},
+		{"tenant rule namespace without link org", "firing", map[string]string{"namespace":"tenant-rules"}, "", `{namespace="tenant-rules"}`, "", ""},
+		{"tenant receiver namespace without link org", "firing", map[string]string{"namespace":"tenant-receiver", "pod":"example-0"}, "", `{namespace="tenant-receiver"} | pod="example-0"`, "", ""},
+		{"no namespace or tenant", "firing", map[string]string{}, "", "", "", ""},
+		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},
+		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example", service_namespace="acme"}`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`, ""},
+		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`, ""},
+		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},
+		{"error resolved", "resolved", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceErrorRateHigh", `{service_name="service-example"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && status=error && kind=server}`, ""},
+		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="service-example-0"`, "", ""},
+		{"tenant without org", "firing", map[string]string{"tenant":"unknown", "service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
+		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
+		{"unlisted tenant", "firing", map[string]string{"tenant":"unlisted", "service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
+		{"no selector", "firing", map[string]string{"tenant":"acme"}, "", "", "", ""},
+		{"scrape service", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "service":"service-example"}, "", "", "", ""},
+		{"escaped service", "firing", map[string]string{"tenant":"acme", "service":"service-\"example\\line\n"}, "", "{service_name=\"service-\\\"example\\\\line\\n\"}", "", ""},
 	}
-	linkPattern := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
+	linkPattern := regexp.MustCompile(`<([^<>]+)\|(Logs|Logs \(tenant\)|Traces)>`)
 	count := 0
 	for _, r := range receivers {
 		for _, config := range r.SlackConfigs {
@@ -203,11 +205,12 @@ func main() {
 				links := linkPattern.FindAllStringSubmatch(text, -1)
 				want := 0
 				if f.logs != "" { want++ }
-				if f.traces != "" { want++ }
+				if f.tenantLogs != "" { want++ }
+					if f.traces != "" { want++ }
 				require(len(links) == want, "%s/%s: wrong links: %s", r.Name, f.name, text)
 				for _, link := range links {
 					require(strings.Contains(text, "|Dashboard> · <"), "Explore links moved off context line: %s", text)
-					if link[2] == "Logs" { checkLink(link[1], "loki", f.logs, from, to) } else { checkLink(link[1], "tempo", f.traces, from, to) }
+					if link[2] == "Logs" { checkLink(link[1], "loki", f.logs, from, to) } else if link[2] == "Logs (tenant)" { checkLink(link[1], "loki", f.tenantLogs, from, to) } else { checkLink(link[1], "tempo", f.traces, from, to) }
 				}
 				if f.traces != "" { checkLink(title, "tempo", f.traces, from, to) } else if f.logs != "" { checkLink(title, "loki", f.logs, from, to) } else {
 					require(title == "https://grafana.example.com/alerting/list?search=Example" && !strings.Contains(text, "/explore?"), "fallback failed: %s %s", title, text)
