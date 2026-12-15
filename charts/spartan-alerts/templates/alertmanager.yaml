@@ -36,7 +36,10 @@
 {{- $titleLink := "${GRAFANA_URL}/alerting/list?search={{ .CommonLabels.alertname | urlquery }}" -}}
 {{- $linkDefs := "" -}}
 {{- $alertLinks := "" -}}
-{{- $org := toString .Values.grafanaOrgId -}}
+{{- $org := "" -}}
+{{- if not (kindIs "invalid" .Values.grafanaOrgId) -}}
+{{- $org = toString .Values.grafanaOrgId -}}
+{{- end -}}
 {{- if ne $org "" -}}
 {{- if not (regexMatch "^[1-9][0-9]*$" $org) -}}{{- fail "grafanaOrgId must be a positive integer" -}}{{- end -}}
 {{- $parts := splitList "\n---TITLE---\n" (.Files.Get "files/slack-explore.tmpl" | trim) -}}

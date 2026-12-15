@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -gt 1 ]; then
-  echo 'Usage: compat-test.sh [base-ref]' >&2
+if [ "$#" -ne 1 ]; then
+  echo 'Usage: compat-test.sh <base-ref>' >&2
   exit 2
 fi
 cd "$(git rev-parse --show-toplevel)"
 mkdir -p .compat-tmp
 tmp=$(mktemp -d .compat-tmp/compat.XXXXXX)
 trap 'rm -rf "$tmp"; rmdir .compat-tmp 2>/dev/null || true' EXIT
-git archive "${1:-HEAD}" charts/spartan-alerts | tar -x -C "$tmp"
+git archive "$1" charts/spartan-alerts | tar -x -C "$tmp"
 chart=charts/spartan-alerts
 base="$tmp/$chart"
 

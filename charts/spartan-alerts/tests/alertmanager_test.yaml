@@ -159,6 +159,17 @@ tests:
       - matchRegex:
           path: spec.receivers[0].slackConfigs[0].text
           pattern: '\{\{ .Annotations.description \}\}'
+  - it: "should preserve the list link and omit Explore links when grafanaOrgId is null"
+    set:
+      grafanaUrl: https://grafana.example
+      grafanaOrgId: null
+    asserts:
+      - equal:
+          path: spec.receivers[0].slackConfigs[0].titleLink
+          value: 'https://grafana.example/alerting/list?search={{ .CommonLabels.alertname | urlquery }}'
+      - notMatchRegex:
+          path: spec.receivers[0].slackConfigs[0].text
+          pattern: '/explore\\?'
   - it: "should keep the service route off alerts the namespace route already sends"
     set:
       service.name: svc
