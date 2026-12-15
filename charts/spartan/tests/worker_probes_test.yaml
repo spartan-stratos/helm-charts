@@ -1,0 +1,124 @@
+suite: "worker probes and ports template tests"
+
+templates:
+  - "templates/worker.yaml"
+  - "templates/configmap.yaml"
+  - "templates/secret.yaml"
+
+tests:
+  - it: "should render no probes and no ports by default"
+    template: "templates/worker.yaml"
+    set:
+      workers:
+        - name: jobs
+          resources: {}
+    asserts:
+      - notExists:
+          path: "spec.template.spec.containers[0].livenessProbe"
+      - notExists:
+          path: "spec.template.spec.containers[0].readinessProbe"
+      - notExists:
+          path: "spec.template.spec.containers[0].startupProbe"
+      - notExists:
+          path: "spec.template.spec.containers[0].ports"
+
+  - it: "should render the worker ports when set"
+    template: "templates/worker.yaml"
+    set:
+      workers:
+        - name: jobs
+          resources: {}
+          ports:
+            - name: management
+              containerPort: 8081
+              protocol: TCP
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].ports"
+          value:
+            - name: management
+              containerPort: 8081
+              protocol: TCP
+
+  - it: "should render livenessProbe when set"
+    template: "templates/worker.yaml"
+    set:
+      workers:
+        - name: jobs
+          resources: {}
+          livenessProbe:
+            httpGet:
+              path: /health/liveness
+              port: management
+            periodSeconds: 10
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].livenessProbe"
+          value:
+            httpGet:
+              path: /health/liveness
+              port: management
+            periodSeconds: 10
+      - notExists:
+          path: "spec.template.spec.containers[0].readinessProbe"
+      - notExists:
+          path: "spec.template.spec.containers[0].startupProbe"
+
+  - it: "should render readinessProbe when set"
+    template: "templates/worker.yaml"
+    set:
+      workers:
+        - name: jobs
+          resources: {}
+          readinessProbe:
+            httpGet:
+              path: /health/readiness
+              port: management
+            failureThreshold: 3
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].readinessProbe.httpGet.path"
+          value: /health/readiness
+      - equal:
+          path: "spec.template.spec.containers[0].readinessProbe.failureThreshold"
+          value: 3
+      - notExists:
+          path: "spec.template.spec.containers[0].livenessProbe"
+
+  - it: "should render startupProbe when set"
+    template: "templates/worker.yaml"
+    set:
+      workers:
+        - name: jobs
+          resources: {}
+          startupProbe:
+            tcpSocket:
+              port: management
+            failureThreshold: 30
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].startupProbe.tcpSocket.port"
+          value: management
+      - equal:
+          path: "spec.template.spec.containers[0].startupProbe.failureThreshold"
+          value: 30
+
+  - it: "should not apply the main Deployment probes to a worker"
+    template: "templates/worker.yaml"
+    set:
+      livenessProbe:
+        httpGet: { path: /h, port: 80 }
+      readinessProbe:
+        httpGet: { path: /h, port: 80 }
+      startupProbe:
+        httpGet: { path: /h, port: 80 }
+      workers:
+        - name: jobs
+          resources: {}
+    asserts:
+      - notExists:
+          path: "spec.template.spec.containers[0].livenessProbe"
+      - notExists:
+          path: "spec.template.spec.containers[0].readinessProbe"
+      - notExists:
+          path: "spec.template.spec.containers[0].startupProbe"
