@@ -381,6 +381,7 @@ workers: []
 #      enabled: false
 #      image: busybox
 #    podAnnotations: {}
+#    deploymentAnnotations: {} # Annotations on the worker Deployment, like the top-level deploymentAnnotations. Unset renders none
 #    pdb:
 #      enabled: false
 #      # ONLY 1 between minAvailable or maxUnavailable should be defined

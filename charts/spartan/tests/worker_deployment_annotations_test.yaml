@@ -1,0 +1,43 @@
+suite: "worker deployment annotations template tests"
+
+templates:
+  - "templates/worker.yaml"
+  - "templates/configmap.yaml"
+  - "templates/secret.yaml"
+
+tests:
+  - it: "should render no deployment annotations by default"
+    template: "templates/worker.yaml"
+    set:
+      workers:
+        - name: jobs
+          resources: {}
+    asserts:
+      - notExists:
+          path: "metadata.annotations"
+
+  - it: "should render the worker deployment annotations when set"
+    template: "templates/worker.yaml"
+    set:
+      workers:
+        - name: jobs
+          resources: {}
+          deploymentAnnotations:
+            argocd.argoproj.io/sync-wave: "-1"
+    asserts:
+      - equal:
+          path: "metadata.annotations"
+          value:
+            argocd.argoproj.io/sync-wave: "-1"
+
+  - it: "should not copy the top-level deploymentAnnotations to a worker"
+    template: "templates/worker.yaml"
+    set:
+      deploymentAnnotations:
+        team: core
+      workers:
+        - name: jobs
+          resources: {}
+    asserts:
+      - notExists:
+          path: "metadata.annotations"

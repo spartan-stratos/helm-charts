@@ -7,6 +7,10 @@ metadata:
   labels:
     {{- include "spartan.labels" $ | nindent 4 }}
     tier: "worker"
+  {{- with .worker.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   {{- if not (or (.worker.autoscaling | default dict).enabled (.worker.keda | default dict).enabled) }}
   replicas: {{ .worker.replicaCount | default 1 }}
