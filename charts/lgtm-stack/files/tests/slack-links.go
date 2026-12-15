@@ -136,7 +136,7 @@ func main() {
 	values := `{
 		"cluster":{"name":"acme"}, "grafana":{"domain":"grafana.example.com","sso":{"provider":"keycloak","keycloak":{"url":"https://sso.example.com","realm":"acme","clientId":"grafana","admin":["sre"],"member":[]}}},
 		"tenants":[{"id":"acme","namespaces":["acme"],"port":4320,"htpasswdSecret":{"name":"acme-otlp","key":"htpasswd"},"grafana":{"orgId":7,"viewers":["acme-viewers"]}},
-		{"id":"unknown","namespaces":["tenant-receiver"],"ruleNamespaces":["tenant-rules"],"receivers":[{"name":"default","port":4321,"namespaces":["tenant-receiver"],"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}}], ""},
+		{"id":"unknown","namespaces":["tenant-receiver"],"ruleNamespaces":["tenant-rules"],"receivers":[{"name":"default","port":4321,"namespaces":["tenant-receiver"],"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}}]},
 		{"id":"link-only","port":4322,"htpasswdSecret":{"name":"link-only-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7}}],
 		"alerting":{"slack":{"enabled":true,"tenantRoutes":[{"name":"acme","matchers":{"tenant":"acme"},"channel":"#alerts","secretName":"acme-slack","secretKey":"url"}]}}
 	}`
