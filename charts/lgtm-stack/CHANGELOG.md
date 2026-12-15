@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.36.0 (2026-12-15)
+
+### Fixes
+
+* Namespace-scoped service alert log links filter `k8s_namespace_name` structured metadata so logs without a `service_namespace` stream label are included.
+
 ## 0.35.0 (2026-12-15)
 
 ### Features
