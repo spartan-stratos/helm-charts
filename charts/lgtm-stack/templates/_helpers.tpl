@@ -29,6 +29,11 @@
 {{- $mapping := include "lgtm-stack.orgMapping" . -}}
 {{- include "lgtm-stack.validateEcsDashboards" . -}}
 {{- range .Values.tenants -}}
+{{- $g := .grafana | default dict -}}
+{{- if hasKey $g "linkOrgId" -}}
+{{- if or (kindIs "string" $g.linkOrgId) (not (regexMatch "^[1-9][0-9]*$" (toString $g.linkOrgId))) -}}{{ fail "tenants[].grafana.linkOrgId must be a positive integer" }}{{- end -}}
+{{- if and (hasKey $g "orgId") (ne (toString $g.orgId) (toString $g.linkOrgId)) -}}{{ fail "tenants[].grafana.linkOrgId must match orgId when both are set" }}{{- end -}}
+{{- end -}}
 {{- if and (hasKey (.grafana | default dict) "orgId") (not $mapping) -}}
 {{- if dig "flat" false $.Values.grafana.orgMapping -}}
 {{- fail "tenants[].grafana.orgId requires tenant Grafana viewers or editors groups; dashboards need the organization from the tenant-orgs job" -}}

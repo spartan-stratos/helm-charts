@@ -111,7 +111,8 @@ func main() {
 	values := `{
 		"cluster":{"name":"acme"}, "grafana":{"domain":"grafana.example.com","sso":{"provider":"keycloak","keycloak":{"url":"https://sso.example.com","realm":"acme","clientId":"grafana","admin":["sre"],"member":[]}}},
 		"tenants":[{"id":"acme","namespaces":["acme"],"port":4320,"htpasswdSecret":{"name":"acme-otlp","key":"htpasswd"},"grafana":{"orgId":7,"viewers":["acme-viewers"]}},
-		{"id":"unknown","port":4321,"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}}],
+		{"id":"unknown","port":4321,"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}},
+		{"id":"link-only","port":4322,"htpasswdSecret":{"name":"link-only-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7}}],
 		"alerting":{"slack":{"enabled":true,"tenantRoutes":[{"name":"acme","matchers":{"tenant":"acme"},"channel":"#alerts","secretName":"acme-slack","secretKey":"url"}]}}
 	}`
 	parent := render(values)
@@ -138,6 +139,7 @@ func main() {
 	from := fmt.Sprint(start.Add(-15 * time.Minute).UnixMilli())
 	type fixture struct { name, status string; labels map[string]string; rule, logs, traces string }
 	fixtures := []fixture{
+		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
 		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example", service_namespace="acme"}`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`},
 		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`},
 		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},

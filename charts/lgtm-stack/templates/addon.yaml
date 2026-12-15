@@ -84,8 +84,9 @@ data:
 {{- $orgLookup := "" }}
 {{- range $tenant := $.Values.tenants }}
 {{- with $tenant.grafana }}
-{{- if .orgId }}
-{{- $orgLookup = printf "%s{{ if eq .Labels.tenant %q }}{{ $org = %q }}{{ end }}" $orgLookup $tenant.id (toString .orgId) }}
+{{- $orgId := .orgId | default .linkOrgId }}
+{{- if $orgId }}
+{{- $orgLookup = printf "%s{{ if eq .Labels.tenant %q }}{{ $org = %q }}{{ end }}" $orgLookup $tenant.id (toString $orgId) }}
 {{- end }}
 {{- end }}
 {{- end }}

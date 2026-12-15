@@ -1,0 +1,74 @@
+suite: Slack link organization
+templates:
+  - templates/applications.yaml
+  - templates/addon.yaml
+  - templates/tenant-orgs.yaml
+set:
+  mode: applications
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  tenants:
+    - id: acme
+      port: 4320
+      htpasswdSecret: { name: acme-otlp, key: htpasswd }
+      grafana: { linkOrgId: 7 }
+tests:
+  - it: link-only tenant adds no dashboard sidecar providers or mapping
+    template: templates/applications.yaml
+    documentSelector: { path: metadata.name, value: lgtm-grafana }
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.extraContainers
+      - notExists:
+          path: spec.source.helm.valuesObject.dashboardProviders
+      - notExists:
+          path: spec.source.helm.valuesObject["grafana.ini"]["auth.generic_oauth"].org_mapping
+  - it: link-only tenant adds no organization ID mismatch check
+    template: templates/tenant-orgs.yaml
+    set: { mode: addon, addon: tenantOrgs }
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'orgId mismatch: expected'
+  - it: uses link-only organization in Slack lookup
+    template: templates/addon.yaml
+    set: { mode: addon, addon: alertmanagerConfig, grafana.domain: grafana.example.com }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.tenant "acme".*\$org = "7"'
+  - it: rejects noninteger link organization
+    template: templates/applications.yaml
+    set:
+      tenants[0].grafana.linkOrgId: 1.5
+    asserts:
+      - failedTemplate:
+          errorMessage: tenants[].grafana.linkOrgId must be a positive integer
+  - it: rejects conflicting organization IDs
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - id: acme
+          port: 4320
+          htpasswdSecret: { name: acme-otlp, key: htpasswd }
+          grafana: { orgId: 8, linkOrgId: 7, viewers: [acme-viewers] }
+    asserts:
+      - failedTemplate:
+          errorMessage: tenants[].grafana.linkOrgId must match orgId when both are set
+  - it: renders alertmanager child with organization ID and no SSO values
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      grafana.domain: grafana.example.com
+      tenants:
+        - id: acme
+          port: 4320
+          htpasswdSecret: { name: acme-otlp, key: htpasswd }
+          grafana: { orgId: 7 }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.tenant "acme".*\$org = "7"'

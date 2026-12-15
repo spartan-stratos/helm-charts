@@ -909,7 +909,8 @@ the message links to Grafana:
 | `Silence` | A new silence in Grafana, pre-filled with the group's `alertname`, `namespace` and `service` |
 
 Explore links require a `tenant` alert label matching `tenants[].id`, that tenant's
-`grafana.orgId`, and `grafana.domain`. They use datasource UIDs `loki` and `tempo`.
+`grafana.orgId` (or `grafana.linkOrgId`), and `grafana.domain`. They use datasource UIDs `loki` and `tempo`.
+Set `tenants[].grafana.linkOrgId` to the positive integer ID logged by the tenant-orgs job for alert links without enabling dashboard delivery; it does not change sidecars, org mapping or the job, and must equal `orgId` when both are set.
 Each alert's window starts 15 minutes before `StartsAt` and ends at `now` while firing
 or `EndsAt` when resolved. Logs require a service or both namespace and pod labels;
 traces require a `trace_query` annotation. No tenant organization means no Explore links.
