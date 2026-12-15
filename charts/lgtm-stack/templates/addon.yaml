@@ -81,8 +81,15 @@ data:
 {{- end }}
 {{- $tenantReceivers := "" }}
 {{- if eq . "alertmanager-slack.yaml" }}
-{{- $orgLookup := "" }}
+{{- $orgLookup := "{{ $tenantNamespace := false }}" }}
 {{- range $tenant := $.Values.tenants }}
+{{- $namespaces := concat ($tenant.namespaces | default list) ($tenant.ruleNamespaces | default list) }}
+{{- range $receiver := ($tenant.receivers | default list) }}
+{{- $namespaces = concat $namespaces ($receiver.namespaces | default list) }}
+{{- end }}
+{{- range $namespaces | uniq }}
+{{- $orgLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $tenantNamespace = true }}{{ end }}" $orgLookup . }}
+{{- end }}
 {{- with $tenant.grafana }}
 {{- $orgId := .orgId | default .linkOrgId }}
 {{- if $orgId }}
@@ -90,7 +97,7 @@ data:
 {{- end }}
 {{- end }}
 {{- end }}
-{{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}
+{{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "\n" "" | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}
 {{- $m = replace "__SLACK_EXPLORE_LINKS__" $links $m }}
 {{- $names := dict }}
 {{- $routes := "" }}

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.33.0 (2026-12-15)
+
+### Features
+
+* Slack alerts without a tenant label link to platform organization logs for namespaces outside tenant ownership, covering pod stdout and OTLP logs.
+
 ## 0.32.0 (2026-12-15)
 
 ### Features
