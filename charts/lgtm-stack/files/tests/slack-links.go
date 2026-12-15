@@ -147,6 +147,7 @@ func main() {
 		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", ""},
 		{"unlisted tenant", "firing", map[string]string{"tenant":"unlisted", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
 		{"no selector", "firing", map[string]string{"tenant":"acme"}, "", "", ""},
+		{"scrape service", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "service":"service-example"}, "", "", ""},
 		{"escaped service", "firing", map[string]string{"tenant":"acme", "service":"service-\"example\\line\n"}, "", "{service_name=\"service-\\\"example\\\\line\\n\"}", ""},
 	}
 	linkPattern := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)

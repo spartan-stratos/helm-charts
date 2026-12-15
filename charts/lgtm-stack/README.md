@@ -913,6 +913,7 @@ Explore links require a `tenant` alert label matching `tenants[].id`, that tenan
 Each alert's window starts 15 minutes before `StartsAt` and ends at `now` while firing
 or `EndsAt` when resolved. Logs require a service or both namespace and pod labels;
 traces require a `trace_query` annotation. No tenant organization means no Explore links.
+These links open Grafana Explore, so users whose organization role cannot use Explore (Viewer by default) need the Editor role.
 
 To silence a noisy kube-prometheus-stack default, set
 `components.kubePrometheusStack.values.defaultRules.disabled.<AlertName>: true`.
