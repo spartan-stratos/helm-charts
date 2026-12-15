@@ -138,9 +138,11 @@ func main() {
 	from := fmt.Sprint(start.Add(-15 * time.Minute).UnixMilli())
 	type fixture struct { name, status string; labels map[string]string; rule, logs, traces string }
 	fixtures := []fixture{
+		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example", service_namespace="acme"}`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`},
+		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error}`},
 		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
 		{"error resolved", "resolved", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceErrorRateHigh", `{service_name="service-example"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && status=error}`},
-		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_namespace="acme"} | k8s_pod_name="service-example-0"`, ""},
+		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="service-example-0"`, ""},
 		{"tenant without org", "firing", map[string]string{"tenant":"unknown", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
 		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", ""},
 		{"unlisted tenant", "firing", map[string]string{"tenant":"unlisted", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
@@ -157,7 +159,7 @@ func main() {
 				if f.rule != "" {
 					rule := annotations[f.rule]
 					require(rule != nil, "missing rule %s", f.rule)
-					for _, key := range []string{"trace_query", "log_filter"} {
+					for _, key := range []string{"trace_query", "log_filter", "service_namespace"} {
 						if source := rule[key]; source != "" { a.Annotations[key] = execute(`{{ $labels := . }}` + source, f.labels) }
 					}
 				}
@@ -172,12 +174,20 @@ func main() {
 				if f.traces != "" { want++ }
 				require(len(links) == want, "%s/%s: wrong links: %s", r.Name, f.name, text)
 				for _, link := range links {
+					require(strings.Contains(text, "|Dashboard> · <"), "Explore links moved off context line: %s", text)
 					if link[2] == "Logs" { checkLink(link[1], "loki", f.logs, from, to) } else { checkLink(link[1], "tempo", f.traces, from, to) }
 				}
 				if f.traces != "" { checkLink(title, "tempo", f.traces, from, to) } else if f.logs != "" { checkLink(title, "loki", f.logs, from, to) } else {
 					require(title == "https://grafana.example.com/alerting/list?search=Example" && !strings.Contains(text, "/explore?"), "fallback failed: %s %s", title, text)
 				}
 				require(strings.Contains(text, "`cluster=acme") && strings.Contains(text, "|Runbook>") && strings.Contains(text, "|Dashboard>") && strings.Contains(text, "|Silence>"), "existing links/context missing: %s", text)
+				if f.logs != "" {
+					d.Alerts = alerts{a, a, a, a}
+					groupText := execute(config.Text, d)
+					require(len(linkPattern.FindAllStringSubmatch(groupText, -1)) == 3*want, "group link limit failed: %s", groupText)
+					require(strings.Count(groupText, "*Example*") == 4, "group dropped alert text: %s", groupText)
+					require(execute(config.TitleLink, d) == title, "group changed title link")
+				}
 			}
 		}
 	}

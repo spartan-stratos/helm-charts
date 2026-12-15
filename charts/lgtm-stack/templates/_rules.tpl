@@ -138,7 +138,8 @@ spec:
             runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
             dashboard_url: /d/lgtm-service-red/service-overview-red?var-service={{ $o }} $labels.service {{ $c }}
             log_filter: '| detected_level=~"error|fatal|critical"'
-            trace_query: '{resource.service.name={{ $o }} printf "%q" $labels.service {{ $c }} && status=error}'
+            service_namespace: '{{ $o }} $labels.namespace {{ $c }}'
+            trace_query: '{resource.service.name={{ $o }} printf "%q" $labels.service {{ $c }}{{ $o }} if $labels.namespace {{ $c }} && resource.service.namespace={{ $o }} printf "%q" $labels.namespace {{ $c }}{{ $o }} end {{ $c }} && status=error}'
 {{- end }}
 {{- with index $t.latencyP95 $sev }}
         - alert: ServiceLatencyHigh
@@ -156,7 +157,8 @@ spec:
             description: >-
               p95 of server spans is above {{ . }}s for {{ $t.latencyP95.for }}.
               Check the slowest routes on the Service overview (RED) dashboard.
-            trace_query: '{resource.service.name={{ $o }} printf "%q" $labels.service {{ $c }} && kind=server && duration>{{ . }}s}'
+            service_namespace: '{{ $o }} $labels.namespace {{ $c }}'
+            trace_query: '{resource.service.name={{ $o }} printf "%q" $labels.service {{ $c }}{{ $o }} if $labels.namespace {{ $c }} && resource.service.namespace={{ $o }} printf "%q" $labels.namespace {{ $c }}{{ $o }} end {{ $c }} && kind=server && duration>{{ . }}s}'
             runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
             dashboard_url: /d/lgtm-service-red/service-overview-red?var-service={{ $o }} $labels.service {{ $c }}
 {{- end }}

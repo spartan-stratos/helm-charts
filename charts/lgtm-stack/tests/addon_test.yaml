@@ -221,7 +221,7 @@ tests:
           value: '[UNROUTED] [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
       - matchRegex:
           path: spec.receivers[2].slackConfigs[0].text
-          pattern: '^No route claimed this alert\. Add a spartan-alerts release for namespace \{\{ if \.CommonLabels\.namespace \}\}\{\{ \.CommonLabels\.namespace \}\}\{\{ else \}\}none\{\{ end \}\}, or list it in alerting\.slack\.sharedNamespaces\.\n\{\{ range \.Alerts \}\}'
+          pattern: '^No route claimed this alert\. Add a spartan-alerts release for namespace \{\{ if \.CommonLabels\.namespace \}\}\{\{ \.CommonLabels\.namespace \}\}\{\{ else \}\}none\{\{ end \}\}, or list it in alerting\.slack\.sharedNamespaces\.\n\{\{ range \$i, \$alert := \.Alerts \}\}'
       - equal:
           path: spec.receivers[0]
           value: { name: "null" }
