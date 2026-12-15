@@ -81,20 +81,21 @@ data:
 {{- end }}
 {{- $tenantReceivers := "" }}
 {{- if eq . "alertmanager-slack.yaml" }}
-{{- $orgLookup := "{{ $tenantNamespace := false }}" }}
+{{- $orgLookup := "{{ $nsOrg := \"\" }}" }}
 {{- range $tenant := $.Values.tenants }}
 {{- $namespaces := concat ($tenant.namespaces | default list) ($tenant.ruleNamespaces | default list) }}
 {{- range $receiver := ($tenant.receivers | default list) }}
 {{- $namespaces = concat $namespaces ($receiver.namespaces | default list) }}
 {{- end }}
+{{- $orgId := "" }}
+{{- with $tenant.grafana }}{{ $orgId = .orgId | default .linkOrgId | default "" }}{{ end }}
 {{- range $namespaces | uniq }}
-{{- $orgLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $tenantNamespace = true }}{{ end }}" $orgLookup . }}
+{{- if $orgId }}
+{{- $orgLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $nsOrg = %q }}{{ end }}" $orgLookup . (toString $orgId) }}
 {{- end }}
-{{- with $tenant.grafana }}
-{{- $orgId := .orgId | default .linkOrgId }}
+{{- end }}
 {{- if $orgId }}
 {{- $orgLookup = printf "%s{{ if eq .Labels.tenant %q }}{{ $org = %q }}{{ end }}" $orgLookup $tenant.id (toString $orgId) }}
-{{- end }}
 {{- end }}
 {{- end }}
 {{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "\n" "" | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.34.0 (2026-12-15)
+
+### Features
+
+* Slack alerts without a tenant label from a tenant-owned namespace link to platform logs, and also to the tenant organization logs (`Logs (tenant)`) when that tenant has `grafana.orgId` or `grafana.linkOrgId`.
+
 ## 0.33.0 (2026-12-15)
 
 ### Features
