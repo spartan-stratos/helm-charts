@@ -139,9 +139,9 @@ func main() {
 	type fixture struct { name, status string; labels map[string]string; rule, logs, traces string }
 	fixtures := []fixture{
 		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example", service_namespace="acme"}`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`},
-		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error}`},
+		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`},
 		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
-		{"error resolved", "resolved", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceErrorRateHigh", `{service_name="service-example"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && status=error}`},
+		{"error resolved", "resolved", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceErrorRateHigh", `{service_name="service-example"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && status=error && kind=server}`},
 		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="service-example-0"`, ""},
 		{"tenant without org", "firing", map[string]string{"tenant":"unknown", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
 		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", ""},
@@ -188,6 +188,14 @@ func main() {
 					require(len(linkPattern.FindAllStringSubmatch(groupText, -1)) == 3*want, "group link limit failed: %s", groupText)
 					require(strings.Count(groupText, "*Example*") == 4, "group dropped alert text: %s", groupText)
 					require(execute(config.TitleLink, d) == title, "group changed title link")
+					resolved := a
+					resolved.Status = "resolved"
+					firing := a
+					firing.Status = "firing"
+					d.Status = "firing"
+					d.Alerts = alerts{resolved, firing}
+					mixedTitle := execute(config.TitleLink, d)
+					if f.traces != "" { checkLink(mixedTitle, "tempo", f.traces, from, "now") } else { checkLink(mixedTitle, "loki", f.logs, from, "now") }
 				}
 			}
 		}

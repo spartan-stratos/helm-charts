@@ -139,7 +139,7 @@ spec:
             dashboard_url: /d/lgtm-service-red/service-overview-red?var-service={{ $o }} $labels.service {{ $c }}
             log_filter: '| detected_level=~"error|fatal|critical"'
             service_namespace: '{{ $o }} $labels.namespace {{ $c }}'
-            trace_query: '{resource.service.name={{ $o }} printf "%q" $labels.service {{ $c }}{{ $o }} if $labels.namespace {{ $c }} && resource.service.namespace={{ $o }} printf "%q" $labels.namespace {{ $c }}{{ $o }} end {{ $c }} && status=error}'
+            trace_query: '{resource.service.name={{ $o }} printf "%q" $labels.service {{ $c }}{{ $o }} if $labels.namespace {{ $c }} && resource.service.namespace={{ $o }} printf "%q" $labels.namespace {{ $c }}{{ $o }} end {{ $c }} && status=error && kind=server}'
 {{- end }}
 {{- with index $t.latencyP95 $sev }}
         - alert: ServiceLatencyHigh

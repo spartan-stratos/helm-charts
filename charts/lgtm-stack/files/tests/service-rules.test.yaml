@@ -135,7 +135,7 @@ tests:
               description: Server spans with status ERROR are above 2% for 10m. Open the Service overview (RED) dashboard and the error traces for this service.
               log_filter: '| detected_level=~"error|fatal|critical"'
               service_namespace: ""
-              trace_query: '{resource.service.name="checkout" && status=error}'
+              trace_query: '{resource.service.name="checkout" && status=error && kind=server}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=checkout
           - exp_labels: { severity: critical, service: checkout, namespace: shop-prod }
@@ -144,7 +144,7 @@ tests:
               description: Server spans with status ERROR are above 5% for 10m. Open the Service overview (RED) dashboard and the error traces for this service.
               log_filter: '| detected_level=~"error|fatal|critical"'
               service_namespace: ""
-              trace_query: '{resource.service.name="checkout" && status=error}'
+              trace_query: '{resource.service.name="checkout" && status=error && kind=server}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=checkout
           - exp_labels: { severity: critical, service: catalog, namespace: shop-data }
@@ -153,7 +153,7 @@ tests:
               description: Server spans with status ERROR are above 1% for 10m. Open the Service overview (RED) dashboard and the error traces for this service.
               log_filter: '| detected_level=~"error|fatal|critical"'
               service_namespace: ""
-              trace_query: '{resource.service.name="catalog" && status=error}'
+              trace_query: '{resource.service.name="catalog" && status=error && kind=server}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=catalog
       - eval_time: 20m
@@ -226,7 +226,7 @@ tests:
               description: Server spans with status ERROR are above 2% for 10m. Open the Service overview (RED) dashboard and the error traces for this service.
               log_filter: '| detected_level=~"error|fatal|critical"'
               service_namespace: ""
-              trace_query: '{resource.service.name="api" && status=error}'
+              trace_query: '{resource.service.name="api" && status=error && kind=server}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=api
           - exp_labels: { severity: critical, service: api }
@@ -235,7 +235,7 @@ tests:
               description: Server spans with status ERROR are above 5% for 10m. Open the Service overview (RED) dashboard and the error traces for this service.
               log_filter: '| detected_level=~"error|fatal|critical"'
               service_namespace: ""
-              trace_query: '{resource.service.name="api" && status=error}'
+              trace_query: '{resource.service.name="api" && status=error && kind=server}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=api
           - exp_labels: { severity: critical, service: payments }
@@ -244,7 +244,7 @@ tests:
               description: Server spans with status ERROR are above 1% for 10m. Open the Service overview (RED) dashboard and the error traces for this service.
               log_filter: '| detected_level=~"error|fatal|critical"'
               service_namespace: ""
-              trace_query: '{resource.service.name="payments" && status=error}'
+              trace_query: '{resource.service.name="payments" && status=error && kind=server}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=payments
       - eval_time: 20m
