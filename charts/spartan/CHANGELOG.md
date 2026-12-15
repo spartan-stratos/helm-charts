@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.16.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.16.0) (2026-12-15)
+
+### Features
+
+* `workers[].deploymentAnnotations` sets annotations on the worker Deployment, in the same shape as the top-level `deploymentAnnotations`. Use it, for example, for an Argo CD sync wave. A worker that does not set it renders the same as 0.15.0
+
 ## [0.15.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.15.0) (2026-12-15)
 
 ### Features
