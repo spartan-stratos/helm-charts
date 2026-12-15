@@ -110,7 +110,7 @@ func link(raw string, a Alert, kind string) {
 		expected := fmt.Sprintf("{resource.service.name=%q && resource.service.namespace=%q && kind=server && status=error}", service, "acme")
 		check(query.QueryType == "traceql" && query.Query == expected, "trace query")
 	} else {
-		expected := fmt.Sprintf("{service_name=%q, service_namespace=%q}", service, "acme")
+		expected := fmt.Sprintf("{service_name=%q} | k8s_namespace_name=%q", service, "acme")
 		if a.Labels["pod"] != "" {
 			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q | k8s_pod_name=%q", "acme", a.Labels["pod"])
 		}

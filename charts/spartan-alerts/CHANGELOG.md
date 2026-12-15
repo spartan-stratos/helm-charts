@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.11.0 (2026-12-15)
+
+### Bug Fixes
+
+* Filter service log links by structured `k8s_namespace_name` metadata so logs without a `service_namespace` stream label remain accessible. Pod log queries are unchanged.
+
 ## 0.10.0 (2026-12-15)
 
 ### Features
