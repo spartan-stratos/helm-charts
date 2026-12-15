@@ -1,0 +1,216 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"text/template"
+	"time"
+)
+
+var chart string
+
+type alert struct {
+	Status string
+	Labels, Annotations map[string]string
+	StartsAt, EndsAt time.Time
+}
+
+type alerts []alert
+
+func (a alerts) Firing() alerts {
+	var result alerts
+	for _, item := range a {
+		if item.Status == "firing" { result = append(result, item) }
+	}
+	return result
+}
+
+type data struct {
+	Status string
+	Alerts alerts
+	CommonLabels map[string]string
+}
+
+type slackConfig struct { TitleLink, Text string }
+type receiver struct { Name string; SlackConfigs []slackConfig }
+type pane struct {
+	Datasource string
+	Queries []struct {
+		RefID string
+		Datasource struct { Type, UID string }
+		Expr, Query, QueryType string
+	}
+	Range struct { From, To string }
+}
+
+func require(ok bool, format string, args ...any) {
+	if !ok { panic(fmt.Sprintf(format, args...)) }
+}
+
+func command(input string, name string, args ...string) string {
+	cmd := exec.Command(name, args...)
+	cmd.Stdin = strings.NewReader(input)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	output, err := cmd.Output()
+	require(err == nil, "%s failed: %v %s", name, err, stderr.String())
+	return string(output)
+}
+
+func render(values string, args ...string) string {
+	base := []string{"template", "slack-links", chart, "-f", chart + "/ci/test-values.yaml", "-f", "-"}
+	return command(values, "helm", append(base, args...)...)
+}
+
+func extract(manifest, expression string, out any) {
+	encoded := command(manifest, "yq", "-o=json", "-I=0", expression)
+	require(json.Unmarshal([]byte(encoded), out) == nil, "invalid extraction: %s", encoded)
+}
+
+func execute(source string, value any) string {
+	t, err := template.New("slack").Option("missingkey=zero").Funcs(template.FuncMap{
+		"urlquery": template.URLQueryEscaper, "toUpper": strings.ToUpper,
+	}).Parse(source)
+	require(err == nil, "parse template: %v", err)
+	var result bytes.Buffer
+	err = t.Execute(&result, value)
+	require(err == nil, "execute template: %v", err)
+	return result.String()
+}
+
+func checkLink(raw, datasource, query, from, to string) {
+	u, err := url.Parse(raw)
+	require(err == nil, "invalid URL: %s", raw)
+	params := u.Query()
+	require(u.Host == "grafana.example.com" && u.Path == "/explore", "wrong destination: %s", raw)
+	require(params.Get("orgId") == "7" && params.Get("schemaVersion") == "1", "wrong org/schema: %s", raw)
+	var panes map[string]pane
+	err = json.Unmarshal([]byte(params.Get("panes")), &panes)
+	require(err == nil && len(panes) == 1, "invalid panes JSON: %v", err)
+	p := panes["a"]
+	require(p.Datasource == datasource && len(p.Queries) == 1, "wrong pane: %+v", p)
+	q := p.Queries[0]
+	require(q.RefID == "A" && q.Datasource.Type == datasource && q.Datasource.UID == datasource, "wrong query datasource: %+v", q)
+	if datasource == "loki" {
+		require(q.Expr == query && q.QueryType == "range", "wrong Loki query: %+v, want %s", q, query)
+	} else {
+		require(q.Query == query && q.QueryType == "traceql", "wrong Tempo query: %+v, want %s", q, query)
+	}
+	require(p.Range.From == from && p.Range.To == to, "wrong range: %+v, want %s to %s", p.Range, from, to)
+}
+
+func main() {
+	require(len(os.Args) == 2, "expected chart path argument")
+	chart = os.Args[1]
+	values := `{
+		"cluster":{"name":"acme"}, "grafana":{"domain":"grafana.example.com","sso":{"provider":"keycloak","keycloak":{"url":"https://sso.example.com","realm":"acme","clientId":"grafana","admin":["sre"],"member":[]}}},
+		"tenants":[{"id":"acme","namespaces":["acme"],"port":4320,"htpasswdSecret":{"name":"acme-otlp","key":"htpasswd"},"grafana":{"orgId":7,"viewers":["acme-viewers"]}},
+		{"id":"unknown","port":4321,"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}},
+		{"id":"link-only","port":4322,"htpasswdSecret":{"name":"link-only-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7}}],
+		"alerting":{"slack":{"enabled":true,"tenantRoutes":[{"name":"acme","matchers":{"tenant":"acme"},"channel":"#alerts","secretName":"acme-slack","secretKey":"url"}]}}
+	}`
+	parent := render(values)
+	var child map[string]any
+	extract(parent, `select(.kind == "Application" and .spec.source.helm.valuesObject.addon == "alertmanagerConfig") | .spec.source.helm.valuesObject`, &child)
+	require(child["tenants"] != nil, "parent omitted tenants")
+	encoded, err := json.Marshal(child)
+	require(err == nil, "encode child: %v", err)
+	manifest := render(string(encoded))
+	var receivers []receiver
+	extract(manifest, ".spec.receivers", &receivers)
+
+	rules := render(`{}`, "--set", "mode=addon", "--set", "addon=serviceRules", "--set", "alerting.rules.services.latencyP95.warning=1.25")
+	var groups []struct { Rules []struct { Alert string; Labels map[string]string; Annotations map[string]string } }
+	extract(rules, ".spec.groups", &groups)
+	annotations := map[string]map[string]string{}
+	for _, group := range groups {
+		for _, rule := range group.Rules {
+			if rule.Labels["severity"] == "warning" { annotations[rule.Alert] = rule.Annotations }
+		}
+	}
+	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	end := start.Add(20 * time.Minute)
+	from := fmt.Sprint(start.Add(-15 * time.Minute).UnixMilli())
+	type fixture struct { name, status string; labels map[string]string; rule, logs, traces string }
+	fixtures := []fixture{
+		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
+		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example", service_namespace="acme"}`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`},
+		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example", service_namespace="other"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`},
+		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`},
+		{"error resolved", "resolved", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceErrorRateHigh", `{service_name="service-example"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && status=error && kind=server}`},
+		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="service-example-0"`, ""},
+		{"tenant without org", "firing", map[string]string{"tenant":"unknown", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
+		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", ""},
+		{"unlisted tenant", "firing", map[string]string{"tenant":"unlisted", "service":"service-example"}, "ServiceLatencyHigh", "", ""},
+		{"no selector", "firing", map[string]string{"tenant":"acme"}, "", "", ""},
+		{"scrape service", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "service":"service-example"}, "", "", ""},
+		{"escaped service", "firing", map[string]string{"tenant":"acme", "service":"service-\"example\\line\n"}, "", "{service_name=\"service-\\\"example\\\\line\\n\"}", ""},
+	}
+	linkPattern := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
+	count := 0
+	for _, r := range receivers {
+		for _, config := range r.SlackConfigs {
+			count++
+			for _, f := range fixtures {
+				a := alert{Status:f.status, Labels:f.labels, StartsAt:start, EndsAt:end, Annotations:map[string]string{"summary":"Example", "runbook_url":"https://example.com/runbook", "dashboard_url":"/d/example"}}
+				if f.rule != "" {
+					rule := annotations[f.rule]
+					require(rule != nil, "missing rule %s", f.rule)
+					for _, key := range []string{"trace_query", "log_filter", "service_namespace"} {
+						if source := rule[key]; source != "" { a.Annotations[key] = execute(`{{ $labels := . }}` + source, f.labels) }
+					}
+				}
+				d := data{Status:f.status, Alerts:alerts{a}, CommonLabels:map[string]string{"alertname":"Example"}}
+				text := execute(config.Text, d)
+				title := execute(config.TitleLink, d)
+				to := "now"
+				if f.status == "resolved" { to = fmt.Sprint(end.UnixMilli()) }
+				links := linkPattern.FindAllStringSubmatch(text, -1)
+				want := 0
+				if f.logs != "" { want++ }
+				if f.traces != "" { want++ }
+				require(len(links) == want, "%s/%s: wrong links: %s", r.Name, f.name, text)
+				for _, link := range links {
+					require(strings.Contains(text, "|Dashboard> · <"), "Explore links moved off context line: %s", text)
+					if link[2] == "Logs" { checkLink(link[1], "loki", f.logs, from, to) } else { checkLink(link[1], "tempo", f.traces, from, to) }
+				}
+				if f.traces != "" { checkLink(title, "tempo", f.traces, from, to) } else if f.logs != "" { checkLink(title, "loki", f.logs, from, to) } else {
+					require(title == "https://grafana.example.com/alerting/list?search=Example" && !strings.Contains(text, "/explore?"), "fallback failed: %s %s", title, text)
+				}
+				require(strings.Contains(text, "`cluster=acme") && strings.Contains(text, "|Runbook>") && strings.Contains(text, "|Dashboard>") && strings.Contains(text, "|Silence>"), "existing links/context missing: %s", text)
+				if f.logs != "" {
+					d.Alerts = alerts{a, a, a, a}
+					groupText := execute(config.Text, d)
+					require(len(linkPattern.FindAllStringSubmatch(groupText, -1)) == 3*want, "group link limit failed: %s", groupText)
+					require(strings.Count(groupText, "*Example*") == 4, "group dropped alert text: %s", groupText)
+					require(execute(config.TitleLink, d) == title, "group changed title link")
+					resolved := a
+					resolved.Status = "resolved"
+					firing := a
+					firing.Status = "firing"
+					d.Status = "firing"
+					d.Alerts = alerts{resolved, firing}
+					mixedTitle := execute(config.TitleLink, d)
+					if f.traces != "" { checkLink(mixedTitle, "tempo", f.traces, from, "now") } else { checkLink(mixedTitle, "loki", f.logs, from, "now") }
+				}
+			}
+		}
+	}
+	require(count == 3, "expected shared, tenant and unrouted receivers, got %d", count)
+	withoutDomain := render(string(encoded), "--set", "grafana.domain=")
+	receivers = nil
+	extract(withoutDomain, ".spec.receivers", &receivers)
+	for _, r := range receivers {
+		for _, config := range r.SlackConfigs {
+			require(config.TitleLink == "" && !strings.Contains(config.Text, "/explore?"), "domain-less receiver retained Explore")
+			execute(config.Text, data{Alerts:alerts{{Labels:map[string]string{"tenant":"acme", "service":"service-example"}, Annotations:map[string]string{}, StartsAt:start, Status:"firing"}}})
+		}
+	}
+	fmt.Println("Slack links PASS: parent/child values, 3 receivers, firing/resolved ranges, selectors, escaping, fallbacks and missing domain")
+}

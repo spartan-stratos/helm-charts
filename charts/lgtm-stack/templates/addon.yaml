@@ -81,6 +81,17 @@ data:
 {{- end }}
 {{- $tenantReceivers := "" }}
 {{- if eq . "alertmanager-slack.yaml" }}
+{{- $orgLookup := "" }}
+{{- range $tenant := $.Values.tenants }}
+{{- with $tenant.grafana }}
+{{- $orgId := .orgId | default .linkOrgId }}
+{{- if $orgId }}
+{{- $orgLookup = printf "%s{{ if eq .Labels.tenant %q }}{{ $org = %q }}{{ end }}" $orgLookup $tenant.id (toString $orgId) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}
+{{- $m = replace "__SLACK_EXPLORE_LINKS__" $links $m }}
 {{- $names := dict }}
 {{- $routes := "" }}
 {{- $sharedReceiver := regexFind "(?s)    - name: slack\\n.*" $m | trimSuffix "    __SLACK_UNROUTED_RECEIVER__\n" }}

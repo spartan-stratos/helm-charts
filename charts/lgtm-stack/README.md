@@ -901,10 +901,20 @@ the message links to Grafana:
 
 | Link | Opens |
 | --- | --- |
-| The title | Grafana's alert rule list filtered to the alert (Alertmanager's own URL is in-cluster only) |
+| The title | First alert's traces, otherwise logs, otherwise Grafana's filtered alert rule list |
+| `Logs` | Tenant Loki Explore filtered by service, or namespace and pod; service error-rate alerts filter error, fatal and critical logs |
+| `Traces` | Tenant Tempo Explore using the rule's `trace_query`; service error-rate and latency rules select error and slow server spans respectively |
 | `Runbook` | The rule's `runbook_url` |
 | `Dashboard` | The rule's `dashboard_url`: RED for service alerts, the Pod dashboard for workload alerts, self-monitoring for the stack's own |
 | `Silence` | A new silence in Grafana, pre-filled with the group's `alertname`, `namespace` and `service` |
+
+Explore links require a `tenant` alert label matching `tenants[].id`, that tenant's
+`grafana.orgId` (or `grafana.linkOrgId`), and `grafana.domain`. They use datasource UIDs `loki` and `tempo`.
+Set `tenants[].grafana.linkOrgId` to the positive integer ID logged by the tenant-orgs job for alert links without enabling dashboard delivery; it does not change sidecars, org mapping or the job, and must equal `orgId` when both are set.
+Each alert's window starts 15 minutes before `StartsAt` and ends at `now` while firing
+or `EndsAt` when resolved. Logs require a service or both namespace and pod labels;
+traces require a `trace_query` annotation. No tenant organization means no Explore links.
+These links open Grafana Explore, so users whose organization role cannot use Explore (Viewer by default) need the Editor role.
 
 To silence a noisy kube-prometheus-stack default, set
 `components.kubePrometheusStack.values.defaultRules.disabled.<AlertName>: true`.
@@ -1035,7 +1045,7 @@ Helm hook annotations on the cert Secret, and nulls do not survive in `valuesObj
 ```sh
 helm unittest charts/lgtm-stack
 helm template x charts/lgtm-stack -f charts/lgtm-stack/ci/test-values.yaml
-charts/lgtm-stack/files/tests/test-rules.sh   # promtool rule tests, plain and rendered bundles; needs helm, yq and promtool
+charts/lgtm-stack/files/tests/test-rules.sh   # rule, dashboard stat and Slack link tests; needs helm, yq, promtool and Go
 charts/lgtm-stack/files/tests/test-dashboards.sh   # dashboard JSON, uids and datasource uids; needs jq
 bash charts/lgtm-stack/files/tests/test-ecs-receiver.sh
 ```

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.32.0 (2026-12-15)
+
+### Features
+
+* Add optional `tenants[].grafana.linkOrgId` for Slack Explore links without dashboard delivery; use the ID logged by the tenant-orgs job.
+* Slack alerts link to tenant Grafana Explore logs and annotated error or slow traces. Links start 15 minutes before the alert and end now while firing or at resolution. Unknown tenant organizations omit Explore links.
+
 ## 0.31.0 (2026-12-10)
 
 ### Features
