@@ -183,12 +183,16 @@ func main() {
 			check(strings.Count(text, "|Runbook>") == len(alerts) && strings.Count(text, "|Dashboard>") == len(alerts), "existing annotations retained")
 		}
 	}
-	const baselineText = "{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}\n{{ .Annotations.description }}\n`cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`\n{{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}\n{{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}\n{{ end }}"
+	const baselineText = "{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}\n{{ .Annotations.description }}\n`cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.service_name }} service_name={{ .Labels.service_name }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`\n{{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}\n{{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}\n{{ end }}"
 	replacements := []string{"${SERVICE_NAME}", "service-example", "${SERVICE_SHORT}", "example", "${NAMESPACE}", "acme", "${ENV}", "", "${CLUSTER_NAME}", "", "${GRAFANA_URL}", "https://grafana.example.test", "${ALERT_SLACK_SECRET}", "alert-slack", "${ALERT_SLACK_CHANNEL}", "", "${NAME_SUFFIX}", "", "${GROUP_BY_WORKLOAD}", "", "${WORKLOAD_TEXT}", "", "${INHIBIT_RULES}", "", "${ROUTE_MATCHERS}", "", "${TIER_ROUTES}", ""}
 	for _, c := range configs(base) {
 		check(c.TitleLink == "https://grafana.example.test/alerting/list?search={{ .CommonLabels.alertname | urlquery }}" && c.Text == strings.NewReplacer(replacements...).Replace(baselineText), "default Slack fields must be byte identical")
 		d := Data{"firing", Alerts{a}, map[string]string{"alertname": "Example"}}
 		check(!strings.Contains(execute(c.Text, d)+execute(c.TitleLink, d), "/explore?"), "unset must not link Explore")
+		named := a
+		named.Labels = map[string]string{"namespace": "acme", "service_name": "service-example"}
+		check(strings.Contains(execute(c.Text, Data{"firing", Alerts{named}, d.CommonLabels}), "`cluster= namespace=acme service_name=service-example`"), "service_name label must show")
+		check(!strings.Contains(execute(c.Text, d), "service_name="), "absent service_name must not show")
 	}
-	fmt.Println("PASS Slack Explore links: both receivers, firing, resolved, pod, fallback, escaping, mixed and four-alert groups, unset templates")
+	fmt.Println("PASS Slack Explore links: both receivers, firing, resolved, pod, fallback, escaping, mixed and four-alert groups, unset templates, service_name")
 }

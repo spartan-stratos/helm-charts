@@ -38,7 +38,7 @@ ${TIER_ROUTES}
           text: |-
             ${SLACK_LINK_DEFS}{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
             {{ .Annotations.description }}
-            `cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
+            `cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.service_name }} service_name={{ .Labels.service_name }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
             {{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}
             {{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}${SLACK_ALERT_LINKS}
             {{ end }}
@@ -79,7 +79,7 @@ ${TIER_ROUTES}
           text: |-
             ${SLACK_LINK_DEFS}{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
             {{ .Annotations.description }}
-            `cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
+            `cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.service_name }} service_name={{ .Labels.service_name }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`
             {{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}
             {{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}${SLACK_ALERT_LINKS}
             {{ end }}

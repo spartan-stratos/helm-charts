@@ -205,6 +205,16 @@ tests:
           path: spec.receivers[0].slackConfigs[0].text
           pattern: 'workload=\{\{ \.Labels\.workload \}\}'
         documentIndex: 0
+  - it: "should show service_name in both Slack texts only through a guard on the label"
+    asserts:
+      - matchRegex:
+          path: spec.receivers[0].slackConfigs[0].text
+          pattern: '\{\{ if \.Labels\.service_name \}\} service_name=\{\{ \.Labels\.service_name \}\}\{\{ end \}\}'
+        documentIndex: 0
+      - matchRegex:
+          path: spec.receivers[0].slackConfigs[0].text
+          pattern: '\{\{ if \.Labels\.service_name \}\} service_name=\{\{ \.Labels\.service_name \}\}\{\{ end \}\}'
+        documentIndex: 1
   - it: "should show the tier in both titles only through a guard on the label"
     asserts:
       - matchRegex:
