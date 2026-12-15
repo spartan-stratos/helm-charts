@@ -470,6 +470,7 @@ Before downgrading a consumer to a version without ECS support, remove its ECS l
 When tenant rulers are enabled and at least one tenant has namespaces, one ServiceMonitor scrapes their metrics with a `ruler` label.
 Shared-channel alerts report each unavailable tenant ruler after 5m, plus rule evaluation and alert delivery failures sustained for 10m.
 `TenantNoTelemetry` warns in the shared channel after a tenant namespace stops sending telemetry for 20m.
+Namespaces listed only by receivers that stamp them elsewhere are skipped; stamped targets, unstamped or self-stamping sources, and namespaces listed by no receiver retain their alerts.
 Check the affected ruler pod and its `prom-label-proxy-<id>` pod in `monitoring` first.
 
 Set `tenantIsolation.enabled: true` in the same release that enables Loki `auth_enabled` and Tempo multitenancy, never before.
