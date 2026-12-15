@@ -373,6 +373,10 @@ workers: []
 #    terminationGracePeriodSeconds: 180
 #    progressDeadlineSeconds: 600 # Unset keeps the Kubernetes default; the top-level value does not apply here
 #    resources: {}
+#    ports: [] # Container ports, same shape as a Kubernetes container port. Unset opens none
+#    livenessProbe: {} # Same shape as the top-level livenessProbe. Unset renders no probe
+#    startupProbe: {} # Same shape as the top-level startupProbe
+#    readinessProbe: {} # Same shape as the top-level readinessProbe
 #    customImage:
 #      enabled: false
 #      image: busybox

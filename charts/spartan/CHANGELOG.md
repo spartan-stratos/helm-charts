@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.15.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.15.0) (2026-12-15)
+
+### Features
+
+* `workers[].livenessProbe`, `workers[].readinessProbe` and `workers[].startupProbe` set the probes of a worker container, in the same shape as the top-level probes. `workers[].ports` lists the container ports a probe can name. A worker that sets none of them renders byte-identically to 0.14.0, with no probe and no port
+
 ## [0.14.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.14.0) (2026-11-19)
 
 ### Features
