@@ -94,8 +94,9 @@ catalogue:
     HttpP95Slow: {threshold: 2}
 ```
 
-Create the prod file with its intended overrides. Enable sources only after their required series
-are visible; see [New Source Prerequisites](#new-source-prerequisites).
+Create the prod file with its intended overrides. Keep `http` on and set `otelJvm` and `otelDbPool`
+to `true` from the start: they stay silent until their series exist. Enable the other opt-in sources
+after their required series are visible; see [New Source Prerequisites](#new-source-prerequisites).
 Request this platform registry fragment under the tenant environment's `lgtm.alerts` block:
 
 ```json
@@ -443,7 +444,9 @@ Missing cloud exporter series leave these rules silent; they do not detect expor
 
 ### New Source Prerequisites
 
-All four new sources default to false. Enable them only after confirming the required series.
+All four new sources default to false in the chart. Service repos should set `otelJvm` and
+`otelDbPool` to `true` from the start, then confirm the series. Enable `durable` and `migration` only
+after confirming theirs.
 Replace `notifications` and `api` below with the release namespace and configured service name.
 Each query must return a positive count for every listed metric. Missing series leave alerts silent.
 
