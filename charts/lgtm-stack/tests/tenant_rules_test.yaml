@@ -6,6 +6,81 @@ set:
   addon: tenantRules
   tenants: [{ id: example, namespaces: [example] }]
 tests:
+  - it: skips sources stamped elsewhere but keeps targets and unlisted namespaces
+    set:
+      tenants:
+        - id: acme
+          namespaces: [acme, acme-dev, acme-other]
+          receivers:
+            - { name: dev, port: 4320, namespaces: [acme], stampNamespace: acme-dev }
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 2
+      - equal:
+          path: spec.groups[1].rules[0].expr
+          value: 'absent_over_time({tenant="acme", namespace="acme-dev"}[15m])'
+      - equal:
+          path: spec.groups[1].rules[1].labels.tenant_namespace
+          value: acme-other
+  - it: keeps sources also listed by an unstamped receiver
+    set:
+      tenants:
+        - id: acme
+          namespaces: [acme, acme-dev]
+          receivers:
+            - { name: dev, port: 4320, namespaces: [acme], stampNamespace: acme-dev }
+            - { name: prod, port: 4321, namespaces: [acme] }
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 2
+      - equal:
+          path: spec.groups[1].rules[0].labels.tenant_namespace
+          value: acme
+      - equal:
+          path: spec.groups[1].rules[1].labels.tenant_namespace
+          value: acme-dev
+  - it: keeps sources also listed by a self-stamping receiver
+    set:
+      tenants:
+        - id: acme
+          namespaces: [acme, acme-dev]
+          receivers:
+            - { name: dev, port: 4320, namespaces: [acme], stampNamespace: acme-dev }
+            - { name: prod, port: 4321, namespaces: [acme], stampNamespace: acme }
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 2
+      - equal:
+          path: spec.groups[1].rules[0].labels.tenant_namespace
+          value: acme
+  - it: keeps all namespaces with a tenant-level port and no receivers
+    set:
+      tenants: [{ id: acme, namespaces: [acme, acme-dev], port: 4320 }]
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 2
+      - equal:
+          path: spec.groups[1].rules[0].labels.tenant_namespace
+          value: acme
+      - equal:
+          path: spec.groups[1].rules[1].labels.tenant_namespace
+          value: acme-dev
   - it: keeps the tenant namespace union with per-environment receivers
     set:
       tenants:

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.37.0 (2026-12-15)
+
+### Fixes
+
+* Skip `TenantNoTelemetry` for source namespaces whose receivers all stamp telemetry into another namespace, preserving alerts for namespaces that can still receive telemetry directly.
+
 ## 0.36.0 (2026-12-15)
 
 ### Fixes

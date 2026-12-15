@@ -98,6 +98,19 @@ spec:
 {{- range $active }}
 {{- $tenant := . }}
 {{- range .namespaces }}
+{{- $namespace := . }}
+{{- $stampedElsewhere := false }}
+{{- $preserved := false }}
+{{- range $tenant.receivers }}
+{{- if has $namespace (.namespaces | default list) }}
+{{- if and .stampNamespace (ne .stampNamespace $namespace) }}
+{{- $stampedElsewhere = true }}
+{{- else }}
+{{- $preserved = true }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if or (not $stampedElsewhere) $preserved }}
         - alert: TenantNoTelemetry
           expr: 'absent_over_time({tenant="{{ $tenant.id }}", namespace="{{ . }}"}[15m])'
           for: 5m
@@ -109,6 +122,7 @@ spec:
           annotations:
             summary: 'No telemetry from tenant {{ $tenant.id }} in {{ . }} for 20m.'
             description: 'The OTLP stream for this namespace stopped. Check the tenant collector and app in {{ . }} first, then the OTLP gateway receiver for tenant {{ $tenant.id }}.'
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}
