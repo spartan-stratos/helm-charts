@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -ne 1 ]; then
-  echo 'Usage: compat-test.sh <base-ref>' >&2
+if [ "$#" -gt 1 ]; then
+  echo 'Usage: compat-test.sh [base-ref]' >&2
   exit 2
 fi
 cd "$(git rev-parse --show-toplevel)"
 mkdir -p .compat-tmp
 tmp=$(mktemp -d .compat-tmp/compat.XXXXXX)
 trap 'rm -rf "$tmp"; rmdir .compat-tmp 2>/dev/null || true' EXIT
-git archive "$1" charts/spartan-alerts | tar -x -C "$tmp"
+git archive "${1:-HEAD}" charts/spartan-alerts | tar -x -C "$tmp"
 chart=charts/spartan-alerts
 base="$tmp/$chart"
 
@@ -30,6 +30,9 @@ for fixture in "$base"/files/tests/*values*.yaml; do
   name=$(basename "$fixture")
   render_pair "$fixture" "$chart/files/tests/$name"
   diff -u "$tmp/base.json" "$tmp/current.json"
+  helm template compatibility "$base" --namespace example-dev -f "$fixture" -s templates/alertmanager.yaml > "$tmp/base-alertmanager.yaml"
+  helm template compatibility "$chart" --namespace example-dev -f "$chart/files/tests/$name" -s templates/alertmanager.yaml > "$tmp/current-alertmanager.yaml"
+  diff -u "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   echo "PASS existing fixture: $name"
   count=$((count + 1))
 done

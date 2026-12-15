@@ -150,6 +150,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `env` | `""` | Environment suffix in receiver names. |
 | `workloadCluster` | `""` | Cluster name displayed in Slack messages. |
 | `grafanaUrl` | `""` | Base URL for alert and dashboard links. |
+| `grafanaOrgId` | `""` | Positive Grafana organization ID. Enables Explore logs and error trace links for the first three alerts; pod alerts link only to logs. The user's org role must allow Explore access. Empty preserves existing Slack output. |
 | `nameSuffix` | `""` | Optional suffix appended with a hyphen to both AlertmanagerConfig names and the PrometheusRule name. Empty preserves existing names. |
 | `routeMatchers` | `[]` | Additional `{name, value, matchType}` matchers appended to both routes. `matchType` is optional and omitted when empty. |
 | `slack` | `{secretName: alert-slack, channel: ""}` | Webhook and channel settings. |

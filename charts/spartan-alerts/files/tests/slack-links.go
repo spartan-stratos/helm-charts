@@ -1,0 +1,194 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"text/template"
+	"time"
+)
+
+type Alert struct {
+	Status              string
+	Labels, Annotations map[string]string
+	StartsAt, EndsAt    time.Time
+}
+type Alerts []Alert
+
+func (a Alerts) Firing() Alerts {
+	var out Alerts
+	for _, v := range a {
+		if v.Status == "firing" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+type Data struct {
+	Status       string
+	Alerts       Alerts
+	CommonLabels map[string]string
+}
+type Config struct{ TitleLink, Text string }
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func check(ok bool, message string) {
+	if !ok {
+		panic(message)
+	}
+}
+func command(input []byte, name string, args ...string) []byte {
+	c := exec.Command(name, args...)
+	c.Stdin = bytes.NewReader(input)
+	c.Stderr = os.Stderr
+	out, err := c.Output()
+	must(err)
+	return out
+}
+func configs(raw []byte) []Config {
+	out := command(raw, "yq", "-o=json", ".spec.receivers[0].slackConfigs[0]")
+	decoder := json.NewDecoder(bytes.NewReader(out))
+	var result []Config
+	for {
+		var c *Config
+		err := decoder.Decode(&c)
+		if err == io.EOF {
+			break
+		}
+		must(err)
+		if c != nil {
+			result = append(result, *c)
+		}
+	}
+	check(len(result) == 2, "expected both receivers")
+	return result
+}
+func execute(source string, data Data) string {
+	t, err := template.New("slack").Funcs(template.FuncMap{"toUpper": strings.ToUpper, "urlquery": template.URLQueryEscaper}).Parse(source)
+	must(err)
+	var out bytes.Buffer
+	must(t.Execute(&out, data))
+	return out.String()
+}
+func link(raw string, a Alert, kind string) {
+	u, err := url.Parse(raw)
+	must(err)
+	q := u.Query()
+	check(u.Scheme == "https" && u.Host == "grafana.example.test" && u.Path == "/explore", "Explore destination")
+	check(q.Get("orgId") == "7" && q.Get("schemaVersion") == "1", "org or schema")
+	var panes map[string]struct {
+		Datasource string
+		Queries    []struct {
+			RefID                  string
+			Datasource             struct{ Type, UID string }
+			Expr, Query, QueryType string
+		}
+		Range struct{ From, To string }
+	}
+	must(json.Unmarshal([]byte(q.Get("panes")), &panes))
+	p := panes["a"]
+	check(p.Datasource == kind && len(p.Queries) == 1, "pane datasource")
+	query := p.Queries[0]
+	check(query.RefID == "A" && query.Datasource.Type == kind && query.Datasource.UID == kind, "query datasource")
+	service := a.Labels["service"]
+	if service == "" {
+		service = "service-example"
+	}
+	if kind == "tempo" {
+		expected := fmt.Sprintf("{resource.service.name=%q && resource.service.namespace=%q && kind=server && status=error}", service, "acme")
+		check(query.QueryType == "traceql" && query.Query == expected, "trace query")
+	} else {
+		expected := fmt.Sprintf("{service_name=%q, service_namespace=%q}", service, "acme")
+		if a.Labels["pod"] != "" {
+			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q | k8s_pod_name=%q", "acme", a.Labels["pod"])
+		}
+		check(query.QueryType == "range" && query.Expr == expected, "log query")
+	}
+	to := "now"
+	if a.Status == "resolved" {
+		to = strconv.FormatInt(a.EndsAt.UnixMilli(), 10)
+	}
+	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "time range")
+}
+func main() {
+	args := []string{"template", "test", "charts/spartan-alerts", "--namespace", "acme", "--set", "service.name=service-example", "--set", "grafanaUrl=https://grafana.example.test", "-s", "templates/alertmanager.yaml"}
+	base := command(nil, "helm", args...)
+	enabled := command(nil, "helm", append(args, "--set", "grafanaOrgId=7")...)
+	for _, value := range []string{"0", "-1", "1.5", "true", "abc"} {
+		c := exec.Command("helm", append(args, "--set", "grafanaOrgId="+value)...)
+		out, err := c.CombinedOutput()
+		check(err != nil && strings.Contains(string(out), "grafanaOrgId must be a positive integer"), "invalid org must fail: "+value)
+	}
+	start := time.Date(2026, 12, 15, 10, 0, 0, 123000000, time.UTC)
+	a := Alert{"firing", map[string]string{"service": "service-example"}, map[string]string{"summary": "example", "description": "example", "runbook_url": "https://example.test/runbook", "dashboard_url": "/d/example"}, start, start.Add(time.Hour)}
+	resolved := a
+	resolved.Status = "resolved"
+	resolved.StartsAt = start.Add(-time.Hour)
+	resolved.Labels = map[string]string{"service": "service-resolved"}
+	pod := a
+	pod.Labels = map[string]string{"pod": "example-123", "service": "service-example"}
+	fallback := a
+	fallback.Labels = map[string]string{}
+	escaped := a
+	escaped.Labels = map[string]string{"service": "service-\"example\\value"}
+	groups := []Alerts{{a}, {resolved}, {pod}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}}
+	re := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
+	for _, c := range configs(enabled) {
+		for _, alerts := range groups {
+			status := "resolved"
+			if len(alerts.Firing()) > 0 {
+				status = "firing"
+			}
+			d := Data{status, alerts, map[string]string{"alertname": "Example", "severity": "warning"}}
+			first := alerts[0]
+			if len(alerts.Firing()) > 0 {
+				first = alerts.Firing()[0]
+			}
+			kind := "loki"
+			if first.Labels["service"] != "" && first.Labels["pod"] == "" {
+				kind = "tempo"
+			}
+			link(execute(c.TitleLink, d), first, kind)
+			text := execute(c.Text, d)
+			matches := re.FindAllStringSubmatch(text, -1)
+			index := 0
+			for i, alert := range alerts {
+				if i == 3 {
+					break
+				}
+				check(index < len(matches), "missing logs link")
+				link(matches[index][1], alert, "loki")
+				check(matches[index][2] == "Logs", "logs label")
+				index++
+				if alert.Labels["pod"] == "" {
+					check(index < len(matches), "missing traces link")
+					link(matches[index][1], alert, "tempo")
+					check(matches[index][2] == "Traces", "traces label")
+					index++
+				}
+			}
+			check(len(matches) == index, "first three alerts only")
+			check(strings.Count(text, "|Runbook>") == len(alerts) && strings.Count(text, "|Dashboard>") == len(alerts), "existing annotations retained")
+		}
+	}
+	const baselineText = "{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}\n{{ .Annotations.description }}\n`cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`\n{{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}\n{{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}\n{{ end }}"
+	replacements := []string{"${SERVICE_NAME}", "service-example", "${SERVICE_SHORT}", "example", "${NAMESPACE}", "acme", "${ENV}", "", "${CLUSTER_NAME}", "", "${GRAFANA_URL}", "https://grafana.example.test", "${ALERT_SLACK_SECRET}", "alert-slack", "${ALERT_SLACK_CHANNEL}", "", "${NAME_SUFFIX}", "", "${GROUP_BY_WORKLOAD}", "", "${WORKLOAD_TEXT}", "", "${INHIBIT_RULES}", "", "${ROUTE_MATCHERS}", "", "${TIER_ROUTES}", ""}
+	for _, c := range configs(base) {
+		check(c.TitleLink == "https://grafana.example.test/alerting/list?search={{ .CommonLabels.alertname | urlquery }}" && c.Text == strings.NewReplacer(replacements...).Replace(baselineText), "default Slack fields must be byte identical")
+		d := Data{"firing", Alerts{a}, map[string]string{"alertname": "Example"}}
+		check(!strings.Contains(execute(c.Text, d)+execute(c.TitleLink, d), "/explore?"), "unset must not link Explore")
+	}
+	fmt.Println("PASS Slack Explore links: both receivers, firing, resolved, pod, fallback, escaping, mixed and four-alert groups, unset templates")
+}

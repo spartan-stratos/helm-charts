@@ -33,6 +33,20 @@
 {{/* WHY: Absent labels compare equal; per-resource labels keep one database from muting another. */}}
 {{- $inhibitRules = printf "  inhibitRules:\n    - sourceMatch:\n        - name: severity\n          value: critical\n        - name: catalogue_id\n          matchType: \"=~\"\n          value: \".+\"\n      targetMatch:\n        - name: severity\n          value: warning\n      equal: [%s]\n" $inhibitEqual -}}
 {{- end -}}
+{{- $titleLink := "${GRAFANA_URL}/alerting/list?search={{ .CommonLabels.alertname | urlquery }}" -}}
+{{- $linkDefs := "" -}}
+{{- $alertLinks := "" -}}
+{{- $org := toString .Values.grafanaOrgId -}}
+{{- if ne $org "" -}}
+{{- if not (regexMatch "^[1-9][0-9]*$" $org) -}}{{- fail "grafanaOrgId must be a positive integer" -}}{{- end -}}
+{{- $parts := splitList "\n---TITLE---\n" (.Files.Get "files/slack-explore.tmpl" | trim) -}}
+{{- $defs := index $parts 0 -}}
+{{- $bodies := splitList "\n---LINKS---\n" (index $parts 1) -}}
+{{- $titleLink = printf "%s%s" $defs (index $bodies 0) | replace "\n" "" -}}
+{{- $linkDefs = printf "%s{{- $remaining := .Alerts -}}{{- if gt (len $remaining) 3 -}}{{- $remaining = slice $remaining 0 3 -}}{{- end -}}" $defs | replace "\n" "\n            " -}}
+{{- $alertLinks = index $bodies 1 | trim -}}
+{{- end -}}
+{{- $manifest = $manifest | replace "${SLACK_TITLE_LINK}" $titleLink | replace "${SLACK_LINK_DEFS}" $linkDefs | replace "${SLACK_ALERT_LINKS}" $alertLinks | replace "${GRAFANA_ORG_ID}" $org -}}
 {{- if empty .Values.slack.channel -}}
 {{- $manifest = replace "          channel: '#${ALERT_SLACK_CHANNEL}'\n" "" $manifest -}}
 {{- end -}}

@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.10.0 (2026-12-15)
+
+### Features
+
+* Add optional Slack links to Grafana Explore logs and error traces over each alert window with `grafanaOrgId`.
+
 ## 0.9.0 (2026-12-01)
 
 ### Features
