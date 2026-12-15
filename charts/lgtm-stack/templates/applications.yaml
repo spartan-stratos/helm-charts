@@ -189,6 +189,9 @@ spec:
         mode: addon
         addon: {{ $key }}
         namespace: {{ $.Values.namespace }}
+        {{- if eq $key "alertmanagerConfig" }}
+        tenants: {{- toYaml $.Values.tenants | nindent 10 }}
+        {{- end }}
         {{- if eq $key "logRules" }}
         logRules: {{- toYaml $.Values.logRules | nindent 10 }}
         tenants: {{- toYaml $.Values.tenants | nindent 10 }}

@@ -25,5 +25,6 @@ cd "$tmp"
 # override select disjoint services
 "${PROMTOOL:-promtool}" check rules --lint=none ./*-rules.yaml
 "${PROMTOOL:-promtool}" test rules ./*.test.yaml
-# CI runs only this script for rules, so it chains the dashboard stat tests.
+# CI runs only this script for rules, so it chains the dashboard stat and Slack link tests.
 "$here/dashboard-stats.sh"
+"$here/test-slack-links.sh"

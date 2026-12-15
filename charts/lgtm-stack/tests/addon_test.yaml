@@ -359,9 +359,9 @@ tests:
       addon: alertmanagerConfig
       grafana.domain: grafana.example.com
     asserts:
-      - equal:
+      - matchRegex:
           path: spec.receivers[1].slackConfigs[0].titleLink
-          value: https://grafana.example.com/alerting/list?search={{ .CommonLabels.alertname | urlquery }}
+          pattern: 'https://grafana\.example\.com/alerting/list\?search=\{\{ \$\.CommonLabels\.alertname \| urlquery \}\}'
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: '<https://grafana\.example\.com/alerting/silence/new\?alertmanager=alertmanager&matcher='
