@@ -137,7 +137,8 @@ func main() {
 		"cluster":{"name":"acme"}, "grafana":{"domain":"grafana.example.com","sso":{"provider":"keycloak","keycloak":{"url":"https://sso.example.com","realm":"acme","clientId":"grafana","admin":["sre"],"member":[]}}},
 		"tenants":[{"id":"acme","namespaces":["acme"],"port":4320,"htpasswdSecret":{"name":"acme-otlp","key":"htpasswd"},"grafana":{"orgId":7,"viewers":["acme-viewers"]}},
 		{"id":"unknown","namespaces":["tenant-receiver"],"ruleNamespaces":["tenant-rules"],"receivers":[{"name":"default","port":4321,"namespaces":["tenant-receiver"],"htpasswdSecret":{"name":"unknown-otlp","key":"htpasswd"}}]},
-		{"id":"link-only","port":4322,"htpasswdSecret":{"name":"link-only-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7}}],
+		{"id":"link-only","port":4322,"htpasswdSecret":{"name":"link-only-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7}},
+		{"id":"quiet","namespaces":["quiet"],"port":4323,"htpasswdSecret":{"name":"quiet-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7,"tenantLogsLink":false}}],
 		"alerting":{"slack":{"enabled":true,"tenantRoutes":[{"name":"acme","matchers":{"tenant":"acme"},"channel":"#alerts","secretName":"acme-slack","secretKey":"url"}]}}
 	}`
 	parent := render(values)
@@ -169,7 +170,9 @@ func main() {
 		{"tenant namespace with link org", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", `{namespace="acme"} | pod="example-0"`, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`},
 		{"tenant rule namespace without link org", "firing", map[string]string{"namespace":"tenant-rules"}, "", `{namespace="tenant-rules"}`, "", ""},
 		{"tenant receiver namespace without link org", "firing", map[string]string{"namespace":"tenant-receiver", "pod":"example-0"}, "", `{namespace="tenant-receiver"} | pod="example-0"`, "", ""},
-		{"no namespace or tenant", "firing", map[string]string{}, "", "", "", ""},
+		{"tenant logs link off", "firing", map[string]string{"namespace":"quiet", "pod":"example-0"}, "", `{namespace="quiet"} | pod="example-0"`, "", ""},
+		{"tenant logs link off keeps tenant alerts", "firing", map[string]string{"tenant":"quiet", "service":"service-example"}, "", `{service_name="service-example"}`, "", ""},
+		{"no namespace or tenant","firing", map[string]string{}, "", "", "", ""},
 		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},
 		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example"} | k8s_namespace_name="acme"`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`, ""},
 		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example"} | k8s_namespace_name="other" | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`, ""},

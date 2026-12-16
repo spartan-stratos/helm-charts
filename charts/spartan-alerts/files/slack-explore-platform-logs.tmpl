@@ -1,0 +1,10 @@
+{{- define "explore.platformLogs" -}}
+{{- $query := printf "{namespace=%q}" "${NAMESPACE}" -}}
+{{- if .Labels.pod -}}
+{{- $query = printf "%s | pod=%q" $query .Labels.pod -}}
+{{- end -}}
+{{- $from := printf "%d" (.StartsAt.Add -900000000000).UnixMilli -}}
+{{- $to := "now" -}}
+{{- if eq .Status "resolved" -}}{{- $to = printf "%d" .EndsAt.UnixMilli -}}{{- end -}}
+${GRAFANA_URL}/explore?orgId=${GRAFANA_PLATFORM_LOGS_ORG_ID}&schemaVersion=1&panes={{ printf "{\"a\":{\"datasource\":\"loki\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"loki\",\"uid\":\"loki\"},\"expr\":%q,\"queryType\":\"range\"}],\"range\":{\"from\":%q,\"to\":%q}}}" $query $from $to | urlquery }}
+{{- end }}

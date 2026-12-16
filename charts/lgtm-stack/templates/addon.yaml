@@ -89,8 +89,9 @@ data:
 {{- end }}
 {{- $orgId := "" }}
 {{- with $tenant.grafana }}{{ $orgId = .orgId | default .linkOrgId | default "" }}{{ end }}
+{{- $tenantLogsLink := ne (dig "tenantLogsLink" true ($tenant.grafana | default dict)) false }}
 {{- range $namespaces | uniq }}
-{{- if $orgId }}
+{{- if and $orgId $tenantLogsLink }}
 {{- $orgLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $nsOrg = %q }}{{ end }}" $orgLookup . (toString $orgId) }}
 {{- end }}
 {{- end }}

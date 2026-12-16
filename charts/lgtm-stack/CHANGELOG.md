@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.38.0 (2026-12-16)
+
+### Features
+
+* Add optional `tenants[].grafana.tenantLogsLink`. Set `false` to drop the `Logs (tenant)` link for that tenant's namespaces when its organization holds no logs for them. Default `true`.
+
 ## 0.37.0 (2026-12-15)
 
 ### Fixes

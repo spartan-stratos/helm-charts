@@ -5,6 +5,7 @@ env: ""
 workloadCluster: ""
 grafanaUrl: ""
 grafanaOrgId: ""
+grafanaPlatformLogsOrgId: ""
 nameSuffix: ""
 routeMatchers: []
 alerting:
