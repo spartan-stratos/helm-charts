@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.39.0 (2026-12-16)
+
+### Features
+
+* Read Slack routes from `tenantsById.<id>.alerting` after the existing list, in sorted tenant id order. Reject routes for the same tenant in both sources and map routes without a channel. Empty maps preserve existing route output.
+
 ## 0.38.0 (2026-12-16)
 
 ### Features
