@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.12.0 (2026-12-16)
+
+### Features
+
+* Show the `service_name` label in the Slack alert text when an alert carries it, such as `LogOutOfMemory`. Alerts without the label keep the old text.
+
 ## 0.11.0 (2026-12-15)
 
 ### Bug Fixes
