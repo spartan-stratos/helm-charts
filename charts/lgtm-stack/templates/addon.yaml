@@ -104,7 +104,24 @@ data:
 {{- $names := dict }}
 {{- $routes := "" }}
 {{- $sharedReceiver := regexFind "(?s)    - name: slack\\n.*" $m | trimSuffix "    __SLACK_UNROUTED_RECEIVER__\n" }}
-{{- range $.Values.alerting.slack.tenantRoutes }}
+{{- $tenantRoutes := $.Values.alerting.slack.tenantRoutes | default list }}
+{{- $listTenantIds := dict }}
+{{- range $tenantRoutes }}
+{{- with .matchers.tenant }}{{- $_ := set $listTenantIds (toString .) true }}{{- end }}
+{{- end }}
+{{- range $id, $tenant := $.Values.tenantsById }}
+{{- if hasKey $tenant "alerting" }}
+{{- if hasKey $listTenantIds $id }}{{ fail (printf "tenant %s has Slack routes in both alerting.slack.tenantRoutes and tenantsById" $id) }}{{ end }}
+{{- $alerting := deepCopy $tenant.alerting }}
+{{- $_ := required (printf "tenantsById.%s.alerting requires channel" $id) $alerting.channel }}
+{{- $_ := set $alerting "name" ($alerting.name | default $id) }}
+{{- $matchers := $alerting.matchers | default dict }}
+{{- $_ := set $matchers "tenant" $id }}
+{{- $_ := set $alerting "matchers" $matchers }}
+{{- $tenantRoutes = append $tenantRoutes $alerting }}
+{{- end }}
+{{- end }}
+{{- range $tenantRoutes }}
 {{- $name := required "alerting.slack.tenantRoutes entry requires name" .name }}
 {{- if hasKey $names $name }}{{ fail (printf "alerting.slack.tenantRoutes duplicate name %q" $name) }}{{ end }}
 {{- $_ := set $names $name true }}

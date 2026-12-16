@@ -6,6 +6,65 @@ set:
   addon: alertmanagerConfig
   cluster.name: example-cluster
 tests:
+  - it: renders a map route with the map key as tenant
+    set:
+      tenantsById:
+        example:
+          alerting: { channel: '#alerts', secretName: tenant-slack, secretKey: url, matchers: { env: prod } }
+    asserts:
+      - equal:
+          path: spec.route.routes[0]
+          value:
+            receiver: slack-tenant-example
+            continue: true
+            matchers:
+              - { name: severity, matchType: '=~', value: 'warning|critical' }
+              - { name: env, matchType: '=', value: prod }
+              - { name: tenant, matchType: '=', value: example }
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].channel
+          value: '#alerts'
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].apiURL
+          value: { name: tenant-slack, key: url }
+  - it: renders list routes before map routes sorted by tenant id
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: legacy, matchers: { tenant: legacy }, channel: '#alerts', secretName: slack, secretKey: url }
+      tenantsById:
+        zeta:
+          alerting: { channel: '#zeta', secretName: slack, secretKey: url }
+        alpha:
+          alerting: { channel: '#alpha', secretName: slack, secretKey: url }
+        ignored: { grafana: { orgId: 9 } }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].receiver
+          value: slack-tenant-legacy
+      - equal:
+          path: spec.route.routes[1].receiver
+          value: slack-tenant-alpha
+      - equal:
+          path: spec.route.routes[2].receiver
+          value: slack-tenant-zeta
+  - it: rejects a tenant routed in both sources
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: legacy, matchers: { tenant: example }, channel: '#alerts', secretName: slack, secretKey: url }
+      tenantsById:
+        example:
+          alerting: { channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: tenant example has Slack routes in both alerting.slack.tenantRoutes and tenantsById
+  - it: rejects a map alerting entry without a channel
+    set:
+      tenantsById:
+        example:
+          alerting: { secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantsById.example.alerting requires channel
   - it: preserves the empty tenant routes output
     set:
       alerting.slack.tenantRoutes: []

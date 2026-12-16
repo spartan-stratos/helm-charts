@@ -10,6 +10,23 @@ including `tenant`; configured matches use exact equality, including values cont
 Each route also requires severity `warning` or `critical`, excluding `info` and `none` alerts.
 Tenant receivers reuse the shared message templates and send resolved alerts.
 
+Alternatively, set `tenantsById.<id>.alerting` with `channel`, `secretName`, `secretKey`,
+and optional `name` and `matchers`. The map key supplies the exact `tenant` matcher;
+`name` defaults to that key. List routes render first, followed by map routes sorted
+by tenant id. A tenant routed in both sources, or a map alerting entry without a
+channel, fails rendering. Only `alerting` is read from this map; `tenants` is unchanged.
+An empty or absent `tenantsById` preserves existing route output.
+
+```yaml
+tenantsById:
+  example:
+    alerting:
+      channel: '#tenant-alerts'
+      secretName: tenant-slack
+      secretKey: webhook-url
+      matchers: { env: prod }
+```
+
 ```yaml
 alerting:
   slack:
