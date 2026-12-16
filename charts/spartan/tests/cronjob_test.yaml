@@ -99,3 +99,22 @@ tests:
           path: "spec.jobTemplate.spec.template.spec.containers"
           count: 2
         documentIndex: 1
+
+  - it: "should drop the sidecars with skipSidecars when datadog is disabled"
+    set:
+      datadog:
+        enabled: false
+      cronjobs:
+        - name: ping
+          customImage:
+            enabled: true
+            image: curlimages/curl:8.18.0
+          skipSidecars: true
+          commands:
+            - curl --fail localhost
+    asserts:
+      - lengthEqual:
+          path: "spec.jobTemplate.spec.template.spec.containers"
+          count: 1
+      - isNullOrEmpty:
+          path: "spec.jobTemplate.spec.template.spec.volumes"
