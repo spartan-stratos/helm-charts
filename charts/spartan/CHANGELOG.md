@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.17.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.17.0) (2026-12-16)
+
+### Features
+
+* `cronjobs[].skipSidecars` runs the cronjob's job container alone. It leaves out `sidecars`, the sidecar volume and its mount, `shareProcessNamespace`, and the Datadog agent `:8126` wait and `pkill agent` trap. A Job completes only once every container exits, so a slow agent shutdown kept short jobs active and, under `concurrencyPolicy: Forbid`, skipped the next run. The `DD_*` env and `set -o pipefail` stay. A cronjob that does not set it renders byte-identically to 0.16.0
+
 ## [0.16.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.16.0) (2026-12-15)
 
 ### Features

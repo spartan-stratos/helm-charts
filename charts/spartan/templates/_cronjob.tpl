@@ -64,7 +64,8 @@ spec:
           securityContext:
               {{- toYaml .Values.podSecurityContext | nindent 12 }}
           restartPolicy: {{ .cronjob.restartPolicy | default "Never" }}
-          {{- if .Values.datadog.enabled }}
+          {{- /* skipSidecars drops the sidecars and everything that only exists to start or stop the agent. */}}
+          {{- if and .Values.datadog.enabled (not .cronjob.skipSidecars) }}
           shareProcessNamespace: true
           {{- end }}
           containers:
@@ -73,9 +74,13 @@ spec:
                 - {{ default "/bin/sh" .cronjob.shell }}
                 - -c
                 - |
-                {{- if .Values.datadog.enabled }}
+                {{- if and .Values.datadog.enabled (not .cronjob.skipSidecars) }}
                   trap 'sleep 10 && pkill agent' EXIT
+                {{- end }}
+                {{- if .Values.datadog.enabled }}
                   set -o pipefail
+                {{- end }}
+                {{- if and .Values.datadog.enabled (not .cronjob.skipSidecars) }}
                   if [ ! `which curl` ]; then sleep 300; else while ! curl -Ns localhost:8126; do sleep 1 && echo "Waiting for datadog agent to start..."; done; fi
                 {{- end }}
                 {{- range .cronjob.commands }}
@@ -161,7 +166,7 @@ spec:
                   mountPath: {{ .mountPath }}
               {{- end }}
               {{- range .Values.sidecars }}
-              {{- if and .sharedVolume (not .skipDeployment) }}
+              {{- if and .sharedVolume (not .skipDeployment) (not $.cronjob.skipSidecars) }}
                 - name: sidecar-volume
                   readOnly: false
                   mountPath: {{ .sharedVolume.mountPath }}
@@ -169,7 +174,7 @@ spec:
               {{- end }}
               {{- end }}
             {{- range $sidecar := .Values.sidecars }}
-            {{- if not $sidecar.skipDeployment }}
+            {{- if and (not $sidecar.skipDeployment) (not $.cronjob.skipSidecars) }}
             {{ include "sidecar.template" (dict "sidecar" $sidecar "Values" $.Values "Chart" $.Chart "Release" $.Release) | indent 12 }}
             {{- end }}
             {{- end }}
@@ -206,7 +211,7 @@ spec:
               configMap:
                 name: {{ .Values.configMap.externalConfigMapFile.name }}
           {{- end }}
-          {{- if .Values.sidecars }}
+          {{- if and .Values.sidecars (not .cronjob.skipSidecars) }}
             - name: sidecar-volume
               emptyDir: {}
           {{- end }}

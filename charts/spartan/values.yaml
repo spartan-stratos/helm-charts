@@ -475,6 +475,9 @@ cronjobs: []
 #      image: busybox
 #    podAnnotations: {}
 #    restartPolicy: Never
+#    # Run the job container alone: no sidecars, sidecar volume, shareProcessNamespace, or Datadog
+#    # agent wait and pkill trap. For short jobs (e.g. one curl) the agent would only slow start and exit.
+#    skipSidecars: true
 #    # Job-level controls to limit retries and duration
 #    backoffLimit: 1                 # retries before marking Job failed (default K8s: 6)
 #    activeDeadlineSeconds: 900      # hard timeout for Job run (seconds)
