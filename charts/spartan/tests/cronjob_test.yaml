@@ -1,4 +1,4 @@
-suite: "cronjob sidecar template tests"
+suite: "cronjob datadog agent template tests"
 
 templates:
   - "templates/cronjob.yaml"
@@ -13,7 +13,7 @@ set:
         mountPath: /var/log/app
 
 tests:
-  - it: "should attach the sidecars and the agent wiring by default"
+  - it: "should attach the agent and its wiring by default"
     set:
       cronjobs:
         - name: ping
@@ -36,6 +36,11 @@ tests:
           path: "spec.jobTemplate.spec.template.spec.containers[0].command[2]"
           pattern: "pkill agent"
       - contains:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].env"
+          content:
+            name: DD_LOGS_ENABLED
+            value: "true"
+      - contains:
           path: "spec.jobTemplate.spec.template.spec.containers[0].volumeMounts"
           content:
             name: sidecar-volume
@@ -48,14 +53,15 @@ tests:
             name: sidecar-volume
             emptyDir: {}
 
-  - it: "should run only the job container with skipSidecars"
+  - it: "should run only the job container with datadog.enabled false"
     set:
       cronjobs:
         - name: ping
           customImage:
             enabled: true
             image: curlimages/curl:8.18.0
-          skipSidecars: true
+          datadog:
+            enabled: false
           commands:
             - curl --fail localhost
     asserts:
@@ -70,18 +76,61 @@ tests:
             set -o pipefail
             curl --fail localhost
       - isNullOrEmpty:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].env"
+      - isNullOrEmpty:
           path: "spec.jobTemplate.spec.template.spec.containers[0].volumeMounts"
       - isNullOrEmpty:
           path: "spec.jobTemplate.spec.template.spec.volumes"
 
-  - it: "should apply skipSidecars per cronjob"
+  - it: "should keep the other sidecars with datadog.enabled false"
+    set:
+      sidecars:
+        - name: datadog-agent
+          image: "datadog/agent:7"
+          sharedVolume:
+            mountPath: /var/log/app
+        - name: proxy
+          image: "proxy:1"
+          sharedVolume:
+            mountPath: /var/run/proxy
+      cronjobs:
+        - name: ping
+          customImage:
+            enabled: true
+            image: curlimages/curl:8.18.0
+          datadog:
+            enabled: false
+          commands:
+            - curl --fail localhost
+    asserts:
+      - lengthEqual:
+          path: "spec.jobTemplate.spec.template.spec.containers"
+          count: 2
+      - equal:
+          path: "spec.jobTemplate.spec.template.spec.containers[1].name"
+          value: proxy
+      - equal:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].volumeMounts"
+          value:
+            - name: sidecar-volume
+              readOnly: false
+              mountPath: /var/run/proxy
+              subPath: proxy
+      - contains:
+          path: "spec.jobTemplate.spec.template.spec.volumes"
+          content:
+            name: sidecar-volume
+            emptyDir: {}
+
+  - it: "should apply datadog.enabled per cronjob"
     set:
       cronjobs:
         - name: ping
           customImage:
             enabled: true
             image: curlimages/curl:8.18.0
-          skipSidecars: true
+          datadog:
+            enabled: false
           commands:
             - curl --fail localhost
         - name: report
@@ -100,7 +149,7 @@ tests:
           count: 2
         documentIndex: 1
 
-  - it: "should drop the sidecars with skipSidecars when datadog is disabled"
+  - it: "should drop the agent sidecar when datadog is disabled at the top level too"
     set:
       datadog:
         enabled: false
@@ -109,7 +158,8 @@ tests:
           customImage:
             enabled: true
             image: curlimages/curl:8.18.0
-          skipSidecars: true
+          datadog:
+            enabled: false
           commands:
             - curl --fail localhost
     asserts:

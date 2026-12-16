@@ -475,10 +475,11 @@ cronjobs: []
 #      image: busybox
 #    podAnnotations: {}
 #    restartPolicy: Never
-#    # Run the job container alone: no sidecars (all of them, not only the Datadog agent), sidecar volume,
-#    # shareProcessNamespace, or Datadog agent wait and pkill trap. For short jobs (e.g. one curl) the agent
-#    # would only slow start and exit. The job then ships no traces or sidecar-collected logs.
-#    skipSidecars: true
+#    # false leaves out the datadog-agent sidecar, shareProcessNamespace, the agent wait and pkill trap and the
+#    # DD_* env. Other sidecars stay. For short jobs (e.g. one curl) the agent would only slow start and exit.
+#    # The job then ships no traces or agent-collected logs.
+#    datadog:
+#      enabled: false
 #    # Job-level controls to limit retries and duration
 #    backoffLimit: 1                 # retries before marking Job failed (default K8s: 6)
 #    activeDeadlineSeconds: 900      # hard timeout for Job run (seconds)

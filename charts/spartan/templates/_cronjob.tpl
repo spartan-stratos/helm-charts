@@ -64,8 +64,14 @@ spec:
           securityContext:
               {{- toYaml .Values.podSecurityContext | nindent 12 }}
           restartPolicy: {{ .cronjob.restartPolicy | default "Never" }}
-          {{- /* skipSidecars drops the sidecars and everything that only exists to start or stop the agent. */}}
-          {{- if and .Values.datadog.enabled (not .cronjob.skipSidecars) }}
+          {{- /* datadog.enabled: false on a cronjob drops the datadog-agent sidecar and everything that only exists to start or stop it. */}}
+          {{- $ddCronjob := dig "datadog" "enabled" true .cronjob }}
+          {{- $ddAgent := and .Values.datadog.enabled $ddCronjob }}
+          {{- $sidecars := list }}
+          {{- range .Values.sidecars }}
+          {{- if or $ddCronjob (ne .name "datadog-agent") }}{{- $sidecars = append $sidecars . }}{{- end }}
+          {{- end }}
+          {{- if $ddAgent }}
           shareProcessNamespace: true
           {{- end }}
           containers:
@@ -74,13 +80,13 @@ spec:
                 - {{ default "/bin/sh" .cronjob.shell }}
                 - -c
                 - |
-                {{- if and .Values.datadog.enabled (not .cronjob.skipSidecars) }}
+                {{- if $ddAgent }}
                   trap 'sleep 10 && pkill agent' EXIT
                 {{- end }}
                 {{- if .Values.datadog.enabled }}
                   set -o pipefail
                 {{- end }}
-                {{- if and .Values.datadog.enabled (not .cronjob.skipSidecars) }}
+                {{- if $ddAgent }}
                   if [ ! `which curl` ]; then sleep 300; else while ! curl -Ns localhost:8126; do sleep 1 && echo "Waiting for datadog agent to start..."; done; fi
                 {{- end }}
                 {{- range .cronjob.commands }}
@@ -114,7 +120,7 @@ spec:
                     name: {{ .Values.configMap.externalConfigMapEnv.name }}
                 {{- end }}
               env:
-              {{- if .Values.datadog.enabled }}
+              {{- if $ddAgent }}
                 - name: DD_KUBERNETES_KUBELET_NODENAME
                   valueFrom:
                     fieldRef:
@@ -165,16 +171,16 @@ spec:
                 - name: pv-{{ .claimName }}-volume
                   mountPath: {{ .mountPath }}
               {{- end }}
-              {{- range .Values.sidecars }}
-              {{- if and .sharedVolume (not .skipDeployment) (not $.cronjob.skipSidecars) }}
+              {{- range $sidecars }}
+              {{- if and .sharedVolume (not .skipDeployment) }}
                 - name: sidecar-volume
                   readOnly: false
                   mountPath: {{ .sharedVolume.mountPath }}
                   subPath: {{ .name }}
               {{- end }}
               {{- end }}
-            {{- range $sidecar := .Values.sidecars }}
-            {{- if and (not $sidecar.skipDeployment) (not $.cronjob.skipSidecars) }}
+            {{- range $sidecar := $sidecars }}
+            {{- if not $sidecar.skipDeployment }}
             {{ include "sidecar.template" (dict "sidecar" $sidecar "Values" $.Values "Chart" $.Chart "Release" $.Release) | indent 12 }}
             {{- end }}
             {{- end }}
@@ -211,7 +217,7 @@ spec:
               configMap:
                 name: {{ .Values.configMap.externalConfigMapFile.name }}
           {{- end }}
-          {{- if and .Values.sidecars (not .cronjob.skipSidecars) }}
+          {{- if $sidecars }}
             - name: sidecar-volume
               emptyDir: {}
           {{- end }}
