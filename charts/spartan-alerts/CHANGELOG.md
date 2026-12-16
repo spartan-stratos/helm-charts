@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.13.0 (2026-12-16)
+
+### Features
+
+* Add optional `grafanaPlatformLogsOrgId` for services whose container logs live in another Grafana organization: Slack Logs links query that organization by `namespace` and `pod`. Empty keeps the old links.
+
 ## 0.12.0 (2026-12-16)
 
 ### Features

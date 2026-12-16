@@ -40,11 +40,24 @@
 {{- if not (kindIs "invalid" .Values.grafanaOrgId) -}}
 {{- $org = toString .Values.grafanaOrgId -}}
 {{- end -}}
+{{- $platformOrg := "" -}}
+{{- if not (kindIs "invalid" .Values.grafanaPlatformLogsOrgId) -}}
+{{- $platformOrg = toString .Values.grafanaPlatformLogsOrgId -}}
+{{- end -}}
+{{- if ne $platformOrg "" -}}
+{{- if not (regexMatch "^[1-9][0-9]*$" $platformOrg) -}}{{- fail "grafanaPlatformLogsOrgId must be a positive integer" -}}{{- end -}}
+{{- if eq $org "" -}}{{- fail "grafanaPlatformLogsOrgId requires grafanaOrgId" -}}{{- end -}}
+{{- end -}}
 {{- if ne $org "" -}}
 {{- if not (regexMatch "^[1-9][0-9]*$" $org) -}}{{- fail "grafanaOrgId must be a positive integer" -}}{{- end -}}
 {{- $parts := splitList "\n---TITLE---\n" (.Files.Get "files/slack-explore.tmpl" | trim) -}}
 {{- $defs := index $parts 0 -}}
-{{- $bodies := splitList "\n---LINKS---\n" (index $parts 1) -}}
+{{- $links := index $parts 1 -}}
+{{- if ne $platformOrg "" -}}
+{{- $defs = printf "%s\n%s" $defs (.Files.Get "files/slack-explore-platform-logs.tmpl" | trim | replace "${GRAFANA_PLATFORM_LOGS_ORG_ID}" $platformOrg) -}}
+{{- $links = replace "\"explore.logs\"" "\"explore.platformLogs\"" $links -}}
+{{- end -}}
+{{- $bodies := splitList "\n---LINKS---\n" $links -}}
 {{- $titleLink = printf "%s%s" $defs (index $bodies 0) | replace "\n" "" -}}
 {{- $linkDefs = printf "%s{{- $remaining := .Alerts -}}{{- if gt (len $remaining) 3 -}}{{- $remaining = slice $remaining 0 3 -}}{{- end -}}" $defs | replace "\n" "\n            " -}}
 {{- $alertLinks = index $bodies 1 | trim -}}

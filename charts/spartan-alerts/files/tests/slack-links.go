@@ -122,6 +122,29 @@ func link(raw string, a Alert, kind string) {
 	}
 	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "time range")
 }
+func platformLink(raw string, a Alert) {
+	u, err := url.Parse(raw)
+	must(err)
+	q := u.Query()
+	check(u.Host == "grafana.example.test" && u.Path == "/explore" && q.Get("orgId") == "1" && q.Get("schemaVersion") == "1", "platform destination")
+	var panes map[string]struct {
+		Datasource string
+		Queries    []struct{ Expr string }
+		Range      struct{ From, To string }
+	}
+	must(json.Unmarshal([]byte(q.Get("panes")), &panes))
+	p := panes["a"]
+	expected := `{namespace="acme"}`
+	if a.Labels["pod"] != "" {
+		expected += fmt.Sprintf(" | pod=%q", a.Labels["pod"])
+	}
+	check(p.Datasource == "loki" && len(p.Queries) == 1 && p.Queries[0].Expr == expected, "platform log query")
+	to := "now"
+	if a.Status == "resolved" {
+		to = strconv.FormatInt(a.EndsAt.UnixMilli(), 10)
+	}
+	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "platform time range")
+}
 func main() {
 	args := []string{"template", "test", "charts/spartan-alerts", "--namespace", "acme", "--set", "service.name=service-example", "--set", "grafanaUrl=https://grafana.example.test", "-s", "templates/alertmanager.yaml"}
 	base := command(nil, "helm", args...)
@@ -183,7 +206,35 @@ func main() {
 			check(strings.Count(text, "|Runbook>") == len(alerts) && strings.Count(text, "|Dashboard>") == len(alerts), "existing annotations retained")
 		}
 	}
-	const baselineText = "{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}\n{{ .Annotations.description }}\n`cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.service_name }} service_name={{ .Labels.service_name }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`\n{{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}\n{{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}\n{{ end }}"
+	platform := command(nil, "helm", append(args, "--set", "grafanaOrgId=7", "--set", "grafanaPlatformLogsOrgId=1")...)
+	for _, value := range []string{"0", "abc"} {
+		c := exec.Command("helm", append(args, "--set", "grafanaOrgId=7", "--set", "grafanaPlatformLogsOrgId="+value)...)
+		out, err := c.CombinedOutput()
+		check(err != nil && strings.Contains(string(out), "grafanaPlatformLogsOrgId must be a positive integer"), "invalid platform org must fail: "+value)
+	}
+	orphan, err := exec.Command("helm", append(args, "--set", "grafanaPlatformLogsOrgId=1")...).CombinedOutput()
+	check(err != nil && strings.Contains(string(orphan), "grafanaPlatformLogsOrgId requires grafanaOrgId"), "platform org without tenant org must fail")
+	for _, c := range configs(platform) {
+		for _, v := range []Alert{a, resolved, pod, fallback} {
+			d := Data{v.Status, Alerts{v}, map[string]string{"alertname": "Example", "severity": "warning"}}
+			matches := re.FindAllStringSubmatch(execute(c.Text, d), -1)
+			want := 1
+			if v.Labels["pod"] == "" {
+				want = 2
+			}
+			check(len(matches) == want && matches[0][2] == "Logs", "platform logs links")
+			platformLink(matches[0][1], v)
+			if v.Labels["service"] != "" && v.Labels["pod"] == "" {
+				link(execute(c.TitleLink, d), v, "tempo")
+			} else {
+				platformLink(execute(c.TitleLink, d), v)
+			}
+			if want == 2 {
+				link(matches[1][1], v, "tempo")
+			}
+		}
+	}
+	const baselineText ="{{ range .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}\n{{ .Annotations.description }}\n`cluster=${CLUSTER_NAME}{{ if .Labels.namespace }} namespace={{ .Labels.namespace }}{{ else if .Labels.service }} service={{ .Labels.service }}{{ end }}{{ if .Labels.service_name }} service_name={{ .Labels.service_name }}{{ end }}${WORKLOAD_TEXT}{{ if .Labels.pod }} pod={{ .Labels.pod }}{{ end }}{{ if .Labels.job_name }} job={{ .Labels.job_name }}{{ end }}`\n{{ if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook>{{ end }}\n{{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}\n{{ end }}"
 	replacements := []string{"${SERVICE_NAME}", "service-example", "${SERVICE_SHORT}", "example", "${NAMESPACE}", "acme", "${ENV}", "", "${CLUSTER_NAME}", "", "${GRAFANA_URL}", "https://grafana.example.test", "${ALERT_SLACK_SECRET}", "alert-slack", "${ALERT_SLACK_CHANNEL}", "", "${NAME_SUFFIX}", "", "${GROUP_BY_WORKLOAD}", "", "${WORKLOAD_TEXT}", "", "${INHIBIT_RULES}", "", "${ROUTE_MATCHERS}", "", "${TIER_ROUTES}", ""}
 	for _, c := range configs(base) {
 		check(c.TitleLink == "https://grafana.example.test/alerting/list?search={{ .CommonLabels.alertname | urlquery }}" && c.Text == strings.NewReplacer(replacements...).Replace(baselineText), "default Slack fields must be byte identical")

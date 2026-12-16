@@ -46,6 +46,13 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: tenants[].grafana.linkOrgId must be a positive integer
+  - it: rejects a non-boolean tenant logs link switch
+    template: templates/applications.yaml
+    set:
+      tenants[0].grafana.tenantLogsLink: "false"
+    asserts:
+      - failedTemplate:
+          errorMessage: tenants[].grafana.tenantLogsLink must be a boolean
   - it: rejects conflicting organization IDs
     template: templates/applications.yaml
     set:
