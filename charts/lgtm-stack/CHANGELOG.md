@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.40.0 (2026-12-17)
+
+### Features
+
+* Slack Logs links for the stack alerts (`LgtmLokiDiscardingLogs`, `LgtmTempoDiscardingSpans`, `LgtmAlloyLokiWriteFailing`, `LgtmAlloyOtlpExportFailing`): the rules now carry `namespace: monitoring`. Platform alerts with only `exported_namespace` (External Secrets) link to that namespace's logs in the main org.
+
 ## 0.39.0 (2026-12-16)
 
 ### Features
