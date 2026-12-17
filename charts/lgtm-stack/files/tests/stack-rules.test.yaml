@@ -38,7 +38,7 @@ tests:
       - eval_time: 20m
         alertname: LgtmLokiDiscardingLogs
         exp_alerts:
-          - exp_labels: { severity: warning, reason: rate_limited }
+          - exp_labels: { severity: warning, namespace: monitoring, reason: rate_limited }
             exp_annotations:
               summary: Loki is discarding log lines (rate_limited)
               description: Loki refused log lines for 10 minutes, so they are lost. The reason names the limit hit, e.g. rate_limited, stream_limit, line_too_long or greater_than_max_sample_age.
@@ -47,7 +47,7 @@ tests:
       - eval_time: 20m
         alertname: LgtmTempoDiscardingSpans
         exp_alerts:
-          - exp_labels: { severity: warning, reason: trace_too_large }
+          - exp_labels: { severity: warning, namespace: monitoring, reason: trace_too_large }
             exp_annotations:
               summary: Tempo is discarding spans (trace_too_large)
               description: Tempo refused spans for 10 minutes, so those traces are incomplete. The reason names the limit hit.
@@ -56,7 +56,7 @@ tests:
       - eval_time: 20m
         alertname: LgtmAlloyLokiWriteFailing
         exp_alerts:
-          - exp_labels: { severity: warning, pod: alloy-a }
+          - exp_labels: { severity: warning, namespace: monitoring, pod: alloy-a }
             exp_annotations:
               summary: alloy-a is dropping log lines on the way to Loki
               description: Alloy gave up on log batches for 10 minutes. Check that Loki is up and the Alloy pod's logs.
@@ -65,13 +65,13 @@ tests:
       - eval_time: 20m
         alertname: LgtmAlloyOtlpExportFailing
         exp_alerts:
-          - exp_labels: { severity: warning, pod: alloy-a }
+          - exp_labels: { severity: warning, namespace: monitoring, pod: alloy-a }
             exp_annotations:
               summary: alloy-a fails to export OTLP data
               description: Alloy could not deliver traces, metrics or logs from apps to Tempo, Prometheus or Loki for 10 minutes. Check those components and the Alloy pod's logs.
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#stack-alerts
               dashboard_url: /d/lgtm-self-monitoring/lgtm-lite-self-monitoring
-          - exp_labels: { severity: warning, pod: alloy-b }
+          - exp_labels: { severity: warning, namespace: monitoring, pod: alloy-b }
             exp_annotations:
               summary: alloy-b fails to export OTLP data
               description: Alloy could not deliver traces, metrics or logs from apps to Tempo, Prometheus or Loki for 10 minutes. Check those components and the Alloy pod's logs.

@@ -173,6 +173,8 @@ func main() {
 		{"tenant logs link off", "firing", map[string]string{"namespace":"quiet", "pod":"example-0"}, "", `{namespace="quiet"} | pod="example-0"`, "", ""},
 		{"tenant logs link off keeps tenant alerts", "firing", map[string]string{"tenant":"quiet", "service":"service-example"}, "", `{service_name="service-example"}`, "", ""},
 		{"no namespace or tenant","firing", map[string]string{}, "", "", "", ""},
+		{"exported namespace only", "firing", map[string]string{"exported_namespace":"platform", "name":"example"}, "", `{namespace="platform"}`, "", ""},
+		{"stack alert pod", "firing", map[string]string{"namespace":"monitoring", "pod":"alloy-a"}, "", `{namespace="monitoring"} | pod="alloy-a"`, "", ""},
 		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},
 		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example"} | k8s_namespace_name="acme"`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`, ""},
 		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example"} | k8s_namespace_name="other" | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`, ""},

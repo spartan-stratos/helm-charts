@@ -15,6 +15,7 @@ spec:
           for: 10m
           labels:
             severity: warning
+            namespace: monitoring
           annotations:
             summary: "Loki is discarding log lines ({{ $labels.reason }})"
             description: >-
@@ -27,6 +28,7 @@ spec:
           for: 10m
           labels:
             severity: warning
+            namespace: monitoring
           annotations:
             summary: "Tempo is discarding spans ({{ $labels.reason }})"
             description: Tempo refused spans for 10 minutes, so those traces are incomplete. The reason names the limit hit.
@@ -37,6 +39,7 @@ spec:
           for: 10m
           labels:
             severity: warning
+            namespace: monitoring
           annotations:
             summary: "{{ $labels.pod }} is dropping log lines on the way to Loki"
             description: Alloy gave up on log batches for 10 minutes. Check that Loki is up and the Alloy pod's logs.
@@ -52,6 +55,7 @@ spec:
           for: 10m
           labels:
             severity: warning
+            namespace: monitoring
           annotations:
             summary: "{{ $labels.pod }} fails to export OTLP data"
             description: >-
