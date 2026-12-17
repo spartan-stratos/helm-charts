@@ -79,3 +79,83 @@ tests:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'if eq .Labels.tenant "acme".*\$org = "7"'
+  - it: linkNamespaces adds a lookup entry only
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      grafana.domain: grafana.example.com
+      tenants:
+        - id: acme
+          namespaces: [example-app]
+          port: 4320
+          htpasswdSecret: { name: acme-otlp, key: htpasswd }
+          grafana: { linkOrgId: 7, linkNamespaces: [example-extra] }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-extra" \}\}\{\{ \$nsOrg = "7"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-app" \}\}\{\{ \$nsOrg = "7"'
+  - it: linkNamespaces stays out of pipelines and rules
+    set:
+      tenantIsolation.enabled: true
+      components.loki.values.loki.auth_enabled: true
+      logRules.enabled: true
+      tenants:
+        - id: acme
+          namespaces: [example-app]
+          ruleNamespaces: [example-app]
+          port: 4320
+          htpasswdSecret: { name: acme-otlp, key: htpasswd }
+          logRules: { namespaced: true }
+          grafana: { linkOrgId: 7, linkNamespaces: [example-extra] }
+    template: templates/applications.yaml
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.loki.runtimeConfig.overrides.acme.ruler_alertmanager_config.alert_relabel_configs[0].regex
+          value: ^(example-app)$
+        documentSelector: { path: metadata.name, value: lgtm-loki }
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].namespaces
+          value: [example-app]
+        documentSelector: { path: metadata.name, value: lgtm-tenant-rules }
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].ruleNamespaces
+          value: [example-app]
+        documentSelector: { path: metadata.name, value: lgtm-tenant-rules }
+  - it: absent linkNamespaces leaves the lookup unchanged
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      grafana.domain: grafana.example.com
+      tenants:
+        - id: acme
+          namespaces: [example-app]
+          port: 4320
+          htpasswdSecret: { name: acme-otlp, key: htpasswd }
+          grafana: { linkOrgId: 7 }
+    asserts:
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: example-extra
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-app"'
+  - it: tenantLogsLink false suppresses linkNamespaces
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      grafana.domain: grafana.example.com
+      tenants:
+        - id: acme
+          port: 4320
+          htpasswdSecret: { name: acme-otlp, key: htpasswd }
+          grafana: { linkOrgId: 7, tenantLogsLink: false, linkNamespaces: [example-extra] }
+    asserts:
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: example-extra
