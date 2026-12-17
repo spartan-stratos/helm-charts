@@ -39,6 +39,16 @@ entries:
     version: 0.1.0
   lgtm-stack:
   - apiVersion: v2
+    created: "2026-12-17T07:37:31.44605546Z"
+    description: LGTM Lite (Prometheus, Alertmanager, Grafana, Loki, Alloy, Tempo,
+      OTel Operator) as ArgoCD Applications
+    digest: 910c05dbbe131148a931d80a30820585a14a3f34016ea9240bcb61d7443651ad
+    name: lgtm-stack
+    type: application
+    urls:
+    - https://github.com/spartan-stratos/helm-charts/releases/download/lgtm-stack-0.41.0/lgtm-stack-0.41.0.tgz
+    version: 0.41.0
+  - apiVersion: v2
     created: "2026-12-17T04:57:11.881083024Z"
     description: LGTM Lite (Prometheus, Alertmanager, Grafana, Loki, Alloy, Tempo,
       OTel Operator) as ArgoCD Applications
@@ -1159,6 +1169,16 @@ entries:
   spartan-alerts:
   - apiVersion: v2
     appVersion: 0.1.0
+    created: "2026-12-17T07:37:31.658947182Z"
+    description: Tenant alert rules, Slack routing and optional webhook secret management
+    digest: e2402e222434bc14c0e131f37cd30c8a9680ea8b6ac3ff8d123bbea93d6896f3
+    name: spartan-alerts
+    type: application
+    urls:
+    - https://github.com/spartan-stratos/helm-charts/releases/download/spartan-alerts-0.14.0/spartan-alerts-0.14.0.tgz
+    version: 0.14.0
+  - apiVersion: v2
+    appVersion: 0.1.0
     created: "2026-12-16T14:02:03.948774241Z"
     description: Tenant alert rules, Slack routing and optional webhook secret management
     digest: a6369530bc4b017607ce4d1cb39b2b1ab0e8b7f78269b6e2b05c1124c24ed47c
@@ -1499,4 +1519,4 @@ entries:
     urls:
     - https://github.com/spartan-stratos/helm-charts/releases/download/strimzi-user-operator-0.1.0/strimzi-user-operator-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T07:14:46.768465155Z"
+generated: "2026-12-17T07:37:31.659187876Z"
