@@ -738,6 +738,16 @@ entries:
   spartan:
   - apiVersion: v2
     appVersion: 0.4.0
+    created: "2026-12-17T07:14:46.768259884Z"
+    description: A Helm chart for Kubernetes
+    digest: 1619b0ff8d6d89e7a51f6e8889b1e27429b1dd27a3dc0608b6c152d1baaaf47e
+    name: spartan
+    type: application
+    urls:
+    - https://github.com/spartan-stratos/helm-charts/releases/download/spartan-0.17.0/spartan-0.17.0.tgz
+    version: 0.17.0
+  - apiVersion: v2
+    appVersion: 0.4.0
     created: "2026-12-15T08:08:54.054588048Z"
     description: A Helm chart for Kubernetes
     digest: 3af0e7224fb6e4cd9a9eed14aee7321892648c077d903b5a0b5df328a6855cd5
@@ -1489,4 +1499,4 @@ entries:
     urls:
     - https://github.com/spartan-stratos/helm-charts/releases/download/strimzi-user-operator-0.1.0/strimzi-user-operator-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T04:57:11.881367592Z"
+generated: "2026-12-17T07:14:46.768465155Z"
