@@ -76,7 +76,7 @@ func configs(raw []byte) []Config {
 	return result
 }
 func execute(source string, data Data) string {
-	t, err := template.New("slack").Funcs(template.FuncMap{"toUpper": strings.ToUpper, "urlquery": template.URLQueryEscaper}).Parse(source)
+	t, err := template.New("slack").Funcs(template.FuncMap{"toUpper": strings.ToUpper, "urlquery": template.URLQueryEscaper, "match": regexp.MatchString}).Parse(source)
 	must(err)
 	var out bytes.Buffer
 	must(t.Execute(&out, data))
@@ -111,7 +111,9 @@ func link(raw string, a Alert, kind string) {
 		check(query.QueryType == "traceql" && query.Query == expected, "trace query")
 	} else {
 		expected := fmt.Sprintf("{service_name=%q} | k8s_namespace_name=%q", service, "acme")
-		if a.Labels["pod"] != "" {
+		if isKSM(a) {
+			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q", "acme")
+		} else if a.Labels["pod"] != "" {
 			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q | k8s_pod_name=%q", "acme", a.Labels["pod"])
 		}
 		check(query.QueryType == "range" && query.Expr == expected, "log query")
@@ -122,6 +124,7 @@ func link(raw string, a Alert, kind string) {
 	}
 	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "time range")
 }
+func isKSM(a Alert) bool { return strings.Contains(a.Labels["pod"], "kube-state-metrics-") }
 func platformLink(raw string, a Alert) {
 	u, err := url.Parse(raw)
 	must(err)
@@ -135,7 +138,7 @@ func platformLink(raw string, a Alert) {
 	must(json.Unmarshal([]byte(q.Get("panes")), &panes))
 	p := panes["a"]
 	expected := `{namespace="acme"}`
-	if a.Labels["pod"] != "" {
+	if a.Labels["pod"] != "" && !isKSM(a) {
 		expected += fmt.Sprintf(" | pod=%q", a.Labels["pod"])
 	}
 	check(p.Datasource == "loki" && len(p.Queries) == 1 && p.Queries[0].Expr == expected, "platform log query")
@@ -162,11 +165,13 @@ func main() {
 	resolved.Labels = map[string]string{"service": "service-resolved"}
 	pod := a
 	pod.Labels = map[string]string{"pod": "example-123", "service": "service-example"}
+	ksm := a
+	ksm.Labels = map[string]string{"pod": "kube-prometheus-stack-kube-state-metrics-6d8f7c9b5-x2k4q", "service": "kube-prometheus-stack-kube-state-metrics", "job": "kube-state-metrics"}
 	fallback := a
 	fallback.Labels = map[string]string{}
 	escaped := a
 	escaped.Labels = map[string]string{"service": "service-\"example\\value"}
-	groups := []Alerts{{a}, {resolved}, {pod}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}}
+	groups := []Alerts{{a}, {resolved}, {pod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}}
 	re := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
 	for _, c := range configs(enabled) {
 		for _, alerts := range groups {
@@ -215,7 +220,7 @@ func main() {
 	orphan, err := exec.Command("helm", append(args, "--set", "grafanaPlatformLogsOrgId=1")...).CombinedOutput()
 	check(err != nil && strings.Contains(string(orphan), "grafanaPlatformLogsOrgId requires grafanaOrgId"), "platform org without tenant org must fail")
 	for _, c := range configs(platform) {
-		for _, v := range []Alert{a, resolved, pod, fallback} {
+		for _, v := range []Alert{a, resolved, pod, ksm, fallback} {
 			d := Data{v.Status, Alerts{v}, map[string]string{"alertname": "Example", "severity": "warning"}}
 			matches := re.FindAllStringSubmatch(execute(c.Text, d), -1)
 			want := 1

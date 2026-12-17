@@ -1,6 +1,6 @@
 {{- define "explore.platformLogs" -}}
 {{- $query := printf "{namespace=%q}" "${NAMESPACE}" -}}
-{{- if .Labels.pod -}}
+{{- if and .Labels.pod (not (match "kube-state-metrics-" .Labels.pod)) -}}
 {{- $query = printf "%s | pod=%q" $query .Labels.pod -}}
 {{- end -}}
 {{- $from := printf "%d" (.StartsAt.Add -900000000000).UnixMilli -}}

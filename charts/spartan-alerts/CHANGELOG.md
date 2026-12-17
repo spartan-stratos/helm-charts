@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.14.0 (2026-12-17)
+
+### Bug Fixes
+
+* Slack Logs link for kube-state-metrics alerts: the `pod` label names the exporter pod, not the workload, so the link showed no logs. The link now queries the namespace only.
+
 ## 0.13.0 (2026-12-16)
 
 ### Features
