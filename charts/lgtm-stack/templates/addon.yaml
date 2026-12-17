@@ -88,7 +88,7 @@ data:
 {{- $namespaces = concat $namespaces ($receiver.namespaces | default list) }}
 {{- end }}
 {{- $orgId := "" }}
-{{- with $tenant.grafana }}{{ $orgId = .orgId | default .linkOrgId | default "" }}{{ end }}
+{{- with $tenant.grafana }}{{ $orgId = .orgId | default .linkOrgId | default "" }}{{ $namespaces = concat $namespaces (.linkNamespaces | default list) }}{{ end }}
 {{- $tenantLogsLink := ne (dig "tenantLogsLink" true ($tenant.grafana | default dict)) false }}
 {{- range $namespaces | uniq }}
 {{- if and $orgId $tenantLogsLink }}
