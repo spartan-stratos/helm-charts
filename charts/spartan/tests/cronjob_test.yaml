@@ -168,3 +168,53 @@ tests:
           count: 1
       - isNullOrEmpty:
           path: "spec.jobTemplate.spec.template.spec.volumes"
+
+  - it: "should drop a differently named agent sidecar via sidecarName"
+    set:
+      sidecars:
+        - name: datadog
+          image: "datadog/agent:7"
+      cronjobs:
+        - name: ping
+          customImage:
+            enabled: true
+            image: curlimages/curl:8.18.0
+          datadog:
+            enabled: false
+            sidecarName: datadog
+          commands:
+            - curl --fail localhost
+    asserts:
+      - lengthEqual:
+          path: "spec.jobTemplate.spec.template.spec.containers"
+          count: 1
+      - notExists:
+          path: "spec.jobTemplate.spec.template.spec.shareProcessNamespace"
+
+  - it: "should not attach a skipDeployment sidecar with datadog.enabled false"
+    set:
+      sidecars:
+        - name: datadog-agent
+          image: "datadog/agent:7"
+          sharedVolume:
+            mountPath: /var/log/app
+        - name: hook-logs
+          image: "fluent-bit:3"
+          skipDeployment: true
+          sharedVolume:
+            mountPath: /var/log/hook
+      cronjobs:
+        - name: ping
+          customImage:
+            enabled: true
+            image: curlimages/curl:8.18.0
+          datadog:
+            enabled: false
+          commands:
+            - curl --fail localhost
+    asserts:
+      - lengthEqual:
+          path: "spec.jobTemplate.spec.template.spec.containers"
+          count: 1
+      - isNullOrEmpty:
+          path: "spec.jobTemplate.spec.template.spec.containers[0].volumeMounts"

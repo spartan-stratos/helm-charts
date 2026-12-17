@@ -67,9 +67,10 @@ spec:
           {{- /* datadog.enabled: false on a cronjob drops the datadog-agent sidecar and everything that only exists to start or stop it. */}}
           {{- $ddCronjob := dig "datadog" "enabled" true .cronjob }}
           {{- $ddAgent := and .Values.datadog.enabled $ddCronjob }}
+          {{- $ddSidecar := dig "datadog" "sidecarName" "datadog-agent" .cronjob }}
           {{- $sidecars := list }}
           {{- range .Values.sidecars }}
-          {{- if or $ddCronjob (ne .name "datadog-agent") }}{{- $sidecars = append $sidecars . }}{{- end }}
+          {{- if or $ddCronjob (ne .name $ddSidecar) }}{{- $sidecars = append $sidecars . }}{{- end }}
           {{- end }}
           {{- if $ddAgent }}
           shareProcessNamespace: true
