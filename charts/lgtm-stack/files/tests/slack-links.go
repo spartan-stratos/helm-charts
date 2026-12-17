@@ -76,6 +76,7 @@ func extract(manifest, expression string, out any) {
 func execute(source string, value any) string {
 	t, err := template.New("slack").Option("missingkey=zero").Funcs(template.FuncMap{
 		"urlquery": template.URLQueryEscaper, "toUpper": strings.ToUpper,
+		"match": regexp.MatchString,
 	}).Parse(source)
 	require(err == nil, "parse template: %v", err)
 	var result bytes.Buffer
@@ -175,7 +176,8 @@ func main() {
 		{"no namespace or tenant","firing", map[string]string{}, "", "", "", ""},
 		{"exported namespace only", "firing", map[string]string{"exported_namespace":"platform", "name":"example"}, "", `{namespace="platform"}`, "", ""},
 		{"stack alert pod", "firing", map[string]string{"namespace":"monitoring", "pod":"alloy-a"}, "", `{namespace="monitoring"} | pod="alloy-a"`, "", ""},
-		{"link-only tenant", "firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},
+		{"kube-state-metrics pod omitted", "firing", map[string]string{"namespace":"example-ns", "pod":"kube-prometheus-stack-kube-state-metrics-6d8f7c9b5-x2k4q", "job":"kube-state-metrics"}, "", `{namespace="example-ns"}`, "", ""},
+		{"link-only tenant","firing", map[string]string{"tenant":"link-only", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},
 		{"namespaced latency", "firing", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"acme"}, "ServiceLatencyHigh", `{service_name="service-example"} | k8s_namespace_name="acme"`, `{resource.service.name="service-example" && resource.service.namespace="acme" && kind=server && duration>1.25s}`, ""},
 		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example"} | k8s_namespace_name="other" | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`, ""},
 		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},

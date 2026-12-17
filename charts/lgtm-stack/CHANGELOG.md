@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.41.0 (2026-12-17)
+
+### Bug Fixes
+
+* Slack Logs link for kube-state-metrics alerts (for example `KubeHpaMaxedOut`): the `pod` label names the exporter pod, not the workload, so the link showed no logs. The link now queries the namespace only.
+
 ## 0.40.0 (2026-12-17)
 
 ### Features
