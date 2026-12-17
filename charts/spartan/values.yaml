@@ -475,6 +475,14 @@ cronjobs: []
 #      image: busybox
 #    podAnnotations: {}
 #    restartPolicy: Never
+#    # false leaves out the agent sidecar (matched exactly by sidecarName) and its volume mount,
+#    # shareProcessNamespace, the agent wait and pkill trap and the chart-injected DD_* env. Other sidecars,
+#    # extraEnvs (any DD_* included) and set -o pipefail stay. For short jobs (e.g. one curl) the agent would
+#    # only slow start and exit. The job then ships no traces or agent-collected logs; also turn off the
+#    # tracer (e.g. DD_TRACE_ENABLED=false).
+#    datadog:
+#      enabled: false
+#      sidecarName: datadog-agent   # default
 #    # Job-level controls to limit retries and duration
 #    backoffLimit: 1                 # retries before marking Job failed (default K8s: 6)
 #    activeDeadlineSeconds: 900      # hard timeout for Job run (seconds)

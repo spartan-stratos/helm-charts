@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.17.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.17.0) (2026-12-17)
+
+### Features
+
+* `cronjobs[].datadog.enabled: false` runs a cronjob without the Datadog agent. It leaves out the sidecar named `cronjobs[].datadog.sidecarName` (default `datadog-agent`) and its volume mount, `shareProcessNamespace`, the `:8126` wait, the `pkill agent` trap and the chart-injected `DD_*` env. Other sidecars and `extraEnvs` stay, and `set -o pipefail` stays while the top-level `datadog.enabled` is true. A Job completes only once every container exits, so a slow agent shutdown kept short jobs active and, under `concurrencyPolicy: Forbid`, skipped the next run. A cronjob that does not set it renders byte-identically to 0.16.0
+
 ## [0.16.0](https://github.com/spartan-stratos/helm-charts/releases/tag/spartan-0.16.0) (2026-12-15)
 
 ### Features
