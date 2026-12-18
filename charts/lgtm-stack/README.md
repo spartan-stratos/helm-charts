@@ -947,6 +947,13 @@ Explore links require an organization role that can use Explore (Editor by defau
 
 Set `SLACK_EXTRA_RULES_DIR=<dir>` on either script to also load `- alert:` blocks from rule files found recursively under that directory; the summary line counts them separately and the run fails if none are found. The hub repository is not available in CI, so this is a manual local run, for example `SLACK_EXTRA_RULES_DIR=<argocd-sre-platform checkout>/observability-prod bash files/tests/test-slack-links.sh` (the hub alerts live under `rules/` and `log-rules/`, not `templates/`).
 
+`bash files/tests/kps-defaults-matrix.sh <kps-values-file> [chart-version]` proves the default kube-prometheus-stack alerts (about 125 unique names) that reach Slack render through the real template and Alertmanager's own engine. It pulls the chart (default `91.9.0`), runs `helm template` with the values, splits every `PrometheusRule` into a temp directory and runs both scripts above with `SLACK_EXTRA_RULES_DIR` pointing at it; it exits non-zero if either fails and never prints the values. The values are the hub repo's kube-prometheus-stack subtree (`lgtm-stack.components.kubePrometheus-stack` in its `lgtm-stack-prod/values.yaml`), which this chart passes through as the generated Application's `valuesObject`. Manual and local only, never in CI. Fixtures are keyed by file, ordinal, alertname and severity because the defaults repeat an alertname and severity inside one file.
+
+| Run | Rule files | `- alert:` entries | Alerts loaded | Skipped | Fixtures | Engine renders | Result |
+|---|---|---|---|---|---|---|---|
+| Chart only | 0 | 26 | 26 | 0 | 329 | 987 | PASS |
+| Chart plus kube-prometheus-stack 91.9.0 defaults | 30 | 134 (plus 26 chart) | 160 | 0 | 1433 | 4299 | PASS |
+
 To check a deployed receiver, run `bash files/tests/render-live-config.sh <kube-context>` after every hub sync or tenant-map change. It reads `monitoring/slack` (read-only), renders every alert and every tenant namespace through that template and prints one `namespace | org | title kind | PASS` line each. Set `SLACK_EXPECTED_ORGS=<json file {namespace: orgId}>` so the expected orgs do not come from the template under test; without it the run prints a `CIRCULAR` warning. The offline fixture `files/tests/slack-live-fixture.json` exercises the same path in CI; regenerate it with `SLACK_UPDATE_FIXTURE=1` after a template change.
 
 To silence a noisy kube-prometheus-stack default, set

@@ -48,6 +48,7 @@ var annotationKeys = []string{"runbook_url", "dashboard_url", "trace_query", "lo
 
 type rule struct {
 	Name, Severity, File, Expr string
+	Ordinal                    int
 	Extra                      bool
 	Labels, Annotations        map[string]string
 	ExprLabels                 map[string]string
@@ -101,6 +102,7 @@ func resolveHelm(s, key, sev string) (string, bool) {
 
 type rawRule struct {
 	name      string
+	ordinal   int
 	exprParts []string
 	expr      string
 	labels    map[string]string
@@ -124,7 +126,7 @@ func parseRules(file, text string) (rules []rule, blocks int, bad []string) {
 		sevs := []string{sevRaw}
 		if strings.Contains(sevRaw, "$sev") { sevs = []string{"warning", "critical"} }
 		for _, sev := range sevs {
-			r := rule{Name: cur.name, File: filepath.Base(file), Expr: expr, Labels: map[string]string{}, Annotations: map[string]string{}, ExprLabels: map[string]string{}}
+			r := rule{Name: cur.name, Ordinal: cur.ordinal, File: filepath.Base(file), Expr: expr, Labels: map[string]string{}, Annotations: map[string]string{}, ExprLabels: map[string]string{}}
 			good := true
 			for k, v := range cur.labels {
 				got, ok := resolveHelm(v, k, sev)
@@ -167,7 +169,7 @@ func parseRules(file, text string) (rules []rule, blocks int, bad []string) {
 		if m := alertLine.FindStringSubmatch(line); m != nil {
 			flush()
 			blocks++
-			cur = &rawRule{name: m[2], labels: map[string]string{}}
+			cur = &rawRule{name: m[2], ordinal: blocks, labels: map[string]string{}}
 			curIndent, section = len(m[1]), ""
 			continue
 		}
@@ -425,13 +427,26 @@ func groupData(l map[string]string, a map[string]string, status string, n int, s
 	return data{Status: status, Alerts: items, CommonLabels: common}
 }
 
+// ruleKey includes the ordinal because kube-prometheus-stack repeats alertname and severity inside one file.
+func ruleKey(r rule) string { return fmt.Sprintf("%s#%d/%s/%s", r.File, r.Ordinal, r.Name, r.Severity) }
+
+func checkKeys(rules []rule) {
+	seen := map[string]int{}
+	for i, r := range rules {
+		k := ruleKey(r)
+		if j, dup := seen[k]; dup { require(false, "fixture key %q produced by rules #%d and #%d", k, j, i) }
+		seen[k] = i
+	}
+}
+
 func runMatrix(cfg slackConfig, grafana string, lk lookup, rules []rule, table bool) int {
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	end := start.Add(20 * time.Minute)
+	checkKeys(rules)
 	built := map[string]bool{}
 	var rows []string
 	for _, r := range rules {
-		key := r.File + "/" + r.Name + "/" + r.Severity
+		key := ruleKey(r)
 		l := r.labels(lk)
 		a := r.annotations(l)
 		want := expectedKind(l, a, lk)
@@ -570,6 +585,7 @@ func runLive(path string, expected map[string]string, table bool, label string) 
 		for ns, org := range expected { wrong[ns] = org + "9" }
 		mustFail("wrong org mapping", func() { runNamespaces(cfg, grafana, lk, wrong) })
 	}
+	mustFail("duplicate fixture key", func() { checkKeys([]rule{rules[0], rules[0]}) })
 	broken := cfg
 	broken.TitleLink = `{{ "" }}`
 	mustFail("empty title", func() {
