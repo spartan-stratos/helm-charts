@@ -137,9 +137,11 @@ func groupOf(count int, labels map[string]string, start time.Time) data {
 		l := map[string]string{}
 		for k, v := range labels { l[k] = v }
 		l["pod"] = fmt.Sprintf("example-%d", i)
-		items = append(items, alert{Status:"firing", Labels:l, Annotations:map[string]string{"summary":"Example", "runbook_url":"https://example.com/runbook", "dashboard_url":"/d/example"}, StartsAt:start.Add(time.Duration(count-i) * time.Minute)})
+		items = append(items, alert{Status:"firing", Labels:l, Annotations:map[string]string{"summary":"Example", "runbook_url":"https://example.com/runbook", "dashboard_url":"/d/example"}, StartsAt:start.Add(time.Duration(count-i) * time.Minute), EndsAt:start.Add(time.Duration(30+(i*7)%11) * time.Minute)})
 	}
-	return data{Status:"firing", Alerts:items, CommonLabels:map[string]string{"alertname":"Example"}}
+	common := map[string]string{"alertname":"Example"}
+	if labels["namespace"] != "" { common["namespace"] = labels["namespace"] }
+	return data{Status:"firing", Alerts:items, CommonLabels:common}
 }
 
 func checkGroupLinks(config slackConfig, start time.Time, from string) {
@@ -156,6 +158,20 @@ func checkGroupLinks(config slackConfig, start time.Time, from string) {
 	require(len(found) == 1, "platform group link count: %s", platform)
 	checkPlatformLink(found[0][1], `{namespace="platform"}`, earliest, "now")
 	require(len(groupLink.FindAllStringSubmatch(execute(config.Text, groupOf(4, map[string]string{}, start)), -1)) == 0, "group without namespace got a link")
+	mixed := groupOf(4, map[string]string{"tenant":"acme"}, start)
+	for i := range mixed.Alerts { mixed.Alerts[i].Labels["namespace"] = fmt.Sprintf("ns-%d", i) }
+	require(len(groupLink.FindAllStringSubmatch(execute(config.Text, mixed), -1)) == 0, "mixed-namespace group got a link")
+	resolved := groupOf(4, map[string]string{"tenant":"acme", "namespace":"acme"}, start)
+	resolved.Status = "resolved"
+	var latest time.Time
+	for i := range resolved.Alerts {
+		resolved.Alerts[i].Status = "resolved"
+		if resolved.Alerts[i].EndsAt.After(latest) { latest = resolved.Alerts[i].EndsAt }
+	}
+	require(!resolved.Alerts[0].EndsAt.Equal(latest), "fixture needs a non-maximal first EndsAt")
+	found = groupLink.FindAllStringSubmatch(execute(config.Text, resolved), -1)
+	require(len(found) == 1, "resolved group link count")
+	checkLink(found[0][1], "loki", `{service_name=~".+"} | k8s_namespace_name="acme"`, earliest, fmt.Sprint(latest.UnixMilli()))
 	six := execute(config.Text, groupOf(6, map[string]string{"tenant":"acme", "namespace":"acme"}, start))
 	require(len(six) < 3500, "6-alert message too long: %d", len(six))
 	require(len(groupLink.FindAllStringSubmatch(six, -1)) == 1, "6-alert group link count")
