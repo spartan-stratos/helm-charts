@@ -45,7 +45,7 @@ spec:
             key: __SLACK_SECRET_KEY__
           sendResolved: true
           title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
-          titleLink: '{{ with index (or .Alerts.Firing .Alerts) 0 }}__SLACK_EXPLORE_LINKS__{{ if $traces }}{{ $traces }}{{ else if $logs }}{{ $logs }}{{ else if $node }}{{ $node }}{{ else }}__GRAFANA_URL__/alerting/list?search={{ $.CommonLabels.alertname | urlquery }}{{ end }}{{ end }}'
+          titleLink: '{{ with index (or .Alerts.Firing .Alerts) 0 }}__SLACK_EXPLORE_LINKS__{{ if $traces }}{{ $traces }}{{ else if .Annotations.dashboard_url }}__GRAFANA_URL__{{ .Annotations.dashboard_url }}{{ else if $logsSpecific }}{{ $logs }}{{ else if $node }}{{ $node }}{{ else }}__GRAFANA_URL__/alerting/list?search={{ $.CommonLabels.alertname | urlquery }}{{ end }}{{ end }}'
           text: |-
             {{ range $i, $alert := .Alerts }}*{{ .Annotations.summary }}*{{ if .Annotations.message }}*{{ .Annotations.message }}*{{ end }}
             {{ .Annotations.description }}
