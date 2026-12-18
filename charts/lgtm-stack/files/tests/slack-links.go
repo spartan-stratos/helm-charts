@@ -245,10 +245,9 @@ func main() {
 	receivers := slackReceivers(encoded)
 	shared := sharedConfig(receivers)
 	matrixRules, _ := loadRules(chart)
-	checkFuncs(shared)
 	lookups := parseLookup(shared)
 	matrixFixtures := runMatrix(shared, "https://grafana.example.com", lookups, matrixRules, os.Getenv("SLACK_MATRIX") != "")
-	fmt.Printf("Slack matrix PASS (chart render): %d alerts loaded, 0 skipped, %d fixtures rendered\n", len(matrixRules), matrixFixtures)
+	fmt.Printf("Slack matrix PASS (chart render): %s, 0 skipped, %d fixtures rendered\n", loadedSummary(matrixRules), matrixFixtures)
 
 	rules := render(`{}`, "--set", "mode=addon", "--set", "addon=serviceRules", "--set", "alerting.rules.services.latencyP95.warning=1.25")
 	var groups []struct { Rules []struct { Alert string; Labels map[string]string; Annotations map[string]string } }

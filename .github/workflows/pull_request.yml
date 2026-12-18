@@ -201,6 +201,10 @@ jobs:
         if: matrix.chart == 'lgtm-stack' # Go is preinstalled on the runner
         run: bash charts/lgtm-stack/files/tests/test-slack-links.sh
 
+      - name: Check Slack links against Alertmanager's engine
+        if: matrix.chart == 'lgtm-stack' # downloads the Alertmanager Go module on first use
+        run: bash charts/lgtm-stack/files/tests/test-slack-engine.sh
+
       - name: Load log rules into the pinned Loki
         if: matrix.chart == 'lgtm-stack' # docker, jq and yq are preinstalled on the runner
         run: bash charts/lgtm-stack/files/tests/test-loki-rules-load.sh charts/lgtm-stack/files/tests/loki-rules example
