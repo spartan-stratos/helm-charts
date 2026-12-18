@@ -483,7 +483,6 @@ func linksByLabel(text string) map[string]string {
 	return found
 }
 
-// runNamespaces renders per-namespace alerts and checks each opens the expected org.
 func runNamespaces(cfg slackConfig, grafana string, lk lookup, expected map[string]string) {
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	end := start.Add(20 * time.Minute)
