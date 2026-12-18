@@ -1093,3 +1093,13 @@ To change a preset, edit `presets/` and bump the chart version. A new shared das
 `files/dashboards/<folder>/`. To bump an upstream chart, change
 `components.<c>.chart.version` in `values.yaml`; keep `prometheus-operator-crds` on the CRDs that match
 kube-prometheus-stack's operator.
+
+Manual Slack smoke test (never run in CI, no schedule, no gate): `bash charts/lgtm-stack/files/tests/smoke/slack-smoke.sh`
+starts a local Alertmanager v0.34.1 container, loads the `slack` receiver templates from the checked-in fixture
+(`--config <json>` for another dump, or `--context <kube-context>` for a read-only `kubectl get` of the deployed
+AlertmanagerConfig) and posts synthetic alerts. In capture mode a loopback server records every Slack payload and the script
+asserts on it; set `SLACK_EXPECTED_ORGS` to a JSON `{namespace: orgId}` so the tenant org is not read from the config under test
+(one tenant-namespace scenario runs per mapped namespace; `SLACK_SMOKE_NAMESPACE` filters to one). `--live-slack` instead posts `[SMOKE]` alerts to the webhook stored as
+the `SLACK_TEST_WEBHOOK` secret and asserts nothing; it exits 2 when the secret is missing. It proves real Alertmanager rendering and its
+Slack notifier, including the three-link cap and the group Logs link. It does not prove the Prometheus Operator config merge,
+Slack-side size limits or delivery. It never talks to a cluster Alertmanager.
