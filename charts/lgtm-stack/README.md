@@ -941,6 +941,10 @@ Title link priority: trace, then the alert `dashboard_url`, then Logs only when 
 Alerts with a `node` label omit platform Logs links so kube-state-metrics pod labels do not send readers to unrelated logs. Node links require `grafana.domain`, share the context line and first-three-alert cap, and use the same firing or resolved window as log links.
 Explore links require an organization role that can use Explore (Editor by default); node links open dashboards.
 
+`bash files/tests/test-slack-links.sh` also renders every alert this chart defines (loaded from its rule sources) through the Slack template: firing, resolved, and groups of 2, 3, 4 and 10 for namespace alerts. It checks the title kind against the priority above, the title length (under 1024 runes), that every link parses with a numeric `orgId`, a non-empty query or a known dashboard uid, and that no link is empty or holds `<no value>`. The run fails if a rule cannot be parsed. Set `SLACK_MATRIX=1` to print the alertname, shape, title kind and links table. Alerts defined outside this chart are not covered.
+
+To check a deployed receiver, run `bash files/tests/render-live-config.sh <kube-context>` after every hub sync or tenant-map change. It reads `monitoring/slack` (read-only), renders every alert and every tenant namespace through that template and prints one `namespace | org | title kind | PASS` line each. Set `SLACK_EXPECTED_ORGS=<json file {namespace: orgId}>` so the expected orgs do not come from the template under test; without it the run prints a `CIRCULAR` warning. The offline fixture `files/tests/slack-live-fixture.json` exercises the same path in CI; regenerate it with `SLACK_UPDATE_FIXTURE=1` after a template change.
+
 To silence a noisy kube-prometheus-stack default, set
 `components.kubePrometheusStack.values.defaultRules.disabled.<AlertName>: true`.
 

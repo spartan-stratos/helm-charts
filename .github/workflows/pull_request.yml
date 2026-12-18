@@ -197,6 +197,10 @@ jobs:
         if: matrix.chart == 'lgtm-stack' # jq is preinstalled on the runner
         run: charts/lgtm-stack/files/tests/test-dashboards.sh
 
+      - name: Check Slack alert links
+        if: matrix.chart == 'lgtm-stack' # Go is preinstalled on the runner
+        run: bash charts/lgtm-stack/files/tests/test-slack-links.sh
+
       - name: Load log rules into the pinned Loki
         if: matrix.chart == 'lgtm-stack' # docker, jq and yq are preinstalled on the runner
         run: bash charts/lgtm-stack/files/tests/test-loki-rules-load.sh charts/lgtm-stack/files/tests/loki-rules example

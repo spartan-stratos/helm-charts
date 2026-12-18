@@ -37,7 +37,7 @@ type data struct {
 	CommonLabels map[string]string
 }
 
-type slackConfig struct { TitleLink, Text string }
+type slackConfig struct { Title, TitleLink, Text string }
 type receiver struct { Name string; SlackConfigs []slackConfig }
 type pane struct {
 	Datasource string
@@ -224,6 +224,15 @@ func checkGroupLinks(config slackConfig, start time.Time, from string) {
 func main() {
 	require(len(os.Args) == 2, "expected chart path argument")
 	chart = os.Args[1]
+	if path := os.Getenv("SLACK_LIVE_CONFIG"); path != "" {
+		var expected map[string]string
+		if file := os.Getenv("SLACK_EXPECTED_ORGS"); file != "" {
+			b, err := os.ReadFile(file)
+			require(err == nil && json.Unmarshal(b, &expected) == nil, "SLACK_EXPECTED_ORGS must be a JSON object of namespace to orgId")
+		}
+		runLive(path, expected, os.Getenv("SLACK_MATRIX") != "", "live config")
+		return
+	}
 	values := `{
 		"cluster":{"name":"acme"}, "grafana":{"domain":"grafana.example.com","sso":{"provider":"keycloak","keycloak":{"url":"https://sso.example.com","realm":"acme","clientId":"grafana","admin":["sre"],"member":[]}}},
 		"tenants":[{"id":"acme","namespaces":["acme"],"port":4320,"htpasswdSecret":{"name":"acme-otlp","key":"htpasswd"},"grafana":{"orgId":7,"viewers":["acme-viewers"]}},
@@ -232,15 +241,14 @@ func main() {
 		{"id":"quiet","namespaces":["quiet"],"port":4323,"htpasswdSecret":{"name":"quiet-otlp","key":"htpasswd"},"grafana":{"linkOrgId":7,"tenantLogsLink":false}}],
 		"alerting":{"slack":{"enabled":true,"tenantRoutes":[{"name":"acme","matchers":{"tenant":"acme"},"channel":"#alerts","secretName":"acme-slack","secretKey":"url"}]}}
 	}`
-	parent := render(values)
-	var child map[string]any
-	extract(parent, `select(.kind == "Application" and .spec.source.helm.valuesObject.addon == "alertmanagerConfig") | .spec.source.helm.valuesObject`, &child)
-	require(child["tenants"] != nil, "parent omitted tenants")
-	encoded, err := json.Marshal(child)
-	require(err == nil, "encode child: %v", err)
-	manifest := render(string(encoded))
-	var receivers []receiver
-	extract(manifest, ".spec.receivers", &receivers)
+	encoded := childValues(values)
+	receivers := slackReceivers(encoded)
+	shared := sharedConfig(receivers)
+	matrixRules, _ := loadRules(chart)
+	checkFuncs(shared)
+	lookups := parseLookup(shared)
+	matrixFixtures := runMatrix(shared, "https://grafana.example.com", lookups, matrixRules, os.Getenv("SLACK_MATRIX") != "")
+	fmt.Printf("Slack matrix PASS (chart render): %d alerts loaded, 0 skipped, %d fixtures rendered\n", len(matrixRules), matrixFixtures)
 
 	rules := render(`{}`, "--set", "mode=addon", "--set", "addon=serviceRules", "--set", "alerting.rules.services.latencyP95.warning=1.25")
 	var groups []struct { Rules []struct { Alert string; Labels map[string]string; Annotations map[string]string } }
@@ -385,14 +393,13 @@ func main() {
 		}
 	}
 	require(count == 3, "expected shared, tenant and unrouted receivers, got %d", count)
-	withoutDomain := render(string(encoded), "--set", "grafana.domain=")
-	receivers = nil
-	extract(withoutDomain, ".spec.receivers", &receivers)
+	receivers = slackReceivers(encoded, "--set", "grafana.domain=")
 	for _, r := range receivers {
 		for _, config := range r.SlackConfigs {
 			require(config.TitleLink == "" && !strings.Contains(config.Text, "/explore?"), "domain-less receiver retained Explore")
 			execute(config.Text, data{Alerts:alerts{{Labels:map[string]string{"tenant":"acme", "service":"service-example"}, Annotations:map[string]string{}, StartsAt:start, Status:"firing"}}})
 		}
 	}
+	checkLiveFixture(false)
 	fmt.Println("Slack links PASS: parent/child values, 3 receivers, firing/resolved ranges, selectors, escaping, fallbacks and missing domain")
 }
