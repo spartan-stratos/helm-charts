@@ -131,6 +131,36 @@ func checkPlatformLink(raw, query, from, to string) {
 	require(p.Range.From == from && p.Range.To == to, "wrong platform range: %+v", p.Range)
 }
 
+func groupOf(count int, labels map[string]string, start time.Time) data {
+	var items alerts
+	for i := 0; i < count; i++ {
+		l := map[string]string{}
+		for k, v := range labels { l[k] = v }
+		l["pod"] = fmt.Sprintf("example-%d", i)
+		items = append(items, alert{Status:"firing", Labels:l, Annotations:map[string]string{"summary":"Example", "runbook_url":"https://example.com/runbook", "dashboard_url":"/d/example"}, StartsAt:start.Add(time.Duration(count-i) * time.Minute)})
+	}
+	return data{Status:"firing", Alerts:items, CommonLabels:map[string]string{"alertname":"Example"}}
+}
+
+func checkGroupLinks(config slackConfig, start time.Time, from string) {
+	groupLink := regexp.MustCompile(`<([^<>]+)\|Logs \(all (\d+) alerts\)>`)
+	earliest := fmt.Sprint(start.Add(time.Minute - 15*time.Minute).UnixMilli())
+	tenant := execute(config.Text, groupOf(4, map[string]string{"tenant":"acme", "namespace":"acme"}, start))
+	found := groupLink.FindAllStringSubmatch(tenant, -1)
+	require(len(found) == 1 && found[0][2] == "4", "tenant group link count: %s", tenant)
+	checkLink(found[0][1], "loki", `{service_name=~".+"} | k8s_namespace_name="acme"`, earliest, "now")
+	require(!strings.Contains(found[0][1], "k8s_pod_name") && !strings.Contains(tenant[strings.Index(tenant, "Logs (all"):], "example-"), "group link kept pod filter: %s", tenant)
+	require(len(groupLink.FindAllStringSubmatch(execute(config.Text, groupOf(3, map[string]string{"tenant":"acme", "namespace":"acme"}, start)), -1)) == 0, "3-alert group got a group link")
+	platform := execute(config.Text, groupOf(4, map[string]string{"namespace":"platform"}, start))
+	found = groupLink.FindAllStringSubmatch(platform, -1)
+	require(len(found) == 1, "platform group link count: %s", platform)
+	checkPlatformLink(found[0][1], `{namespace="platform"}`, earliest, "now")
+	require(len(groupLink.FindAllStringSubmatch(execute(config.Text, groupOf(4, map[string]string{}, start)), -1)) == 0, "group without namespace got a link")
+	six := execute(config.Text, groupOf(6, map[string]string{"tenant":"acme", "namespace":"acme"}, start))
+	require(len(six) < 3500, "6-alert message too long: %d", len(six))
+	require(len(groupLink.FindAllStringSubmatch(six, -1)) == 1, "6-alert group link count")
+}
+
 func main() {
 	require(len(os.Args) == 2, "expected chart path argument")
 	chart = os.Args[1]
@@ -278,6 +308,7 @@ func main() {
 			text := execute(config.Text, d)
 			require(!strings.Contains(text, "|Node>") && strings.Contains(text, "|Logs>"), "tenant node changed logs: %s", text)
 			checkLink(execute(config.TitleLink, d), "loki", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`, from, "now")
+			checkGroupLinks(config, start, from)
 		}
 	}
 	require(count == 3, "expected shared, tenant and unrouted receivers, got %d", count)

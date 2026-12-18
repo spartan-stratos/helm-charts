@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.44.0 (2026-12-18)
+
+### Features
+
+* Slack messages with more than three alerts add one `Logs (all N alerts)` link after the alert list, so the fourth and later alerts keep a usable Logs link. It queries the whole namespace without a pod filter, uses the tenant organization when one resolves (else organization 1) and starts 15 minutes before the earliest alert. The three per-alert link cap is unchanged.
+
 ## 0.43.0 (2026-12-18)
 
 ### Bug Fixes
