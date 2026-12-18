@@ -68,8 +68,12 @@ def scenarios(cfg, prefix, smoke):
     expected = ns_org
     circular = not exp_file
     if exp_file:
-        with open(exp_file) as f:
-            expected = {k: str(v) for k, v in json.load(f).items()}
+        if exp_file.strip().startswith("{"):
+            raw = json.loads(exp_file)
+        else:
+            with open(exp_file) as f:
+                raw = json.load(f)
+        expected = {k: str(v) for k, v in raw.items()}
     only = os.environ.get("SLACK_SMOKE_NAMESPACE")
     if exp_file:
         tenant_nss = [only] if only else sorted(expected)
@@ -179,6 +183,8 @@ def run(cfg_path, am, captured, live):
         time.sleep(8)
         r = next(s for s in sc if s["name"] == "resolved")
         post(am, build(r, -5))
+        # The resolved message flushes at the next group_interval (5s); keep the container alive until then.
+        time.sleep(12)
         print("posted %d alerts to the test webhook" % sent)
         return 0
     fails = 0

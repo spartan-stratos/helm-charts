@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Manual only, never wired to CI: runs a local Alertmanager container against the Slack templates.
 # Usage: slack-smoke.sh [--context <kube-context> | --config <AlertmanagerConfig-json>] [--live-slack]
-# Optional env: SLACK_EXPECTED_ORGS=<json {namespace: orgId}>, SLACK_SMOKE_NAMESPACE=<tenant namespace> (optional filter; default: every namespace in SLACK_EXPECTED_ORGS, else the first in the config lookup)
+# Optional env: SLACK_EXPECTED_ORGS=<a JSON file path or inline JSON {namespace: orgId}>, SLACK_SMOKE_NAMESPACE=<tenant namespace> (optional filter; default: every namespace in SLACK_EXPECTED_ORGS, else the first in the config lookup)
 set -euo pipefail
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 IMAGE="quay.io/prometheus/alertmanager:v0.34.1"
