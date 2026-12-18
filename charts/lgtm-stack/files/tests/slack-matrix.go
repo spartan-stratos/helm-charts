@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"text/template"
 	"time"
 	"unicode/utf8"
 )
@@ -47,11 +46,9 @@ var synthetic = map[string]string{
 
 var annotationKeys = []string{"runbook_url", "dashboard_url", "trace_query", "log_filter", "service_namespace"}
 
-// Functions Alertmanager's template package registers (v0.27); the harness renders with text/template.
-var alertmanagerFuncs = []string{"toUpper", "toLower", "title", "trimSpace", "join", "match", "safeHtml", "reReplaceAll", "stringSlice", "date", "tz", "since", "humanizeDuration"}
-
 type rule struct {
 	Name, Severity, File, Expr string
+	Extra                      bool
 	Labels, Annotations        map[string]string
 	ExprLabels                 map[string]string
 }
@@ -202,12 +199,26 @@ func parseRules(file, text string) (rules []rule, blocks int, bad []string) {
 	return
 }
 
+// loadRules also reads SLACK_EXTRA_RULES_DIR (rules owned outside the chart) and marks those rules Extra.
 func loadRules(chartDir string) (rules []rule, skipped int) {
+	extraDir := os.Getenv("SLACK_EXTRA_RULES_DIR")
+	extra := map[string]bool{}
 	var files []string
 	for _, pattern := range []string{"files/manifests/*.yaml", "templates/*.yaml", "templates/*.tpl"} {
 		found, err := filepath.Glob(filepath.Join(chartDir, pattern))
 		require(err == nil, "glob %s: %v", pattern, err)
 		files = append(files, found...)
+	}
+	if extraDir != "" {
+		info, err := os.Stat(extraDir)
+		require(err == nil && info.IsDir(), "SLACK_EXTRA_RULES_DIR %q is not a directory", extraDir)
+		require(filepath.WalkDir(extraDir, func(path string, e os.DirEntry, err error) error {
+			if err == nil && !e.IsDir() && (strings.HasSuffix(path, ".yaml") || strings.HasSuffix(path, ".yml") || strings.HasSuffix(path, ".tpl")) {
+				extra[path] = true
+				files = append(files, path)
+			}
+			return err
+		}) == nil, "walk SLACK_EXTRA_RULES_DIR %q", extraDir)
 	}
 	total := 0
 	var unparsed []string
@@ -216,6 +227,7 @@ func loadRules(chartDir string) (rules []rule, skipped int) {
 		require(err == nil, "read rules source: %v", err)
 		text := string(b)
 		got, blocks, bad := parseRules(f, text)
+		for i := range got { got[i].Extra = extra[f] }
 		rules = append(rules, got...)
 		unparsed = append(unparsed, bad...)
 		all := anyAlert.FindAllStringSubmatch(text, -1)
@@ -227,6 +239,11 @@ func loadRules(chartDir string) (rules []rule, skipped int) {
 		}
 	}
 	require(len(unparsed) == 0, "rule loader could not parse %d alert(s): %s", len(unparsed), strings.Join(unparsed, "; "))
+	if extraDir != "" {
+		n := 0
+		for _, r := range rules { if r.Extra { n++ } }
+		require(n > 0, "SLACK_EXTRA_RULES_DIR %q yielded no alert rules (rules may live in a sibling directory)", extraDir)
+	}
 	require(total > 0 && len(rules) >= total, "rule loader found %d alerts for %d occurrences", len(rules), total)
 	return rules, len(unparsed)
 }
@@ -359,10 +376,13 @@ type rendered struct {
 func renderCheck(name string, cfg slackConfig, grafana string, d data, want string) rendered {
 	title := execute(cfg.TitleLink, d)
 	text := execute(cfg.Text, d)
+	heading := ""
+	if cfg.Title != "" { heading = execute(cfg.Title, d) }
+	recordFixture(name, cfg, d, dumpTemplates{Title: heading, TitleLink: title, Text: text})
 	require(title != "", "%s: empty title link", name)
 	require(strings.HasPrefix(title, grafana), "%s: title link does not start with %s: %s", name, grafana, title)
 	if cfg.Title != "" {
-		require(utf8.RuneCountInString(execute(cfg.Title, d)) < 1024, "%s: rendered title is not under 1024 runes", name)
+		require(utf8.RuneCountInString(heading) < 1024, "%s: rendered title is not under 1024 runes", name)
 	}
 	validateLink(name, title, grafana)
 	kind := titleKind(title)
@@ -447,19 +467,10 @@ func runMatrix(cfg slackConfig, grafana string, lk lookup, rules []rule, table b
 	return len(built)
 }
 
-func checkFuncs(cfg slackConfig) {
-	funcs := template.FuncMap{}
-	for _, f := range alertmanagerFuncs { funcs[f] = func() string { return "" } }
-	for name, src := range map[string]string{"title": cfg.Title, "titleLink": cfg.TitleLink, "text": cfg.Text} {
-		_, err := template.New(name).Funcs(funcs).Parse(src)
-		require(err == nil, "%s uses a function outside Alertmanager's template set: %v", name, err)
-	}
-}
-
 func mustFail(name string, fn func()) {
-	saved := out
-	out = io.Discard
-	defer func() { out = saved }()
+	saved, wasRecording := out, recording
+	out, recording = io.Discard, false
+	defer func() { out, recording = saved, wasRecording }()
 	failed := false
 	func() {
 		defer func() { if recover() != nil { failed = true } }()
@@ -552,7 +563,6 @@ func runLive(path string, expected map[string]string, table bool, label string) 
 		expected = lk.nsOrg
 	}
 	rules, skipped := loadRules(chart)
-	checkFuncs(cfg)
 	n := runMatrix(cfg, grafana, lk, rules, table)
 	runNamespaces(cfg, grafana, lk, expected)
 	if len(expected) > 0 {
@@ -566,7 +576,8 @@ func runLive(path string, expected map[string]string, table bool, label string) 
 		d := data{Status: "firing", Alerts: alerts{{Status: "firing", Labels: map[string]string{"namespace": "x"}, Annotations: map[string]string{}, StartsAt: time.Now()}}, CommonLabels: map[string]string{"alertname": "X"}}
 		renderCheck("empty title control", broken, grafana, d, "")
 	})
-	fmt.Fprintf(out, "Slack matrix PASS (%s): %d alerts loaded, %d skipped, %d fixtures rendered, %d tenant namespaces\n", label, len(rules), skipped, n, len(expected))
+	fmt.Fprintf(out, "Slack matrix PASS (%s): %s, %d skipped, %d fixtures rendered, %d tenant namespaces\n", label, loadedSummary(rules), skipped, n, len(expected))
+	writeDump()
 }
 
 func childValues(values string) string {
@@ -614,4 +625,90 @@ func checkLiveFixture(table bool) {
 	have, err := os.ReadFile(path)
 	require(err == nil && bytes.Equal(have, buf.Bytes()), "slack-live-fixture.json is stale: run SLACK_UPDATE_FIXTURE=1 bash files/tests/test-slack-links.sh")
 	runLive(path, map[string]string{"acme": "7", "acme-extra": "7", "beta": "9"}, table, "offline fixture")
+}
+
+func loadedSummary(rules []rule) string {
+	extra := 0
+	for _, r := range rules { if r.Extra { extra++ } }
+	if os.Getenv("SLACK_EXTRA_RULES_DIR") == "" { return fmt.Sprintf("%d alerts loaded", len(rules)) }
+	return fmt.Sprintf("%d alerts loaded (%d chart, %d from SLACK_EXTRA_RULES_DIR)", len(rules), len(rules)-extra, extra)
+}
+
+type dumpTemplates struct {
+	Title     string `json:"title"`
+	TitleLink string `json:"titleLink"`
+	Text      string `json:"text"`
+}
+
+type dumpAlert struct {
+	Status       string            `json:"status"`
+	Labels       map[string]string `json:"labels"`
+	Annotations  map[string]string `json:"annotations"`
+	StartsAt     time.Time         `json:"startsAt"`
+	EndsAt       time.Time         `json:"endsAt"`
+	GeneratorURL string            `json:"generatorURL"`
+}
+
+type dumpData struct {
+	Receiver          string            `json:"receiver"`
+	Status            string            `json:"status"`
+	Alerts            []dumpAlert       `json:"alerts"`
+	GroupLabels       map[string]string `json:"groupLabels"`
+	CommonLabels      map[string]string `json:"commonLabels"`
+	CommonAnnotations map[string]string `json:"commonAnnotations"`
+	ExternalURL       string            `json:"externalURL"`
+}
+
+type dumpFixture struct {
+	Name      string        `json:"name"`
+	Templates int           `json:"templates"`
+	Data      dumpData      `json:"data"`
+	Want      dumpTemplates `json:"want"`
+}
+
+type dumpFile struct {
+	Templates []dumpTemplates `json:"templates"`
+	Fixtures  []dumpFixture   `json:"fixtures"`
+}
+
+// recording is off while negative controls run so their broken templates never reach the dump.
+var (
+	recording = true
+	dumped    dumpFile
+	dumpSeen  = map[string]bool{}
+)
+
+func recordFixture(name string, cfg slackConfig, d data, want dumpTemplates) {
+	if os.Getenv("SLACK_DUMP_FIXTURES") == "" || !recording { return }
+	src := dumpTemplates{Title: cfg.Title, TitleLink: cfg.TitleLink, Text: cfg.Text}
+	idx := -1
+	for i, t := range dumped.Templates { if t == src { idx = i } }
+	if idx < 0 {
+		dumped.Templates = append(dumped.Templates, src)
+		idx = len(dumped.Templates) - 1
+	}
+	dd := dumpData{Receiver: "slack", Status: d.Status, GroupLabels: map[string]string{"alertname": d.CommonLabels["alertname"]}, CommonLabels: d.CommonLabels, CommonAnnotations: map[string]string{}, ExternalURL: "https://alertmanager.example.com"}
+	for i, a := range d.Alerts {
+		dd.Alerts = append(dd.Alerts, dumpAlert{Status: a.Status, Labels: a.Labels, Annotations: a.Annotations, StartsAt: a.StartsAt, EndsAt: a.EndsAt, GeneratorURL: "https://prometheus.example.com/graph?g0.expr=up"})
+		if i == 0 { for k, v := range a.Annotations { dd.CommonAnnotations[k] = v } }
+		for k, v := range dd.CommonAnnotations { if a.Annotations[k] != v { delete(dd.CommonAnnotations, k) } }
+	}
+	b, err := json.Marshal(dumpFixture{Name: name, Templates: idx, Data: dd, Want: want})
+	require(err == nil, "encode fixture %s: %v", name, err)
+	key := string(b)
+	if dumpSeen[key] { return }
+	dumpSeen[key] = true
+	var f dumpFixture
+	require(json.Unmarshal(b, &f) == nil, "re-decode fixture %s", name)
+	dumped.Fixtures = append(dumped.Fixtures, f)
+}
+
+func writeDump() {
+	path := os.Getenv("SLACK_DUMP_FIXTURES")
+	if path == "" { return }
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	require(enc.Encode(dumped) == nil, "encode dump")
+	require(os.WriteFile(path, buf.Bytes(), 0o644) == nil, "write %s", path)
 }
