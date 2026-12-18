@@ -1094,7 +1094,7 @@ To change a preset, edit `presets/` and bump the chart version. A new shared das
 `components.<c>.chart.version` in `values.yaml`; keep `prometheus-operator-crds` on the CRDs that match
 kube-prometheus-stack's operator.
 
-Manual Slack smoke test (never run in CI, no schedule, no gate): `bash charts/lgtm-stack/files/tests/smoke/slack-smoke.sh`
+Manual Slack smoke test (never run in CI, no schedule, no gate; `slack-smoke.sh --self-test` checks its own bad-link handling without docker): `bash charts/lgtm-stack/files/tests/smoke/slack-smoke.sh`
 starts a local Alertmanager v0.34.1 container, loads the `slack` receiver templates from the checked-in fixture
 (`--config <json>` for another dump, or `--context <kube-context>` for a read-only `kubectl get` of the deployed
 AlertmanagerConfig) and posts synthetic alerts. In capture mode a loopback server records every Slack payload and the script

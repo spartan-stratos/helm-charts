@@ -44,18 +44,21 @@ def gen(cfg_path, out, mode, capture_port):
 
 
 def title_kind(raw):
-    u = urllib.parse.urlparse(raw)
-    if u.path == "/explore":
-        panes = json.loads(urllib.parse.parse_qs(u.query).get("panes", ["{}"])[0])
-        return "trace" if any(p.get("datasource") == "tempo" for p in panes.values()) else "logs"
-    if u.path.startswith("/d/"):
-        uid = u.path.split("/")[2]
-        if uid == NS_DASH:
-            return "namespace dashboard"
-        return "node" if uid in NODE_DASHES else "dashboard"
-    if u.path == "/alerting/list":
-        return "alert list"
-    return "unknown " + u.path
+    try:
+        u = urllib.parse.urlparse(raw)
+        if u.path == "/explore":
+            panes = json.loads(urllib.parse.parse_qs(u.query).get("panes", ["{}"])[0])
+            return "trace" if any(p.get("datasource") == "tempo" for p in panes.values()) else "logs"
+        if u.path.startswith("/d/"):
+            uid = u.path.split("/")[2]
+            if uid == NS_DASH:
+                return "namespace dashboard"
+            return "node" if uid in NODE_DASHES else "dashboard"
+        if u.path == "/alerting/list":
+            return "alert list"
+        return "unknown " + u.path
+    except (ValueError, AttributeError, IndexError, TypeError):
+        return "invalid link"
 
 
 def org_of(raw):
@@ -156,9 +159,14 @@ def check(sc, p, grafana, resolved):
         if bad in title + link + text:
             errs.append("contains " + bad)
     kind = title_kind(link) if link else "none"
-    if kind != sc["kind"]:
+    if kind == "invalid link":
+        errs.append("title_link is malformed (panes not valid JSON?)")
+    elif kind != sc["kind"]:
         errs.append("kind %s want %s" % (kind, sc["kind"]))
-    org = org_of(link) if link else ""
+    try:
+        org = org_of(link) if link else ""
+    except ValueError:
+        org = ""
     if sc["org"] is not None and org != sc["org"]:
         errs.append("org %r want %r" % (org, sc["org"]))
     if sc["n"] == 4 and text.count("|Logs (all ") != 1:
@@ -213,8 +221,25 @@ def run(cfg_path, am, captured, live):
     return 1 if fails else 0
 
 
+def self_test():
+    g = "https://grafana.example.com"
+    sc = {"kind": "logs", "org": None, "n": 1}
+    good = {"title": "[FIRING:1] X (warning)", "text": "ok", "title_link": g + "/explore?orgId=1&panes=" + urllib.parse.quote('{"a":{"datasource":"loki"}}')}
+    bad = dict(good, title_link=g + "/explore?orgId=1&panes=%7Bnot-json")
+    rows = {}
+    for name, p in (("good-link", good), ("bad-panes", bad), ("good-link-again", good)):
+        kind, org, errs = check(sc, p, g, False)
+        print("%s | %s | %s | %s" % (name, kind, org or "-", "PASS" if not errs else "FAIL " + "; ".join(errs)))
+        rows[name] = (kind, errs)
+    ok = rows["bad-panes"][0] == "invalid link" and rows["bad-panes"][1] and not rows["good-link"][1] and not rows["good-link-again"][1]
+    print("self-test " + ("OK: bad link reported as FAIL, other rows still printed" if ok else "BROKEN"))
+    return 0 if ok else 1
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
+    if cmd == "selftest":
+        sys.exit(self_test())
     if cmd == "gen":
         gen(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
     else:
