@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.45.0 (2026-12-18)
+
+### Features
+
+* The Slack title link now opens the most specific target: the trace, then the alert `dashboard_url`, then Logs only when the query is specific (a tenant query, a pod that is not a kube-state-metrics pod, or a `log_filter`), then the node dashboard, then the Grafana alert list. Namespace-only alerts no longer open namespace-wide logs from the title; their `Logs` text link is unchanged.
+
 ## 0.44.0 (2026-12-18)
 
 ### Features

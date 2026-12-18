@@ -131,6 +131,32 @@ func checkPlatformLink(raw, query, from, to string) {
 	require(p.Range.From == from && p.Range.To == to, "wrong platform range: %+v", p.Range)
 }
 
+const alertList = "https://grafana.example.com/alerting/list?search=Example"
+
+func withoutDashboard(a alert) alert {
+	kept := map[string]string{}
+	for k, v := range a.Annotations {
+		if k != "dashboard_url" { kept[k] = v }
+	}
+	a.Annotations = kept
+	return a
+}
+
+func checkTitlePriority(config slackConfig, start time.Time, from string) {
+	title := func(labels, annotations map[string]string) (string, string) {
+		a := alert{Status:"firing", Labels:labels, Annotations:annotations, StartsAt:start}
+		d := data{Status:"firing", Alerts:alerts{a}, CommonLabels:map[string]string{"alertname":"Example"}}
+		return execute(config.TitleLink, d), execute(config.Text, d)
+	}
+	ns := map[string]string{"namespace":"platform"}
+	got, text := title(ns, map[string]string{})
+	require(got == alertList && strings.Contains(text, "|Logs>"), "namespace-only alert must keep the text Logs link and fall back to the alert list: %s", got)
+	got, _ = title(ns, map[string]string{"dashboard_url":"/d/example"})
+	require(got == "https://grafana.example.com/d/example", "dashboard title expected: %s", got)
+	got, _ = title(ns, map[string]string{"log_filter":"|= \"boom\""})
+	require(strings.Contains(got, "/explore?orgId=1"), "log_filter alert must open Logs: %s", got)
+}
+
 func groupOf(count int, labels map[string]string, start time.Time) data {
 	var items alerts
 	for i := 0; i < count; i++ {
@@ -266,9 +292,18 @@ func main() {
 					require(strings.Contains(text, "|Dashboard> · <"), "Explore links moved off context line: %s", text)
 					if link[2] == "Logs" { checkLink(link[1], "loki", f.logs, from, to) } else if link[2] == "Logs (main)" { checkLink(link[1], "loki", f.mainLogs, from, to) } else { checkLink(link[1], "tempo", f.traces, from, to) }
 				}
-				if f.traces != "" { checkLink(title, "tempo", f.traces, from, to) } else if f.logs != "" { checkLink(title, "loki", f.logs, from, to) } else {
-					require(title == "https://grafana.example.com/alerting/list?search=Example" && !strings.Contains(text, "/explore?"), "fallback failed: %s %s", title, text)
+				noDash := withoutDashboard(a)
+				specific := f.logs != "" && (f.labels["tenant"] != "" || (f.labels["pod"] != "" && !strings.Contains(f.labels["pod"], "kube-state-metrics-")) || a.Annotations["log_filter"] != "")
+				checkTitle := func(got string, dashboard bool, until string) {
+					switch {
+					case f.traces != "": checkLink(got, "tempo", f.traces, from, until)
+					case dashboard: require(got == "https://grafana.example.com/d/example", "%s: dashboard title expected: %s", f.name, got)
+					case specific: checkLink(got, "loki", f.logs, from, until)
+					default: require(got == alertList, "%s: fallback failed: %s", f.name, got)
+					}
 				}
+				checkTitle(title, true, to)
+				checkTitle(execute(config.TitleLink, data{Status:f.status, Alerts:alerts{noDash}, CommonLabels:d.CommonLabels}), false, to)
 				require(strings.Contains(text, "`cluster=acme") && strings.Contains(text, "|Runbook>") && strings.Contains(text, "|Dashboard>") && strings.Contains(text, "|Silence>"), "existing links/context missing: %s", text)
 				if f.logs != "" {
 					d.Alerts = alerts{a, a, a, a}
@@ -276,14 +311,13 @@ func main() {
 					require(len(linkPattern.FindAllStringSubmatch(groupText, -1)) == 3*want, "group link limit failed: %s", groupText)
 					require(strings.Count(groupText, "*Example*") == 4, "group dropped alert text: %s", groupText)
 					require(execute(config.TitleLink, d) == title, "group changed title link")
-					resolved := a
+					resolved := noDash
 					resolved.Status = "resolved"
-					firing := a
+					firing := noDash
 					firing.Status = "firing"
 					d.Status = "firing"
 					d.Alerts = alerts{resolved, firing}
-					mixedTitle := execute(config.TitleLink, d)
-					if f.traces != "" { checkLink(mixedTitle, "tempo", f.traces, from, "now") } else { checkLink(mixedTitle, "loki", f.logs, from, "now") }
+					checkTitle(execute(config.TitleLink, d), false, "now")
 				}
 			}
 		}
@@ -324,6 +358,7 @@ func main() {
 			text := execute(config.Text, d)
 			require(!strings.Contains(text, "|Node>") && strings.Contains(text, "|Logs>"), "tenant node changed logs: %s", text)
 			checkLink(execute(config.TitleLink, d), "loki", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`, from, "now")
+			checkTitlePriority(config, start, from)
 			checkGroupLinks(config, start, from)
 		}
 	}
