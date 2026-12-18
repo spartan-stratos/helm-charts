@@ -142,6 +142,13 @@ func withoutDashboard(a alert) alert {
 	return a
 }
 
+func checkNsDash(raw, ns, from, to string) {
+	u, err := url.Parse(raw)
+	require(err == nil && u.Host == "grafana.example.com", "invalid namespace dashboard URL: %s", raw)
+	q := u.Query()
+	require(u.Path == "/d/85a562078cdf77779eaa1add43ccec1e/kubernetes-compute-resources-namespace-pods" && q.Get("orgId") == "1" && q.Get("var-namespace") == ns && q.Get("from") == from && q.Get("to") == to && len(q) == 4, "wrong namespace dashboard: %s", raw)
+}
+
 func checkTitlePriority(config slackConfig, start time.Time, from string) {
 	title := func(labels, annotations map[string]string) (string, string) {
 		a := alert{Status:"firing", Labels:labels, Annotations:annotations, StartsAt:start}
@@ -150,11 +157,22 @@ func checkTitlePriority(config slackConfig, start time.Time, from string) {
 	}
 	ns := map[string]string{"namespace":"platform"}
 	got, text := title(ns, map[string]string{})
-	require(got == alertList && strings.Contains(text, "|Logs>"), "namespace-only alert must keep the text Logs link and fall back to the alert list: %s", got)
+	checkNsDash(got, "platform", from, "now")
+	require(strings.Contains(text, "|Logs>") && !strings.Contains(text, "kubernetes-compute-resources-namespace-pods"), "namespace-only alert must keep the text Logs link and not add a text dashboard link: %s", text)
+	got, _ = title(map[string]string{"exported_namespace":"a b"}, map[string]string{})
+	checkNsDash(got, "a b", from, "now")
 	got, _ = title(ns, map[string]string{"dashboard_url":"/d/example"})
 	require(got == "https://grafana.example.com/d/example", "dashboard title expected: %s", got)
 	got, _ = title(ns, map[string]string{"log_filter":"|= \"boom\""})
 	require(strings.Contains(got, "/explore?orgId=1"), "log_filter alert must open Logs: %s", got)
+	got, _ = title(map[string]string{"namespace":"platform", "pod":"example-0"}, map[string]string{})
+	require(strings.Contains(got, "/explore?orgId=1"), "non-ksm pod alert must open Logs: %s", got)
+	got, _ = title(map[string]string{"namespace":"platform", "node":"node-1"}, map[string]string{})
+	require(strings.Contains(got, "/d/200ac8fdbfbb74b39aff88118e4d1c2c/"), "node alert must keep the node link: %s", got)
+	got, _ = title(map[string]string{}, map[string]string{})
+	require(got == alertList, "cluster-scoped alert must fall back to the alert list: %s", got)
+	got, _ = title(map[string]string{"tenant":"acme", "namespace":"acme"}, map[string]string{})
+	checkNsDash(got, "acme", from, "now")
 }
 
 func groupOf(count int, labels map[string]string, start time.Time) data {
@@ -299,7 +317,11 @@ func main() {
 					case f.traces != "": checkLink(got, "tempo", f.traces, from, until)
 					case dashboard: require(got == "https://grafana.example.com/d/example", "%s: dashboard title expected: %s", f.name, got)
 					case specific: checkLink(got, "loki", f.logs, from, until)
-					default: require(got == alertList, "%s: fallback failed: %s", f.name, got)
+					case f.labels["namespace"] != "" || f.labels["exported_namespace"] != "":
+							ns := f.labels["namespace"]
+							if ns == "" { ns = f.labels["exported_namespace"] }
+							checkNsDash(got, ns, from, until)
+						default: require(got == alertList, "%s: fallback failed: %s", f.name, got)
 					}
 				}
 				checkTitle(title, true, to)

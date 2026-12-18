@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.46.0 (2026-12-18)
+
+### Features
+
+* The Slack title link falls back to the stock `Kubernetes / Compute Resources / Namespace (Pods)` dashboard in organization 1 (`var-namespace`, same window as the node link) for an alert with a `namespace` or `exported_namespace` when no earlier step matched, before the Grafana alert list.
+
 ## 0.45.0 (2026-12-18)
 
 ### Features
