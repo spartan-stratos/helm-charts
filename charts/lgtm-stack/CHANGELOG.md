@@ -2,11 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.43.0 (2026-12-18)
+
+### Bug Fixes
+
+* Slack alerts for a tenant namespace now open the tenant Grafana organization: the title link and `Logs` use the tenant org, and the main-org stdout query moves to `Logs (main)`. Alerts without a tenant organization are unchanged.
+
 ## 0.42.0 (2026-12-17)
 
 ### Features
 
-* Add optional `tenants[].grafana.linkNamespaces`: extra namespaces that get the `Logs (tenant)` Slack link into the tenant organization. The list feeds only the Slack organization lookup; log pipelines, rules and routes are unchanged. It follows `tenantLogsLink` and the same organization ID as `namespaces`.
+* Add optional `tenants[].grafana.linkNamespaces`: extra namespaces that get the tenant-org Slack `Logs` link into the tenant organization. The list feeds only the Slack organization lookup; log pipelines, rules and routes are unchanged. It follows `tenantLogsLink` and the same organization ID as `namespaces`.
 
 ## 0.41.0 (2026-12-17)
 

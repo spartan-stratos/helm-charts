@@ -164,11 +164,12 @@ func main() {
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	end := start.Add(20 * time.Minute)
 	from := fmt.Sprint(start.Add(-15 * time.Minute).UnixMilli())
-	type fixture struct { name, status string; labels map[string]string; rule, logs, traces, tenantLogs string }
+	type fixture struct { name, status string; labels map[string]string; rule, logs, traces, mainLogs string }
 	fixtures := []fixture{
 		{"platform pod", "firing", map[string]string{"namespace":"platform", "pod":"example-0"}, "ServiceLatencyHigh", `{namespace="platform"} | pod="example-0"`, "", ""},
 		{"platform namespace", "resolved", map[string]string{"namespace":"platform"}, "", `{namespace="platform"}`, "", ""},
-		{"tenant namespace with link org", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", `{namespace="acme"} | pod="example-0"`, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`},
+		{"tenant namespace with link org", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`, "", `{namespace="acme"} | pod="example-0"`},
+		{"tenant namespace with link org, no pod", "resolved", map[string]string{"namespace":"acme"}, "", `{service_name=~".+"} | k8s_namespace_name="acme"`, "", `{namespace="acme"}`},
 		{"tenant rule namespace without link org", "firing", map[string]string{"namespace":"tenant-rules"}, "", `{namespace="tenant-rules"}`, "", ""},
 		{"tenant receiver namespace without link org", "firing", map[string]string{"namespace":"tenant-receiver", "pod":"example-0"}, "", `{namespace="tenant-receiver"} | pod="example-0"`, "", ""},
 		{"tenant logs link off", "firing", map[string]string{"namespace":"quiet", "pod":"example-0"}, "", `{namespace="quiet"} | pod="example-0"`, "", ""},
@@ -190,7 +191,7 @@ func main() {
 		{"scrape service", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "service":"service-example"}, "", "", "", ""},
 		{"escaped service", "firing", map[string]string{"tenant":"acme", "service":"service-\"example\\line\n"}, "", "{service_name=\"service-\\\"example\\\\line\\n\"}", "", ""},
 	}
-	linkPattern := regexp.MustCompile(`<([^<>]+)\|(Logs|Logs \(tenant\)|Traces)>`)
+	linkPattern := regexp.MustCompile(`<([^<>]+)\|(Logs|Logs \(main\)|Traces)>`)
 	count := 0
 	for _, r := range receivers {
 		for _, config := range r.SlackConfigs {
@@ -212,12 +213,12 @@ func main() {
 				links := linkPattern.FindAllStringSubmatch(text, -1)
 				want := 0
 				if f.logs != "" { want++ }
-				if f.tenantLogs != "" { want++ }
+				if f.mainLogs != "" { want++ }
 					if f.traces != "" { want++ }
 				require(len(links) == want, "%s/%s: wrong links: %s", r.Name, f.name, text)
 				for _, link := range links {
 					require(strings.Contains(text, "|Dashboard> · <"), "Explore links moved off context line: %s", text)
-					if link[2] == "Logs" { checkLink(link[1], "loki", f.logs, from, to) } else if link[2] == "Logs (tenant)" { checkLink(link[1], "loki", f.tenantLogs, from, to) } else { checkLink(link[1], "tempo", f.traces, from, to) }
+					if link[2] == "Logs" { checkLink(link[1], "loki", f.logs, from, to) } else if link[2] == "Logs (main)" { checkLink(link[1], "loki", f.mainLogs, from, to) } else { checkLink(link[1], "tempo", f.traces, from, to) }
 				}
 				if f.traces != "" { checkLink(title, "tempo", f.traces, from, to) } else if f.logs != "" { checkLink(title, "loki", f.logs, from, to) } else {
 					require(title == "https://grafana.example.com/alerting/list?search=Example" && !strings.Contains(text, "/explore?"), "fallback failed: %s %s", title, text)
