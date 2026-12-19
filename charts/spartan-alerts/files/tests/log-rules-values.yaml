@@ -1,3 +1,4 @@
+grafanaOrgId: 2
 logRules:
   configMaps:
     - name: api

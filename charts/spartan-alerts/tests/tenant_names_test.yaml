@@ -7,6 +7,7 @@ set:
   service.name: service-example
   slack.secretName: tenant-webhook
   grafanaUrl: https://grafana.example.test
+  grafanaOrgId: 7
   externalSecrets.enabled: true
   externalSecrets.region: us-west-2
   externalSecrets.secretArn: arn:aws:secretsmanager:us-west-2:123456789012:secret:dummy
@@ -33,7 +34,7 @@ tests:
     documentIndex: 1
   - matchRegex:
       path: spec.receivers[0].slackConfigs[0].titleLink
-      pattern: '^https://grafana.example.test/alerting/list'
+      pattern: 'https://grafana.example.test/explore\?orgId=7'
     documentIndex: 0
 - it: keeps explicit short names
   template: templates/alertmanager.yaml

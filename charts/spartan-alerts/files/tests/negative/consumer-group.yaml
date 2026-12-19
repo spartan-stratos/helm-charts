@@ -1,3 +1,4 @@
+grafanaOrgId: 2
 groups:
 - name: consumer
   rules:

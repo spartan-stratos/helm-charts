@@ -1,3 +1,4 @@
+grafanaOrgId: 2
 service:
   name: catalogue-test
   short: Test
