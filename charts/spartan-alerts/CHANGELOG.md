@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.15.0 (2026-12-19)
+
+### Breaking Changes
+
+* Require a positive `grafanaOrgId` for Slack evidence links. Unset or empty values now fail rendering.
+
 ## 0.14.0 (2026-12-17)
 
 ### Bug Fixes
