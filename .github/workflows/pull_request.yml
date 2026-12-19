@@ -103,14 +103,14 @@ jobs:
         run: helm dependency build ./charts/${{ matrix.chart }}
 
       - name: helm-check-default
-        if: matrix.chart != 'lgtm-stack' && matrix.chart != 'lgtm-tenant-client' # required values checked below
+        if: matrix.chart != 'lgtm-stack' && matrix.chart != 'lgtm-tenant-client' && matrix.chart != 'spartan-alerts' # required values checked below
         uses: igabaydulin/helm-check-action@0.1.4
         env:
           CHART_LOCATION: ./charts/${{ matrix.chart }}
           CHART_VALUES: ./charts/${{ matrix.chart }}/values.yaml
 
       - name: helm-check-required-values
-        if: matrix.chart == 'lgtm-stack' || matrix.chart == 'lgtm-tenant-client'
+        if: matrix.chart == 'lgtm-stack' || matrix.chart == 'lgtm-tenant-client' || matrix.chart == 'spartan-alerts'
         uses: igabaydulin/helm-check-action@0.1.4
         env:
           CHART_LOCATION: ./charts/${{ matrix.chart }}
