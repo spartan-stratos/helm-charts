@@ -610,6 +610,8 @@ helm upgrade alerts ./charts/spartan-alerts -n notifications -f values.yaml
 
 Set `grafanaOrgId` to the release's positive Grafana organization ID before upgrading.
 Unset or empty values now fail rendering because Slack notifications require evidence links.
+A release bumped to 0.15.0 without this value fails its Argo CD sync.
+Before merging the bump, run `helm template` with the release's values and `--set grafanaOrgId=<id>` removed to confirm the value is set in the values file.
 
 ### Migrating to 0.5.0
 

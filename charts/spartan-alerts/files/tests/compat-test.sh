@@ -47,3 +47,12 @@ if diff -u "$tmp/base.json" "$tmp/current.json" > "$tmp/rename.diff"; then
 fi
 [ -s "$tmp/rename.diff" ] || { echo 'FAIL rename diff is empty' >&2; exit 1; }
 echo 'PASS rename negative control detected a difference'
+if helm template compatibility "$chart" --namespace example-dev -f "$chart/files/tests/tenant-envsubst-values.yaml" 2> "$tmp/missing-org.stderr"; then
+  echo 'FAIL missing grafanaOrgId rendered successfully' >&2
+  exit 1
+fi
+if ! grep -qF 'grafanaOrgId is required for Slack evidence links' "$tmp/missing-org.stderr"; then
+  cat "$tmp/missing-org.stderr" >&2
+  exit 1
+fi
+echo 'PASS missing grafanaOrgId is rejected'
