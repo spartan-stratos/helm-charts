@@ -22,8 +22,9 @@ def run(name, args, error=None):
     return re.sub(r'tmp\.[A-Za-z0-9]+', 'tmp.TMP', result.stdout)
 
 
-baseline = run('(a) no logRules', [])
-assert run('(a) empty lanes unchanged', ['--log-rule-lanes', '']) == baseline
+baseline_values = ['--values-file', str(checkout / 'charts/spartan-alerts/ci/test-values.yaml')]
+baseline = run('(a) no logRules', baseline_values)
+assert run('(a) empty lanes unchanged', baseline_values + ['--log-rule-lanes', '']) == baseline
 run('(b) valid rule with namespace fallback', fixture)
 run('(b) valid rule with lane', fixture + ['--log-rule-lanes', 'api.yaml=default'])
 run('(c) namespace outside allowed lane', fixture + [
