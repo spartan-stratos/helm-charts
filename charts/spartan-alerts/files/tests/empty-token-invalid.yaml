@@ -1,3 +1,4 @@
+grafanaOrgId: 2
 grafanaUrl: ''
 groups:
 - name: tokens

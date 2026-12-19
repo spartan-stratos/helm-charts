@@ -37,6 +37,7 @@ environment, namespace and webhook Secret references; values files contain no we
 Start with one Deployment in `helm/alerts/values.yaml`:
 
 ```yaml
+grafanaOrgId: 2
 service:
   name: api
 catalogue:
@@ -54,6 +55,7 @@ application container name. Check actual pod names; other controllers use differ
 For five Deployments, use this complete example instead:
 
 ```yaml
+grafanaOrgId: 2
 service:
   name: api
 catalogue:
@@ -151,7 +153,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `env` | `""` | Environment suffix in receiver names. |
 | `workloadCluster` | `""` | Cluster name displayed in Slack messages. |
 | `grafanaUrl` | `""` | Base URL for alert and dashboard links. |
-| `grafanaOrgId` | `""` | Positive Grafana organization ID. Enables Explore logs and error trace links for the first three alerts; pod alerts link only to logs. Service log links select `service_name` and filter structured `k8s_namespace_name` metadata to the release namespace without requiring a `service_namespace` stream label. Pod log queries are unchanged. The user's org role must allow Explore access. Empty preserves existing Slack output. |
+| `grafanaOrgId` | `""` | Required positive Grafana organization ID for Slack evidence links. Unset or empty values fail rendering. Enables Explore logs and error trace links for the first three alerts; pod alerts link only to logs. Service log links select `service_name` and filter structured `k8s_namespace_name` metadata to the release namespace without requiring a `service_namespace` stream label. Pod log queries are unchanged. The user's org role must allow Explore access. |
 | `grafanaPlatformLogsOrgId` | `""` | Positive Grafana organization ID that holds the namespace's container stdout logs. When set, Logs links (including a title link that opens logs) use it and query `{namespace="<release namespace>"}`, plus `\| pod="<pod>"` for pod alerts. Trace links stay on `grafanaOrgId`, which is required. The user needs Explore access in this organization. |
 | `nameSuffix` | `""` | Optional suffix appended with a hyphen to both AlertmanagerConfig names and the PrometheusRule name. Empty preserves existing names. |
 | `routeMatchers` | `[]` | Additional `{name, value, matchType}` matchers appended to both routes. `matchType` is optional and omitted when empty. |
@@ -203,6 +205,7 @@ Each configured tier adds one nested route under the top route of both Alertmana
 ### Platform values and group tokens
 
 The platform passes `service.name`, `env`, `workloadCluster`, `slack.secretName`, `grafanaUrl` and `externalSecrets.*`.
+The tenant's own values file sets `grafanaOrgId` to its positive Grafana organization ID.
 `slack.secretName` still defaults to `alert-slack`; `grafanaUrl` still defaults to empty.
 The same secret name is used by SecretStore, ExternalSecret and both Slack receivers.
 
@@ -222,6 +225,7 @@ service:
   name: api
   short: api
 env: dev
+grafanaOrgId: 2
 slack:
   secretName: alert-slack
 ```
@@ -236,6 +240,7 @@ Install dev and prod releases into the same `notifications` namespace with separ
 ```yaml
 # dev.yaml
 env: dev
+grafanaOrgId: 2
 nameSuffix: dev
 slack:
   secretName: alert-slack-dev
@@ -248,6 +253,7 @@ routeMatchers:
 ---
 # prod.yaml
 env: prod
+grafanaOrgId: 2
 nameSuffix: prod
 slack:
   secretName: alert-slack-prod
@@ -324,6 +330,7 @@ service:
 env: dev
 workloadCluster: workload-dev
 grafanaUrl: https://grafana.example
+grafanaOrgId: 2
 slack:
   secretName: alert-slack
   channel: alerts
@@ -528,6 +535,8 @@ This double page is accepted. Set `catalogue.inhibit: false` to omit catalogue i
 
 ## Consumer CI check
 
+From 0.15.0, tenant values files must set `grafanaOrgId` to the release's positive Grafana organization ID.
+
 Call the reusable workflow from a job in your repository:
 
 ```yaml
@@ -604,6 +613,14 @@ They render the chart from the pinned checkout, validate scope, and run promtool
 ```sh
 helm upgrade alerts ./charts/spartan-alerts -n notifications -f values.yaml
 ```
+
+### Migrating to 0.15.0
+
+Set `grafanaOrgId` to the release's positive Grafana organization ID before upgrading.
+Unset or empty values now fail rendering because Slack notifications require evidence links.
+A release bumped to 0.15.0 without this value fails its Argo CD sync.
+Before merging the bump, render with the release's values file alone, with no `--set grafanaOrgId`, and expect success.
+A failure means `grafanaOrgId` is missing from the values file.
 
 ### Migrating to 0.5.0
 

@@ -1,3 +1,4 @@
+grafanaOrgId: 2
 env: dev
 workloadCluster: stratos-eks-dev
 service:

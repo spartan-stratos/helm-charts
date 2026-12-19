@@ -3,7 +3,21 @@ templates:
   - "templates/alertmanager.yaml"
 release:
   namespace: alerts-test
+set:
+  grafanaOrgId: 2
 tests:
+  - it: "should reject an empty Grafana organization"
+    set:
+      grafanaOrgId: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: grafanaOrgId is required for Slack evidence links
+  - it: "should reject a non-integer Grafana organization"
+    set:
+      grafanaOrgId: abc
+    asserts:
+      - failedTemplate:
+          errorMessage: grafanaOrgId must be a positive integer
   - it: "should omit inhibition when catalogue is disabled"
     set:
       catalogue.enabled: false
@@ -150,26 +164,22 @@ tests:
       - equal:
           path: spec.receivers[0].slackConfigs[0].title
           value: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ if .CommonLabels.tier }}[{{ .CommonLabels.tier }}] {{ end }}{{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
-      - equal:
+      - matchRegex:
           path: spec.receivers[0].slackConfigs[0].titleLink
-          value: 'https://grafana.example/alerting/list?search={{ .CommonLabels.alertname | urlquery }}'
+          pattern: '/explore\?orgId=2'
       - matchRegex:
           path: spec.receivers[0].slackConfigs[0].text
           pattern: '\{\{ range .Alerts \}\}'
       - matchRegex:
           path: spec.receivers[0].slackConfigs[0].text
           pattern: '\{\{ .Annotations.description \}\}'
-  - it: "should preserve the list link and omit Explore links when grafanaOrgId is null"
+  - it: "should reject an unset Grafana organization"
     set:
       grafanaUrl: https://grafana.example
       grafanaOrgId: null
     asserts:
-      - equal:
-          path: spec.receivers[0].slackConfigs[0].titleLink
-          value: 'https://grafana.example/alerting/list?search={{ .CommonLabels.alertname | urlquery }}'
-      - notMatchRegex:
-          path: spec.receivers[0].slackConfigs[0].text
-          pattern: '/explore\\?'
+      - failedTemplate:
+          errorMessage: grafanaOrgId is required for Slack evidence links
   - it: "should keep the service route off alerts the namespace route already sends"
     set:
       service.name: svc
