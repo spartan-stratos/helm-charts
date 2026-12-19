@@ -46,7 +46,6 @@
 {{- end -}}
 {{- if ne $platformOrg "" -}}
 {{- if not (regexMatch "^[1-9][0-9]*$" $platformOrg) -}}{{- fail "grafanaPlatformLogsOrgId must be a positive integer" -}}{{- end -}}
-{{- if eq $org "" -}}{{- fail "grafanaPlatformLogsOrgId requires grafanaOrgId" -}}{{- end -}}
 {{- end -}}
 {{- if eq $org "" -}}{{- fail "grafanaOrgId is required for Slack evidence links" -}}{{- end -}}
 {{- if not (regexMatch "^[1-9][0-9]*$" $org) -}}{{- fail "grafanaOrgId must be a positive integer" -}}{{- end -}}
