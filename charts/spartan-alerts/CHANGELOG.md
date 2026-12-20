@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.15.2 (2026-12-20)
+
+### Features
+
+* Every Slack alert links to its source metric in Explore. Catalogue rules carry an `explore_expr` annotation (their own expression, kept verbatim); HPA alerts show current, desired and max replicas; other alerts fall back to `ALERTS` filtered by alertname plus the namespace and service labels the alert carries.
+
 ## 0.15.1 (2026-12-20)
 
 ### Bug Fixes

@@ -102,7 +102,7 @@
 {{- range $token, $value := $tokens -}}{{- $text = replace $token $value $text -}}{{- end -}}
 {{- $_ := set $texts $field $text -}}
 {{- end -}}
-{{- $annotations := dict "summary" $texts.summary "description" $texts.description -}}
+{{- $annotations := dict "summary" $texts.summary "description" $texts.description "explore_expr" $texts.expr -}}
 {{- if $cfg.runbookUrl -}}{{- $_ := set $annotations "runbook_url" $cfg.runbookUrl -}}{{- end -}}
 {{- $name := $entry.alert -}}
 {{- if $entry.prefixable -}}{{- $name = printf "%s%s" (default $cfg.alertPrefix (index $target "alertPrefix")) $entry.alert -}}{{- end -}}

@@ -24,7 +24,27 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 {{- if eq .Status "resolved" -}}{{- $to = printf "%d" .EndsAt.UnixMilli -}}{{- end -}}
 {{- template "explore.url" (printf "{\"a\":{\"datasource\":\"tempo\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"tempo\",\"uid\":\"tempo\"},\"query\":%q,\"queryType\":\"traceql\"}],\"range\":{\"from\":%q,\"to\":%q}}}" $query $from $to) -}}
 {{- end }}
+{{- define "explore.metrics" -}}
+{{- $ns := or .Labels.namespace "${NAMESPACE}" -}}
+{{- $q := "{\"refId\":%q,\"datasource\":{\"type\":\"prometheus\",\"uid\":\"prometheus\"},\"expr\":%q,\"queryType\":\"range\"}" -}}
+{{- $queries := "" -}}
+{{- if .Annotations.explore_expr -}}
+{{- $queries = printf $q "A" .Annotations.explore_expr -}}
+{{- else if .Labels.horizontalpodautoscaler -}}
+{{- $sel := printf "{horizontalpodautoscaler=%q,namespace=%q}" .Labels.horizontalpodautoscaler $ns -}}
+{{- $queries = printf "%s,%s,%s" (printf $q "A" (print "kube_horizontalpodautoscaler_status_current_replicas" $sel)) (printf $q "B" (print "kube_horizontalpodautoscaler_status_desired_replicas" $sel)) (printf $q "C" (print "kube_horizontalpodautoscaler_spec_max_replicas" $sel)) -}}
+{{- else -}}
+{{- $sel := printf "alertname=%q" (or .Labels.alertname "") -}}
+{{- if .Labels.namespace -}}{{- $sel = printf "%s,namespace=%q" $sel .Labels.namespace -}}{{- end -}}
+{{- if .Labels.service -}}{{- $sel = printf "%s,service=%q" $sel .Labels.service -}}{{- end -}}
+{{- $queries = printf $q "A" (printf "ALERTS{%s}" $sel) -}}
+{{- end -}}
+{{- $from := printf "%d" (.StartsAt.Add -900000000000).UnixMilli -}}
+{{- $to := "now" -}}
+{{- if eq .Status "resolved" -}}{{- $to = printf "%d" .EndsAt.UnixMilli -}}{{- end -}}
+{{- template "explore.url" (printf "{\"a\":{\"datasource\":\"prometheus\",\"queries\":[%s],\"range\":{\"from\":%q,\"to\":%q}}}" $queries $from $to) -}}
+{{- end }}
 ---TITLE---
 {{ with index (or .Alerts.Firing .Alerts) 0 }}{{ if and .Labels.service (not .Labels.pod) }}{{ template "explore.traces" . }}{{ else }}{{ template "explore.logs" . }}{{ end }}{{ end }}
 ---LINKS---
-{{- if $remaining }} · <{{ template "explore.logs" . }}|Logs>{{ if not .Labels.pod }} · <{{ template "explore.traces" . }}|Traces>{{ end }}{{ $remaining = slice $remaining 1 }}{{ end }}
+{{- if $remaining }} · <{{ template "explore.metrics" . }}|Metrics> · <{{ template "explore.logs" . }}|Logs>{{ if not .Labels.pod }} · <{{ template "explore.traces" . }}|Traces>{{ end }}{{ $remaining = slice $remaining 1 }}{{ end }}

@@ -61,6 +61,25 @@ tests:
   - matchRegex:
       path: spec.groups[0].rules[3].expr
       pattern: '^\(sum\(kube_pod_status_phase\{.*phase="Running"\}\) or \(vector\(0\) and on\(\) count\(kube_pod_status_phase\{namespace="alerts-test"\}\)\)\) == 0$'
+- it: every rule exposes its own expression as explore_expr
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[3].annotations.explore_expr
+      value: '(sum(kube_pod_status_phase{namespace="alerts-test",pod=~"app-.+",phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="alerts-test"}))) == 0'
+  - matchRegex:
+      path: spec.groups[0].rules[8].annotations.explore_expr
+      pattern: '^histogram_quantile\(0.95, .*> 1$'
+- it: explore_expr keeps quoted label values verbatim
+  set:
+    catalogue.sources.rds: true
+    catalogue.tagProject: "team  blue"
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[11].annotations.explore_expr
+      pattern: 'tag_Project="team  blue"'
+  - matchRegex:
+      path: spec.groups[0].rules[11].expr
+      pattern: 'tag_Project="team  blue"'
 - it: rejects an empty severity override
   set:
     catalogue.overrides.Http5xx.severity: ""

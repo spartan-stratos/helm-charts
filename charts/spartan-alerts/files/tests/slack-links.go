@@ -124,6 +124,54 @@ func link(raw string, a Alert, kind string) {
 	}
 	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "time range")
 }
+func metricsLink(raw string, a Alert) {
+	u, err := url.Parse(raw)
+	must(err)
+	q := u.Query()
+	check(u.Host == "grafana.example.test" && u.Path == "/explore" && q.Get("orgId") == "7", "metrics destination")
+	var panes map[string]struct {
+		Datasource string
+		Queries    []struct {
+			RefID      string
+			Datasource struct{ Type, UID string }
+			Expr       string
+			QueryType  string
+		}
+		Range struct{ From, To string }
+	}
+	must(json.Unmarshal([]byte(q.Get("panes")), &panes))
+	p := panes["a"]
+	ns := a.Labels["namespace"]
+	if ns == "" {
+		ns = "acme"
+	}
+	var want []string
+	if e := a.Annotations["explore_expr"]; e != "" {
+		want = []string{e}
+	} else if h := a.Labels["horizontalpodautoscaler"]; h != "" {
+		sel := fmt.Sprintf("{horizontalpodautoscaler=%q,namespace=%q}", h, ns)
+		want = []string{"kube_horizontalpodautoscaler_status_current_replicas" + sel, "kube_horizontalpodautoscaler_status_desired_replicas" + sel, "kube_horizontalpodautoscaler_spec_max_replicas" + sel}
+	} else {
+		sel := fmt.Sprintf("alertname=%q", a.Labels["alertname"])
+		if n := a.Labels["namespace"]; n != "" {
+			sel += fmt.Sprintf(",namespace=%q", n)
+		}
+		if s := a.Labels["service"]; s != "" {
+			sel += fmt.Sprintf(",service=%q", s)
+		}
+		want = []string{"ALERTS{" + sel + "}"}
+	}
+	check(p.Datasource == "prometheus" && len(p.Queries) == len(want), "metrics query count")
+	for i, e := range want {
+		query := p.Queries[i]
+		check(query.RefID == string(rune('A'+i)) && query.Datasource.Type == "prometheus" && query.Datasource.UID == "prometheus" && query.QueryType == "range" && query.Expr == e, fmt.Sprintf("metrics query: got %q want %q", query.Expr, e))
+	}
+	to := "now"
+	if a.Status == "resolved" {
+		to = strconv.FormatInt(a.EndsAt.UnixMilli(), 10)
+	}
+	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "metrics time range")
+}
 func isKSM(a Alert) bool { return strings.Contains(a.Labels["pod"], "kube-state-metrics-") }
 func platformLink(raw string, a Alert) {
 	u, err := url.Parse(raw)
@@ -174,8 +222,20 @@ func main() {
 	fallback.Labels = map[string]string{}
 	escaped := a
 	escaped.Labels = map[string]string{"service": "service-\"example\\value"}
-	groups := []Alerts{{a}, {resolved}, {pod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}}
-	re := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
+	annotated := a
+	annotated.Labels = map[string]string{"alertname": "HighLatency"}
+	annotated.Annotations = map[string]string{"summary": "example", "description": "example", "runbook_url": "https://example.test/runbook", "dashboard_url": "/d/example", "explore_expr": `sum(rate(x{a="b\"c"}[5m])) > 1`}
+	hpa := a
+	hpa.Labels = map[string]string{"alertname": "KubeHpaMaxedOut", "horizontalpodautoscaler": "web", "namespace": "other", "service": "kube-state-metrics"}
+	hpaDefault := a
+	hpaDefault.Labels = map[string]string{"alertname": "KubeHpaMaxedOut", "horizontalpodautoscaler": "web"}
+	named := a
+	named.Labels = map[string]string{"alertname": "KubePodNotReady", "namespace": "other", "pod": "p-1"}
+	svc := a
+	svc.Labels = map[string]string{"alertname": "ServiceErrorRateHigh", "service": "service-example"}
+	groups := []Alerts{{svc}, {a},{resolved}, {pod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}}
+	re := regexp.MustCompile(`<([^<>]+)\|(Metrics|Logs|Traces)>`)
+	reLogs := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
 	for _, c := range configs(enabled) {
 		for _, alerts := range groups {
 			status := "resolved"
@@ -199,6 +259,9 @@ func main() {
 				if i == 3 {
 					break
 				}
+				check(index < len(matches) && matches[index][2] == "Metrics", "metrics link first")
+				metricsLink(matches[index][1], alert)
+				index++
 				check(index < len(matches), "missing logs link")
 				link(matches[index][1], alert, "loki")
 				check(matches[index][2] == "Logs", "logs label")
@@ -225,7 +288,9 @@ func main() {
 	for _, c := range configs(platform) {
 		for _, v := range []Alert{a, resolved, pod, ksm, fallback} {
 			d := Data{v.Status, Alerts{v}, map[string]string{"alertname": "Example", "severity": "warning"}}
-			matches := re.FindAllStringSubmatch(execute(c.Text, d), -1)
+			text := execute(c.Text, d)
+			check(strings.Count(text, "|Metrics>") == 1, "platform metrics link")
+			matches := reLogs.FindAllStringSubmatch(text, -1)
 			want := 1
 			if v.Labels["pod"] == "" {
 				want = 2

@@ -5,22 +5,22 @@ rule_files:
 - catalogue-rules.yaml
 evaluation_interval: 1m
 tests:
-- {"name":"Workloads queue fires","interval":"1m","input_series":[{"series":"durable_queue_depth{namespace=\"default\",service_name=\"catalogue-test\",queue_name=\"jobs\"}","values":"1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DurableQueueNotDraining","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"durable-queue-not-draining","severity":"warning","tier":"P3","service_name":"catalogue-test","queue_name":"jobs"},"exp_annotations":{"summary":"Test durable queue jobs has not drained in 30 minutes","description":"The queue never reached empty across the window, so jobs are accumulating rather than flowing. Check activity errors in the application logs."}}]}]}
+- {"name":"Workloads queue fires","interval":"1m","input_series":[{"series":"durable_queue_depth{namespace=\"default\",service_name=\"catalogue-test\",queue_name=\"jobs\"}","values":"1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DurableQueueNotDraining","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"durable-queue-not-draining","severity":"warning","tier":"P3","service_name":"catalogue-test","queue_name":"jobs"},"exp_annotations":{"explore_expr":"durable_queue_depth{namespace=\"default\",service_name=\"catalogue-test\"} > 0","summary":"Test durable queue jobs has not drained in 30 minutes","description":"The queue never reached empty across the window, so jobs are accumulating rather than flowing. Check activity errors in the application logs."}}]}]}
 - {"name":"Workloads queue silent empty","interval":"1m","input_series":[{"series":"durable_queue_depth{namespace=\"default\",service_name=\"catalogue-test\",queue_name=\"jobs\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DurableQueueNotDraining","exp_alerts":[]}]}
 - {"name":"Workloads queue touching zero resets timer","interval":"1m","input_series":[{"series":"durable_queue_depth{namespace=\"default\",service_name=\"catalogue-test\",queue_name=\"jobs\"}","values":"1x20 0 1x24"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DurableQueueNotDraining","exp_alerts":[]}]}
-- {"name":"Workloads activities fires","interval":"1m","input_series":[{"series":"durable_runtime_registered_activities{namespace=\"default\",service_name=\"catalogue-test\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DurableActivitiesNotRegistered","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"durable-activities-not-registered","severity":"critical","tier":"P2","service_name":"catalogue-test"},"exp_annotations":{"summary":"Test registered zero durable activities","description":"The durable runtime is up but registered no activities, so every durable job will fail to dispatch. Check startup logs for registration errors."}}]}]}
+- {"name":"Workloads activities fires","interval":"1m","input_series":[{"series":"durable_runtime_registered_activities{namespace=\"default\",service_name=\"catalogue-test\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DurableActivitiesNotRegistered","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"durable-activities-not-registered","severity":"critical","tier":"P2","service_name":"catalogue-test"},"exp_annotations":{"explore_expr":"durable_runtime_registered_activities{namespace=\"default\",service_name=\"catalogue-test\"} == 0","summary":"Test registered zero durable activities","description":"The durable runtime is up but registered no activities, so every durable job will fail to dispatch. Check startup logs for registration errors."}}]}]}
 - {"name":"Workloads activities silent","interval":"1m","input_series":[{"series":"durable_runtime_registered_activities{namespace=\"default\",service_name=\"catalogue-test\"}","values":"1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DurableActivitiesNotRegistered","exp_alerts":[]}]}
-- {"name":"Workloads heap fires","interval":"1m","input_series":[{"series":"jvm_memory_used_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"91x45"},{"series":"jvm_memory_limit_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"100x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"JvmHeapHigh","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"jvm-heap-high","severity":"warning","tier":"P3","k8s_pod_name":"app-1"},"exp_annotations":{"summary":"Test pod app-1 heap above 0.9 of its limit","description":"Heap stayed near its limit for 15 minutes, so the pod is close to an out-of-memory restart. Check for a leak or a change in load before raising the memory limit."}}]}]}
+- {"name":"Workloads heap fires","interval":"1m","input_series":[{"series":"jvm_memory_used_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"91x45"},{"series":"jvm_memory_limit_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"100x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"JvmHeapHigh","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"jvm-heap-high","severity":"warning","tier":"P3","k8s_pod_name":"app-1"},"exp_annotations":{"explore_expr":"sum by (k8s_pod_name) (jvm_memory_used_bytes{namespace=\"default\",jvm_memory_type=\"heap\"})\n/ on(k8s_pod_name) sum by (k8s_pod_name) (jvm_memory_limit_bytes{namespace=\"default\",jvm_memory_type=\"heap\"}) > 0.9\nand on(k8s_pod_name) sum by (k8s_pod_name) (jvm_memory_limit_bytes{namespace=\"default\",jvm_memory_type=\"heap\"}) > 0","summary":"Test pod app-1 heap above 0.9 of its limit","description":"Heap stayed near its limit for 15 minutes, so the pod is close to an out-of-memory restart. Check for a leak or a change in load before raising the memory limit."}}]}]}
 - {"name":"Workloads heap silent at threshold","interval":"1m","input_series":[{"series":"jvm_memory_used_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"90x45"},{"series":"jvm_memory_limit_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"100x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"JvmHeapHigh","exp_alerts":[]}]}
 - {"name":"Workloads heap ignores unknown limit","interval":"1m","input_series":[{"series":"jvm_memory_used_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"91x45"},{"series":"jvm_memory_limit_bytes{namespace=\"default\",k8s_pod_name=\"app-1\",jvm_memory_type=\"heap\"}","values":"-1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"JvmHeapHigh","exp_alerts":[]}]}
-- {"name":"Workloads pool fires worst pool","interval":"1m","input_series":[{"series":"db_client_connections_usage{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"primary\",state=\"used\"}","values":"91x45"},{"series":"db_client_connections_max{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"primary\"}","values":"100x45"},{"series":"db_client_connections_usage{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"replica\",state=\"used\"}","values":"1x45"},{"series":"db_client_connections_max{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"replica\"}","values":"100x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DbPoolHigh","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"db-pool-high","severity":"warning","tier":"P3","k8s_pod_name":"app-1"},"exp_annotations":{"summary":"Test pod app-1 database pool above 0.9 in use","description":"The connection pool stayed near capacity for 10 minutes. Requests will start to queue; look for slow queries or a leaked connection."}}]}]}
+- {"name":"Workloads pool fires worst pool","interval":"1m","input_series":[{"series":"db_client_connections_usage{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"primary\",state=\"used\"}","values":"91x45"},{"series":"db_client_connections_max{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"primary\"}","values":"100x45"},{"series":"db_client_connections_usage{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"replica\",state=\"used\"}","values":"1x45"},{"series":"db_client_connections_max{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"replica\"}","values":"100x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DbPoolHigh","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"db-pool-high","severity":"warning","tier":"P3","k8s_pod_name":"app-1"},"exp_annotations":{"explore_expr":"max by (k8s_pod_name) (\n  sum by (k8s_pod_name, pool_name) (db_client_connections_usage{namespace=\"default\",state!=\"idle\"})\n  / on(k8s_pod_name, pool_name) max by (k8s_pod_name, pool_name) (db_client_connections_max{namespace=\"default\"})\n) > 0.9","summary":"Test pod app-1 database pool above 0.9 in use","description":"The connection pool stayed near capacity for 10 minutes. Requests will start to queue; look for slow queries or a leaked connection."}}]}]}
 - {"name":"Workloads pool silent idle excluded","interval":"1m","input_series":[{"series":"db_client_connections_usage{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"primary\",state=\"used\"}","values":"90x45"},{"series":"db_client_connections_max{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"primary\"}","values":"100x45"},{"series":"db_client_connections_usage{namespace=\"default\",k8s_pod_name=\"app-1\",pool_name=\"primary\",state=\"idle\"}","values":"100x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"DbPoolHigh","exp_alerts":[]}]}
-- {"name":"Workloads migration fires","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"migration-job-failed","severity":"critical","tier":"P2","job_name":"hook-migrate"},"exp_annotations":{"summary":"Test migration job hook-migrate failed","description":"The migration hook failed, so the release is blocked and the running image may not match the schema. Check hook pod logs and migration history before redeploying."}}]}]}
+- {"name":"Workloads migration fires","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"migration-job-failed","severity":"critical","tier":"P2","job_name":"hook-migrate"},"exp_annotations":{"explore_expr":"max by (job_name) (kube_job_status_failed{namespace=\"default\",job_name=~\".*migrat.*\"}) > 0\nunless on(job_name) max by (job_name) (kube_job_status_succeeded{namespace=\"default\",job_name=~\".*migrat.*\"}) > 0","summary":"Test migration job hook-migrate failed","description":"The migration hook failed, so the release is blocked and the running image may not match the schema. Check hook pod logs and migration history before redeploying."}}]}]}
 - {"name":"Workloads migration silent no failure","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[]}]}
 - {"name":"Workloads migration later retry succeeded","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"1x45"},{"series":"kube_job_status_succeeded{namespace=\"default\",job_name=\"hook-migrate\"}","values":"0x10 1x34"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[]}]}
 - {"name":"Workloads migration nonmatching job","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"backup\"}","values":"1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[]}]}
-- {"name":"Workloads migration in-flight retry still fires without success","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"1x45"},{"series":"kube_job_status_succeeded{namespace=\"default\",job_name=\"hook-migrate\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"migration-job-failed","severity":"critical","tier":"P2","job_name":"hook-migrate"},"exp_annotations":{"summary":"Test migration job hook-migrate failed","description":"The migration hook failed, so the release is blocked and the running image may not match the schema. Check hook pod logs and migration history before redeploying."}}]}]}
-- {"name":"Workloads alpha fires beta silent","interval":"1m","input_series":[{"series":"container_oom_events_total{namespace=\"default\",pod=\"app-1\",container=\"app\"}","values":"0+1x45"},{"series":"container_oom_events_total{namespace=\"default\",pod=\"worker-1\",container=\"worker\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"AlphaOomKilled","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"oom-killed","severity":"warning","tier":"P3","pod":"app-1","container":"app","workload":"alpha"},"exp_annotations":{"summary":"Test pod app-1 was out-of-memory killed","description":"The kernel killed a process in the app container for exceeding its memory limit in the last 10 minutes. Check heap and off-heap growth, then the memory limit."}}]},{"eval_time":"40m","alertname":"BetaOomKilled","exp_alerts":[]}]}
+- {"name":"Workloads migration in-flight retry still fires without success","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"1x45"},{"series":"kube_job_status_succeeded{namespace=\"default\",job_name=\"hook-migrate\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"migration-job-failed","severity":"critical","tier":"P2","job_name":"hook-migrate"},"exp_annotations":{"explore_expr":"max by (job_name) (kube_job_status_failed{namespace=\"default\",job_name=~\".*migrat.*\"}) > 0\nunless on(job_name) max by (job_name) (kube_job_status_succeeded{namespace=\"default\",job_name=~\".*migrat.*\"}) > 0","summary":"Test migration job hook-migrate failed","description":"The migration hook failed, so the release is blocked and the running image may not match the schema. Check hook pod logs and migration history before redeploying."}}]}]}
+- {"name":"Workloads alpha fires beta silent","interval":"1m","input_series":[{"series":"container_oom_events_total{namespace=\"default\",pod=\"app-1\",container=\"app\"}","values":"0+1x45"},{"series":"container_oom_events_total{namespace=\"default\",pod=\"worker-1\",container=\"worker\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"AlphaOomKilled","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"oom-killed","severity":"warning","tier":"P3","pod":"app-1","container":"app","workload":"alpha"},"exp_annotations":{"explore_expr":"max by (pod, container) (increase(container_oom_events_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[10m])) > 0","summary":"Test pod app-1 was out-of-memory killed","description":"The kernel killed a process in the app container for exceeding its memory limit in the last 10 minutes. Check heap and off-heap growth, then the memory limit."}}]},{"eval_time":"40m","alertname":"BetaOomKilled","exp_alerts":[]}]}
 - name: ContainerRestarting fires just beyond threshold
   interval: 1m
   input_series:
@@ -37,6 +37,7 @@ tests:
         catalogue_id: container-restarting
         pod: app-1
       exp_annotations:
+        explore_expr: "max by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[10m])) > 0"
         summary: Test pod app-1 restarted
         description: The app container restarted in the last 10 minutes (crash or out-of-memory kill). Read the previous container's
           logs with kubectl -n default logs app-1 --previous.
@@ -65,6 +66,7 @@ tests:
         catalogue_id: pod-stuck-waiting
         pod: app-1
       exp_annotations:
+        explore_expr: "max by (pod) (max_over_time(kube_pod_container_status_waiting_reason{namespace=\"default\",pod=~\"app-.*\",container=\"app\",reason=~\"CrashLoopBackOff|ImagePullBackOff|ErrImagePull\"}[3m])) == 1"
         summary: Test pod app-1 is crash-looping or cannot pull its image
         description: A container has been in CrashLoopBackOff or an image pull error for 5 minutes, so the pod will not become
           ready. Run kubectl -n default describe pod app-1 for the event and image or crash cause.
@@ -93,6 +95,7 @@ tests:
         catalogue_id: pod-failed
         pod: app-1
       exp_annotations:
+        explore_expr: "max by (pod) (kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Failed\"}) > 0\nunless on(pod) kube_pod_status_reason{namespace=\"default\",pod=~\"app-.*\",reason=\"Evicted\"} == 1"
         summary: Test pod app-1 failed
         description: The pod has been Failed for 5 minutes. Describe the pod and check its container logs.
 - name: PodFailed silent at threshold
@@ -119,6 +122,7 @@ tests:
         tier: P2
         catalogue_id: no-ready-pods
       exp_annotations:
+        explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
         summary: Test has no running pods
         description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
           for the scheduling or image error.
@@ -150,6 +154,7 @@ tests:
         pod: app-1
         container: app
       exp_annotations:
+        explore_expr: "max by (pod, container) (container_memory_working_set_bytes{namespace=\"default\",container=\"app\",pod=~\"app-.*\"})\n/ on(pod, container) max by (pod, container) (container_spec_memory_limit_bytes{namespace=\"default\",container=\"app\",pod=~\"app-.*\"} > 0) > 0.6"
         summary: Test pod app-1 memory above 0.6 of its limit
         description: Working-set memory stayed above 0.6 of the container limit for 5 minutes (configured threshold), so an
           out-of-memory kill is near. Check for growth in heap or off-heap use before raising the limit.
@@ -183,6 +188,7 @@ tests:
         pod: app-1
         container: app
       exp_annotations:
+        explore_expr: "sum by (pod, container) (rate(container_cpu_usage_seconds_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[5m]))\n/ on(pod, container) max by (pod, container) (kube_pod_container_resource_limits{namespace=\"default\",resource=\"cpu\",container=\"app\",pod=~\"app-.*\"} > 0) > 0.8"
         summary: Test pod app-1 CPU above 0.8 of its limit
         description: CPU use stayed above 0.8 of the container limit for 5 minutes (configured threshold). Check for a load
           spike or a busy loop before raising the limit.
@@ -216,6 +222,7 @@ tests:
         pod: app-1
         container: app
       exp_annotations:
+        explore_expr: "sum by (pod, container) (increase(container_cpu_cfs_throttled_periods_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[15m]))\n/ sum by (pod, container) (increase(container_cpu_cfs_periods_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[15m])) > 0.25"
         summary: Test pod app-1 CPU throttled above 0.25 of periods
         description: The kernel throttled the container above 0.25 of scheduling periods for 15 minutes, so requests slow
           down even when CPU use looks low. Raise the CPU limit or reduce load.
@@ -247,6 +254,7 @@ tests:
         pod: app-1
         container: app
       exp_annotations:
+        explore_expr: "max by (pod, container) (increase(container_oom_events_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[10m])) > 0"
         summary: Test pod app-1 was out-of-memory killed
         description: The kernel killed a process in the app container for exceeding its memory limit in the last 10 minutes.
           Check heap and off-heap growth, then the memory limit.
@@ -278,6 +286,7 @@ tests:
         tier: P3
         catalogue_id: http-p95-slow
       exp_annotations:
+        explore_expr: "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\"}[5m]))) > 1"
         summary: Test HTTP p95 above 1 seconds
         description: Service-wide HTTP p95 stayed above 1 seconds for 5 minutes. Check slow requests and downstream dependency
           latency.
@@ -311,6 +320,7 @@ tests:
         tier: P3
         catalogue_id: http5xx
       exp_annotations:
+        explore_expr: "sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_response_status_code=~\"5..\"}[5m])) >= 2\nand sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_response_status_code=~\"5..\"}[5m])) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\"}[5m])) > 0.05"
         summary: Test HTTP 5xx above 0.05 with more than 1 error
         description: HTTP 5xx exceeded 1 error per 5 minutes and a 0.05 ratio of requests for 5 minutes. The ratio guard suppresses
           quiet-cluster noise. Check server errors and dependencies.
@@ -341,6 +351,7 @@ tests:
         catalogue_id: uptime-probe-failed
         instance: https://example.test
       exp_annotations:
+        explore_expr: "min by (instance) (probe_success{namespace=\"default\"}) == 0"
         summary: Test health probe failing for https://example.test
         description: The public health URL returned a non-2xx or no answer for 2 minutes. This proves the app and load balancer
           path only, not the database, cache or other dependencies. Check the pods and the ALB target health.
@@ -369,6 +380,7 @@ tests:
         catalogue_id: rds-cpu
         dimension_DBInstanceIdentifier: db-1
       exp_annotations:
+        explore_expr: "max by (dimension_DBInstanceIdentifier) (aws_rds_cpuutilization_average{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) > 70"
         summary: Test database db-1 CPU above 70
         description: Database CPU stayed above 70 for 5 minutes (configured threshold). Look for a slow query or a load spike
           before resizing the instance.
@@ -397,6 +409,7 @@ tests:
         catalogue_id: rds-cpu
         dimension_DBInstanceIdentifier: db-1
       exp_annotations:
+        explore_expr: "max by (dimension_DBInstanceIdentifier) (aws_rds_cpuutilization_average{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) > 80"
         summary: Test database db-1 CPU above 80
         description: Database CPU stayed above 80 for 5 minutes (configured threshold). Look for a slow query or a load spike
           before resizing the instance.
@@ -425,6 +438,7 @@ tests:
         catalogue_id: rds-storage
         dimension_DBInstanceIdentifier: db-1
       exp_annotations:
+        explore_expr: "min by (dimension_DBInstanceIdentifier) (aws_rds_free_storage_space_minimum{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) < 1000"
         summary: Test database db-1 free storage below 1000
         description: Database free storage stayed below 1000 for 15 minutes. Check storage growth and autoscaling.
 - name: RdsStorageLow silent at threshold
@@ -452,6 +466,7 @@ tests:
         catalogue_id: rds-storage
         dimension_DBInstanceIdentifier: db-1
       exp_annotations:
+        explore_expr: "min by (dimension_DBInstanceIdentifier) (aws_rds_free_storage_space_minimum{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) < 500"
         summary: Test database db-1 free storage below 500
         description: Database free storage stayed below 500 for 15 minutes. Check storage growth and autoscaling.
 - name: RdsStorageCritical silent at threshold
@@ -479,6 +494,7 @@ tests:
         catalogue_id: elasticache-cpu
         dimension_CacheClusterId: cache-1
       exp_annotations:
+        explore_expr: "max by (dimension_CacheClusterId) (aws_elasticache_engine_cpuutilization_average{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) > 70"
         summary: Test cache cache-1 engine CPU above 70
         description: The cache engine thread stayed above 70 CPU for 5 minutes (configured threshold). Check for hot keys
           or a burst of commands before resizing the node.
@@ -507,6 +523,7 @@ tests:
         catalogue_id: elasticache-cpu
         dimension_CacheClusterId: cache-1
       exp_annotations:
+        explore_expr: "max by (dimension_CacheClusterId) (aws_elasticache_engine_cpuutilization_average{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) > 80"
         summary: Test cache cache-1 engine CPU above 80
         description: The cache engine thread stayed above 80 CPU for 5 minutes (configured threshold). Check for hot keys
           or a burst of commands before resizing the node.
@@ -535,6 +552,7 @@ tests:
         catalogue_id: elasticache-memory
         dimension_CacheClusterId: cache-1
       exp_annotations:
+        explore_expr: "max by (dimension_CacheClusterId) (aws_elasticache_database_memory_usage_percentage_maximum{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) > 70"
         summary: Test cache cache-1 memory above 70
         description: Cache memory stayed above 70 for 5 minutes (configured threshold). Keys will start to be evicted near
           100%; check key growth and TTLs.
@@ -563,6 +581,7 @@ tests:
         catalogue_id: elasticache-memory
         dimension_CacheClusterId: cache-1
       exp_annotations:
+        explore_expr: "max by (dimension_CacheClusterId) (aws_elasticache_database_memory_usage_percentage_maximum{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}) > 80"
         summary: Test cache cache-1 memory above 80
         description: Cache memory stayed above 80 for 5 minutes (configured threshold). Keys will start to be evicted near
           100%; check key growth and TTLs.
@@ -591,6 +610,7 @@ tests:
         catalogue_id: elasticache-evictions
         dimension_CacheClusterId: cache-1
       exp_annotations:
+        explore_expr: "max by (dimension_CacheClusterId) (max_over_time(aws_elasticache_evictions_sum{namespace=\"default\",name!=\"global\",tag_Project=\"catalogue-test\"}[15m])) > 0"
         summary: Test cache cache-1 is evicting keys
         description: The cache evicted keys in the last 15 minutes, so it is out of memory and dropping data. Check memory
           use and key TTLs.
@@ -628,6 +648,7 @@ tests:
         tier: P2
         catalogue_id: no-ready-pods
       exp_annotations:
+        explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
         summary: Test has no running pods
         description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
           for the scheduling or image error.
@@ -646,6 +667,7 @@ tests:
         tier: P2
         catalogue_id: no-ready-pods
       exp_annotations:
+        explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
         summary: Test has no running pods
         description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
           for the scheduling or image error.
