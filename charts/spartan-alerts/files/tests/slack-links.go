@@ -114,7 +114,7 @@ func link(raw string, a Alert, kind string) {
 		if isKSM(a) {
 			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q", "acme")
 		} else if a.Labels["pod"] != "" {
-			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q | k8s_pod_name=%q", "acme", a.Labels["pod"])
+			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q | pod=%q or k8s_pod_name=%q", "acme", a.Labels["pod"], a.Labels["pod"])
 		}
 		check(query.QueryType == "range" && query.Expr == expected, "log query")
 	}

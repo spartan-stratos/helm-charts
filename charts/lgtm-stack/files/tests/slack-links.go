@@ -265,7 +265,7 @@ func main() {
 	fixtures := []fixture{
 		{"platform pod", "firing", map[string]string{"namespace":"platform", "pod":"example-0"}, "ServiceLatencyHigh", `{namespace="platform"} | pod="example-0"`, "", ""},
 		{"platform namespace", "resolved", map[string]string{"namespace":"platform"}, "", `{namespace="platform"}`, "", ""},
-		{"tenant namespace with link org", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`, "", `{namespace="acme"} | pod="example-0"`},
+		{"tenant namespace with link org", "firing", map[string]string{"namespace":"acme", "pod":"example-0"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | pod="example-0" or k8s_pod_name="example-0"`, "", `{namespace="acme"} | pod="example-0"`},
 		{"tenant namespace with link org, no pod", "resolved", map[string]string{"namespace":"acme"}, "", `{service_name=~".+"} | k8s_namespace_name="acme"`, "", `{namespace="acme"}`},
 		{"tenant rule namespace without link org", "firing", map[string]string{"namespace":"tenant-rules"}, "", `{namespace="tenant-rules"}`, "", ""},
 		{"tenant receiver namespace without link org", "firing", map[string]string{"namespace":"tenant-receiver", "pod":"example-0"}, "", `{namespace="tenant-receiver"} | pod="example-0"`, "", ""},
@@ -280,7 +280,7 @@ func main() {
 		{"namespaced error", "resolved", map[string]string{"tenant":"acme", "service":"service-example", "namespace":"other"}, "ServiceErrorRateHigh", `{service_name="service-example"} | k8s_namespace_name="other" | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && resource.service.namespace="other" && status=error && kind=server}`, ""},
 		{"latency firing", "firing", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceLatencyHigh", `{service_name="service-example"}`, `{resource.service.name="service-example" && kind=server && duration>1.25s}`, ""},
 		{"error resolved", "resolved", map[string]string{"tenant":"acme", "service":"service-example"}, "ServiceErrorRateHigh", `{service_name="service-example"} | detected_level=~"error|fatal|critical"`, `{resource.service.name="service-example" && status=error && kind=server}`, ""},
-		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="service-example-0"`, "", ""},
+		{"pod", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "pod":"service-example-0", "service":"ignored"}, "", `{service_name=~".+"} | k8s_namespace_name="acme" | pod="service-example-0" or k8s_pod_name="service-example-0"`, "", ""},
 		{"tenant without org", "firing", map[string]string{"tenant":"unknown", "service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
 		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
 		{"unlisted tenant", "firing", map[string]string{"tenant":"unlisted", "service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
@@ -386,7 +386,7 @@ func main() {
 			d := data{Alerts:alerts{tenant}, CommonLabels:map[string]string{"alertname":"Example"}}
 			text := execute(config.Text, d)
 			require(!strings.Contains(text, "|Node>") && strings.Contains(text, "|Logs>"), "tenant node changed logs: %s", text)
-			checkLink(execute(config.TitleLink, d), "loki", `{service_name=~".+"} | k8s_namespace_name="acme" | k8s_pod_name="example-0"`, from, "now")
+			checkLink(execute(config.TitleLink, d), "loki", `{service_name=~".+"} | k8s_namespace_name="acme" | pod="example-0" or k8s_pod_name="example-0"`, from, "now")
 			checkTitlePriority(config, start, from)
 			checkGroupLinks(config, start, from)
 		}
