@@ -326,6 +326,51 @@ tests:
   asserts:
   - notExists:
       path: spec.groups[0].rules[0].annotations.runbook_url
+- it: pod dashboard attaches to the seven pod rules with namespace expanded
+  set:
+    catalogue.dashboards.pod: '/d/pods?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}&orgId=1'
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[0].annotations.dashboard_url
+      value: '/d/pods?var-namespace=alerts-test&var-pod={{ $labels.pod }}&orgId=1'
+  - equal:
+      path: spec.groups[0].rules[1].annotations.dashboard_url
+      value: '/d/pods?var-namespace=alerts-test&var-pod={{ $labels.pod }}&orgId=1'
+  - equal:
+      path: spec.groups[0].rules[2].annotations.dashboard_url
+      value: '/d/pods?var-namespace=alerts-test&var-pod={{ $labels.pod }}&orgId=1'
+  - equal:
+      path: spec.groups[0].rules[4].annotations.dashboard_url
+      value: '/d/pods?var-namespace=alerts-test&var-pod={{ $labels.pod }}&orgId=1'
+  - equal:
+      path: spec.groups[0].rules[5].annotations.dashboard_url
+      value: '/d/pods?var-namespace=alerts-test&var-pod={{ $labels.pod }}&orgId=1'
+  - equal:
+      path: spec.groups[0].rules[6].annotations.dashboard_url
+      value: '/d/pods?var-namespace=alerts-test&var-pod={{ $labels.pod }}&orgId=1'
+  - equal:
+      path: spec.groups[0].rules[7].annotations.dashboard_url
+      value: '/d/pods?var-namespace=alerts-test&var-pod={{ $labels.pod }}&orgId=1'
+  - equal:
+      path: spec.groups[0].rules[3].alert
+      value: NoReadyPods
+  - notExists:
+      path: spec.groups[0].rules[3].annotations.dashboard_url
+  - notExists:
+      path: spec.groups[0].rules[8].annotations.dashboard_url
+- it: empty pod dashboard omits annotation
+  set: {}
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[0].annotations.dashboard_url
+  - notExists:
+      path: spec.groups[0].rules[5].annotations.dashboard_url
+- it: rejects unknown token in pod dashboard
+  set:
+    catalogue.dashboards.pod: '/d/pods?x=${NOPE}'
+  asserts:
+  - failedTemplate:
+      errorMessage: 'catalogue.dashboards.pod: unknown token ${NOPE}'
 - it: name suffix names separate rule resource
   set:
     nameSuffix: prod
