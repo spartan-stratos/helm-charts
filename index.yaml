@@ -39,6 +39,16 @@ entries:
     version: 0.1.0
   lgtm-stack:
   - apiVersion: v2
+    created: "2026-12-20T16:46:39.098845688Z"
+    description: LGTM Lite (Prometheus, Alertmanager, Grafana, Loki, Alloy, Tempo,
+      OTel Operator) as ArgoCD Applications
+    digest: c5db9633e748607d0a493ae2769ae1fcb706829bff50bffd7ea00d2e7f9a3cda
+    name: lgtm-stack
+    type: application
+    urls:
+    - https://github.com/spartan-stratos/helm-charts/releases/download/lgtm-stack-0.46.2/lgtm-stack-0.46.2.tgz
+    version: 0.46.2
+  - apiVersion: v2
     created: "2026-12-20T01:34:42.370718228Z"
     description: LGTM Lite (Prometheus, Alertmanager, Grafana, Loki, Alloy, Tempo,
       OTel Operator) as ArgoCD Applications
@@ -1629,4 +1639,4 @@ entries:
     urls:
     - https://github.com/spartan-stratos/helm-charts/releases/download/strimzi-user-operator-0.1.0/strimzi-user-operator-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-20T15:05:30.338717338Z"
+generated: "2026-12-20T16:46:39.099048854Z"
