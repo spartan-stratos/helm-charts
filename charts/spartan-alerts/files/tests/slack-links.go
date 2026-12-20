@@ -221,7 +221,7 @@ func main() {
 		check(err != nil && strings.Contains(string(out), "grafanaPlatformLogsOrgId must be a positive integer"), "invalid platform org must fail: "+value)
 	}
 	orphan, err := exec.Command("helm", append(args, "--set", "grafanaPlatformLogsOrgId=1")...).CombinedOutput()
-	check(err != nil && strings.Contains(string(orphan), "grafanaPlatformLogsOrgId requires grafanaOrgId"), "platform org without tenant org must fail")
+	check(err != nil && strings.Contains(string(orphan), "grafanaOrgId is required for Slack evidence links"), "platform org without tenant org must fail")
 	for _, c := range configs(platform) {
 		for _, v := range []Alert{a, resolved, pod, ksm, fallback} {
 			d := Data{v.Status, Alerts{v}, map[string]string{"alertname": "Example", "severity": "warning"}}

@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.15.1 (2026-12-20)
+
+### Bug Fixes
+
+* Unset `grafanaOrgId` with `grafanaPlatformLogsOrgId` set now fails with the single "grafanaOrgId is required" message. README shows the `grafanaOrgId` default as required.
+
 ## 0.15.0 (2026-12-19)
 
 ### Breaking Changes
