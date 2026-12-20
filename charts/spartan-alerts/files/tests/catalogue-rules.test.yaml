@@ -20,7 +20,7 @@ tests:
 - {"name":"Workloads migration later retry succeeded","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"1x45"},{"series":"kube_job_status_succeeded{namespace=\"default\",job_name=\"hook-migrate\"}","values":"0x10 1x34"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[]}]}
 - {"name":"Workloads migration nonmatching job","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"backup\"}","values":"1x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[]}]}
 - {"name":"Workloads migration in-flight retry still fires without success","interval":"1m","input_series":[{"series":"kube_job_status_failed{namespace=\"default\",job_name=\"hook-migrate\"}","values":"1x45"},{"series":"kube_job_status_succeeded{namespace=\"default\",job_name=\"hook-migrate\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"MigrationJobFailed","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"migration-job-failed","severity":"critical","tier":"P2","job_name":"hook-migrate"},"exp_annotations":{"explore_expr":"max by (job_name) (kube_job_status_failed{namespace=\"default\",job_name=~\".*migrat.*\"}) > 0 unless on(job_name) max by (job_name) (kube_job_status_succeeded{namespace=\"default\",job_name=~\".*migrat.*\"}) > 0","summary":"Test migration job hook-migrate failed","description":"The migration hook failed, so the release is blocked and the running image may not match the schema. Check hook pod logs and migration history before redeploying."}}]}]}
-- {"name":"Workloads alpha fires beta silent","interval":"1m","input_series":[{"series":"container_oom_events_total{namespace=\"default\",pod=\"app-1\",container=\"app\"}","values":"0+1x45"},{"series":"container_oom_events_total{namespace=\"default\",pod=\"worker-1\",container=\"worker\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"AlphaOomKilled","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"oom-killed","severity":"warning","tier":"P3","pod":"app-1","container":"app","workload":"alpha"},"exp_annotations":{"explore_expr":"max by (pod, container) (increase(container_oom_events_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[10m])) > 0","dashboard_url":"/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1","summary":"Test pod app-1 was out-of-memory killed","description":"The kernel killed a process in the app container for exceeding its memory limit in the last 10 minutes. Check heap and off-heap growth, then the memory limit."}}]},{"eval_time":"40m","alertname":"BetaOomKilled","exp_alerts":[]}]}
+- {"name":"Workloads alpha fires beta silent","interval":"1m","input_series":[{"series":"container_oom_events_total{namespace=\"default\",pod=\"app-1\",container=\"app\"}","values":"0+1x45"},{"series":"container_oom_events_total{namespace=\"default\",pod=\"worker-1\",container=\"worker\"}","values":"0x45"}],"alert_rule_test":[{"eval_time":"40m","alertname":"AlphaOomKilled","exp_alerts":[{"exp_labels":{"namespace":"default","catalogue_id":"oom-killed","severity":"warning","tier":"P3","pod":"app-1","container":"app","workload":"alpha"},"exp_annotations":{"explore_expr":"max by (pod, container) (increase(container_oom_events_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[10m])) > 0","summary":"Test pod app-1 was out-of-memory killed","description":"The kernel killed a process in the app container for exceeding its memory limit in the last 10 minutes. Check heap and off-heap growth, then the memory limit."}}]},{"eval_time":"40m","alertname":"BetaOomKilled","exp_alerts":[]}]}
 - name: ContainerRestarting fires just beyond threshold
   interval: 1m
   input_series:
@@ -38,7 +38,6 @@ tests:
         pod: app-1
       exp_annotations:
         explore_expr: "max by (pod) (increase(kube_pod_container_status_restarts_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[10m])) > 0"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1"
         summary: Test pod app-1 restarted
         description: The app container restarted in the last 10 minutes (crash or out-of-memory kill). Read the previous container's
           logs with kubectl -n default logs app-1 --previous.
@@ -68,7 +67,6 @@ tests:
         pod: app-1
       exp_annotations:
         explore_expr: "max by (pod) (max_over_time(kube_pod_container_status_waiting_reason{namespace=\"default\",pod=~\"app-.*\",container=\"app\",reason=~\"CrashLoopBackOff|ImagePullBackOff|ErrImagePull\"}[3m])) == 1"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1"
         summary: Test pod app-1 is crash-looping or cannot pull its image
         description: A container has been in CrashLoopBackOff or an image pull error for 5 minutes, so the pod will not become
           ready. Run kubectl -n default describe pod app-1 for the event and image or crash cause.
@@ -98,7 +96,6 @@ tests:
         pod: app-1
       exp_annotations:
         explore_expr: "max by (pod) (kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Failed\"}) > 0 unless on(pod) kube_pod_status_reason{namespace=\"default\",pod=~\"app-.*\",reason=\"Evicted\"} == 1"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1"
         summary: Test pod app-1 failed
         description: The pod has been Failed for 5 minutes. Describe the pod and check its container logs.
 - name: PodFailed silent at threshold
@@ -126,7 +123,6 @@ tests:
         catalogue_id: no-ready-pods
       exp_annotations:
         explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default"
         summary: Test has no running pods
         description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
           for the scheduling or image error.
@@ -159,7 +155,6 @@ tests:
         container: app
       exp_annotations:
         explore_expr: "max by (pod, container) (container_memory_working_set_bytes{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}) / on(pod, container) max by (pod, container) (container_spec_memory_limit_bytes{namespace=\"default\",container=\"app\",pod=~\"app-.*\"} > 0) > 0.6"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1"
         summary: Test pod app-1 memory above 0.6 of its limit
         description: Working-set memory stayed above 0.6 of the container limit for 5 minutes (configured threshold), so an
           out-of-memory kill is near. Check for growth in heap or off-heap use before raising the limit.
@@ -194,7 +189,6 @@ tests:
         container: app
       exp_annotations:
         explore_expr: "sum by (pod, container) (rate(container_cpu_usage_seconds_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[5m])) / on(pod, container) max by (pod, container) (kube_pod_container_resource_limits{namespace=\"default\",resource=\"cpu\",container=\"app\",pod=~\"app-.*\"} > 0) > 0.8"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1"
         summary: Test pod app-1 CPU above 0.8 of its limit
         description: CPU use stayed above 0.8 of the container limit for 5 minutes (configured threshold). Check for a load
           spike or a busy loop before raising the limit.
@@ -229,7 +223,6 @@ tests:
         container: app
       exp_annotations:
         explore_expr: "sum by (pod, container) (increase(container_cpu_cfs_throttled_periods_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[15m])) / sum by (pod, container) (increase(container_cpu_cfs_periods_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[15m])) > 0.25"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1"
         summary: Test pod app-1 CPU throttled above 0.25 of periods
         description: The kernel throttled the container above 0.25 of scheduling periods for 15 minutes, so requests slow
           down even when CPU use looks low. Raise the CPU limit or reduce load.
@@ -262,7 +255,6 @@ tests:
         container: app
       exp_annotations:
         explore_expr: "max by (pod, container) (increase(container_oom_events_total{namespace=\"default\",container=\"app\",pod=~\"app-.*\"}[10m])) > 0"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default&var-pod=app-1"
         summary: Test pod app-1 was out-of-memory killed
         description: The kernel killed a process in the app container for exceeding its memory limit in the last 10 minutes.
           Check heap and off-heap growth, then the memory limit.
@@ -657,7 +649,6 @@ tests:
         catalogue_id: no-ready-pods
       exp_annotations:
         explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default"
         summary: Test has no running pods
         description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
           for the scheduling or image error.
@@ -677,7 +668,6 @@ tests:
         catalogue_id: no-ready-pods
       exp_annotations:
         explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
-        dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=default"
         summary: Test has no running pods
         description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
           for the scheduling or image error.
