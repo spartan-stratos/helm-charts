@@ -152,7 +152,14 @@ func metricsLink(raw string, a Alert) {
 		sel := fmt.Sprintf("{horizontalpodautoscaler=%q,namespace=%q}", h, ns)
 		want = []string{"kube_horizontalpodautoscaler_status_current_replicas" + sel, "kube_horizontalpodautoscaler_status_desired_replicas" + sel, "kube_horizontalpodautoscaler_spec_max_replicas" + sel}
 	} else {
-		want = []string{fmt.Sprintf("ALERTS{alertname=%q,namespace=%q}", a.Labels["alertname"], ns)}
+		sel := fmt.Sprintf("alertname=%q", a.Labels["alertname"])
+		if n := a.Labels["namespace"]; n != "" {
+			sel += fmt.Sprintf(",namespace=%q", n)
+		}
+		if s := a.Labels["service"]; s != "" {
+			sel += fmt.Sprintf(",service=%q", s)
+		}
+		want = []string{"ALERTS{" + sel + "}"}
 	}
 	check(p.Datasource == "prometheus" && len(p.Queries) == len(want), "metrics query count")
 	for i, e := range want {
@@ -224,7 +231,9 @@ func main() {
 	hpaDefault.Labels = map[string]string{"alertname": "KubeHpaMaxedOut", "horizontalpodautoscaler": "web"}
 	named := a
 	named.Labels = map[string]string{"alertname": "KubePodNotReady", "namespace": "other", "pod": "p-1"}
-	groups := []Alerts{{a}, {resolved}, {pod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}}
+	svc := a
+	svc.Labels = map[string]string{"alertname": "ServiceErrorRateHigh", "service": "service-example"}
+	groups := []Alerts{{svc}, {a},{resolved}, {pod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}}
 	re := regexp.MustCompile(`<([^<>]+)\|(Metrics|Logs|Traces)>`)
 	reLogs := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
 	for _, c := range configs(enabled) {
