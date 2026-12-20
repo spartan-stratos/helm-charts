@@ -1,0 +1,53 @@
+suite: Slack pod dashboard organization
+templates:
+  - templates/applications.yaml
+  - templates/addon.yaml
+set:
+  mode: applications
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  grafana.domain: grafana.example.com
+  grafana.sso.provider: keycloak
+  grafana.sso.keycloak: { url: https://sso.example.com, realm: example, clientId: grafana }
+tests:
+  - it: podDashboard with orgId appends the tenant org for its namespaces
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      tenants:
+        - { id: acme, port: 4320, namespaces: [example-app], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { viewers: [acme-viewer], orgId: 7, podDashboard: true } }
+        - { id: other, port: 4321, namespaces: [other-app], htpasswdSecret: { name: other-otlp, key: htpasswd }, grafana: { viewers: [other-viewer], orgId: 8 } }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-app" \}\}\{\{ \$podOrg = "7"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '6581e46e4e5c7ba40a07646395ef7b23.*&orgId=\{\{ \$podOrg \}\}.*\|Dashboard>'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'other-app" \}\}\{\{ \$podOrg'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'dashboard_url \}\}\{\{ \$podOrg := ""'
+  - it: podDashboard off renders no append
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      tenants:
+        - { id: acme, port: 4320, namespaces: [example-app], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { viewers: [acme-viewer], orgId: 7 } }
+    asserts:
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'podOrg|__SLACK_POD_DASH_ORG__'
+  - it: podDashboard without orgId fails validation
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - { id: acme, port: 4320, namespaces: [example-app], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { linkOrgId: 7, podDashboard: true } }
+    asserts:
+      - failedTemplate:
+          errorMessage: tenants[].grafana.podDashboard requires tenants[].grafana.orgId

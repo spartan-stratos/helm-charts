@@ -82,6 +82,7 @@ data:
 {{- $tenantReceivers := "" }}
 {{- if eq . "alertmanager-slack.yaml" }}
 {{- $orgLookup := "{{ $nsOrg := \"\" }}" }}
+{{- $podDashLookup := "" }}
 {{- range $tenant := $.Values.tenants }}
 {{- $namespaces := concat ($tenant.namespaces | default list) ($tenant.ruleNamespaces | default list) }}
 {{- range $receiver := ($tenant.receivers | default list) }}
@@ -95,12 +96,21 @@ data:
 {{- $orgLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $nsOrg = %q }}{{ end }}" $orgLookup . (toString $orgId) }}
 {{- end }}
 {{- end }}
+{{- if and $orgId (dig "podDashboard" false ($tenant.grafana | default dict)) }}
+{{- range $namespaces | uniq }}
+{{- $podDashLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $podOrg = %q }}{{ end }}" $podDashLookup . (toString $orgId) }}
+{{- end }}
+{{- end }}
 {{- if $orgId }}
 {{- $orgLookup = printf "%s{{ if eq .Labels.tenant %q }}{{ $org = %q }}{{ end }}" $orgLookup $tenant.id (toString $orgId) }}
 {{- end }}
 {{- end }}
 {{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "\n" "" | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}
 {{- $m = replace "__SLACK_EXPLORE_LINKS__" $links $m }}
+{{- if $podDashLookup }}
+{{- $podDashLookup = printf "{{ $podOrg := \"\" }}%s{{ if and $podOrg (match \"6581e46e4e5c7ba40a07646395ef7b23\" .Annotations.dashboard_url) }}&orgId={{ $podOrg }}{{ end }}" $podDashLookup }}
+{{- end }}
+{{- $m = replace "__SLACK_POD_DASH_ORG__" $podDashLookup $m }}
 {{- $names := dict }}
 {{- $routes := "" }}
 {{- $sharedReceiver := regexFind "(?s)    - name: slack\\n.*" $m | trimSuffix "    __SLACK_UNROUTED_RECEIVER__\n" }}
