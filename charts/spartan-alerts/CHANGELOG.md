@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.15.4 (2026-12-20)
+
+### Features
+
+* `catalogue.dashboards.pod` sets a `dashboard_url` annotation on pod-level catalogue rules (not NoReadyPods) so Slack links to the pod dashboard. `${NAMESPACE}` expands at render time and `{{ $labels.pod }}` stays a Prometheus template.
+
 ## 0.15.3 (2026-12-20)
 
 ### Bug Fixes

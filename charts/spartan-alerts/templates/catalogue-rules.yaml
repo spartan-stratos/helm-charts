@@ -4,6 +4,8 @@
 {{- $httpSelector := include "spartan-alerts.expandFixed" (dict "root" . "field" "httpSelector" "text" $cfg.httpSelector) -}}
 {{- $tagProject := include "spartan-alerts.expandFixed" (dict "root" . "field" "tagProject" "text" $cfg.tagProject) -}}
 {{- $serviceName := include "spartan-alerts.expandFixed" (dict "root" . "field" "serviceName" "text" $cfg.serviceName) -}}
+{{- $podDashboard := include "spartan-alerts.expandFixed" (dict "root" . "field" "dashboards.pod" "text" (default (dict) $cfg.dashboards).pod) -}}
+{{- $podDashboardIds := list "container-restarting" "pod-stuck-waiting" "pod-failed" "memory-near-limit" "cpu-high" "cpu-throttled" "oom-killed" -}}
 {{- if and (gt (float64 $cfg.rds.diskSizeGiB) 0.0) (or (eq (float64 $cfg.rds.storageWarningBytes) 0.0) (eq (float64 $cfg.rds.storageCriticalBytes) 0.0)) -}}
 {{- if or (le (float64 $cfg.rds.warningPercent) 0.0) (gt (float64 $cfg.rds.warningPercent) 100.0) (le (float64 $cfg.rds.criticalPercent) 0.0) (gt (float64 $cfg.rds.criticalPercent) 100.0) -}}
 {{- fail "catalogue.rds.warningPercent and criticalPercent must be in (0,100]" -}}
@@ -104,6 +106,7 @@
 {{- end -}}
 {{- $annotations := dict "summary" $texts.summary "description" $texts.description "explore_expr" $texts.expr -}}
 {{- if $cfg.runbookUrl -}}{{- $_ := set $annotations "runbook_url" $cfg.runbookUrl -}}{{- end -}}
+{{- if and $podDashboard (has $entry.catalogueId $podDashboardIds) -}}{{- $_ := set $annotations "dashboard_url" $podDashboard -}}{{- end -}}
 {{- $name := $entry.alert -}}
 {{- if $entry.prefixable -}}{{- $name = printf "%s%s" (default $cfg.alertPrefix (index $target "alertPrefix")) $entry.alert -}}{{- end -}}
 {{- $duration := $entry.for -}}{{- if hasKey $override "for" -}}{{- $duration = $override.for -}}{{- end -}}
