@@ -29,6 +29,9 @@ tests:
       - notMatchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'other-app" \}\}\{\{ \$podOrg'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'dashboard_url \}\}\{\{ \$podOrg := ""'
   - it: podDashboard off renders no append
     template: templates/addon.yaml
     set:
