@@ -608,6 +608,16 @@ There is no `prepare-command` because executing caller-provided shell inside the
 The checks catch unpinned selectors, missing namespace labels, and promtool failures.
 They render the chart from the pinned checkout, validate scope, and run promtool rule checks and optional rule tests.
 
+## Slack Metrics link verification
+
+Invariant: the Metrics link's query returns the series that fired the alert. `files/tests/test-rules.sh` (run by CI) enforces it in three layers:
+
+- Every catalogue rule (by catalogue id and severity) must have a firing fixture in a `*.test.yaml`; `explore-fixtures.go` adds a `promql_expr_test` to each, requiring the rule's `explore_expr` and its `ALERTS{...}` fallback selector to return at least one series at the firing time. A rule with no firing fixture fails the run.
+- `alert-corpus.go` renders the Metrics link for every alert the fixtures fire (catalogue and lgtm-stack) plus the label sets in `alert-label-shapes.yaml`. Each generated matcher must exist on the alert with the same value, `explore_expr` must pass through byte for byte, and only the HPA branch may fall back to the release namespace.
+- `mutation-check.sh` reintroduces known defects (injected namespace, collapsed whitespace, matcher on a missing label, rule without fixture, `explore_expr` matching nothing) and requires each to fail.
+
+To cover a new catalogue rule, add a "fires" test with its series and `exp_alerts` to `catalogue-rules.test.yaml`. To cover another label shape (a kube-prometheus-stack default or a user group), add an entry to `alert-label-shapes.yaml`.
+
 ## Upgrading the Chart
 
 ```sh

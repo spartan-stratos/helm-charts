@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016 # mutation snippets are literal template text.
+# Negative controls: each mutation reintroduces a link defect and test-rules.sh must reject it.
+set -euo pipefail
+export SKIP_MUTATION_CHECK=1
+root=$(git rev-parse --show-toplevel)
+src="$root/charts/spartan-alerts"
+mkdir -p "$root/.compat-tmp"
+work=$(mktemp -d "$root/.compat-tmp/mutation.XXXXXX")
+trap 'rm -rf "$work"; rmdir "$root/.compat-tmp" 2>/dev/null || true' EXIT
+
+fresh() {
+  rm -rf "$work/charts"
+  mkdir -p "$work/charts/lgtm-stack/files/tests"
+  cp -R "$src" "$work/charts/spartan-alerts"
+  cp "$root"/charts/lgtm-stack/files/tests/*.test.yaml "$work/charts/lgtm-stack/files/tests/"
+}
+replace() {
+  local file=$1 old=$2 new=$3 content
+  content=$(<"$file")
+  [[ "$content" == *"$old"* ]] || { echo "mutation target not found in $file: $old" >&2; exit 1; }
+  printf '%s\n' "${content/"$old"/"$new"}" > "$file"
+}
+run() {
+  bash "$work/charts/spartan-alerts/files/tests/test-rules.sh" > "$work/out.txt" 2>&1 && rc=0 || rc=$?
+}
+expect_fail() {
+  local name=$1 needle=$2
+  run
+  [[ $rc -ne 0 ]] || { echo "MUTATION SURVIVED: $name"; tail -5 "$work/out.txt"; exit 1; }
+  grep -qF -- "$needle" "$work/out.txt" || { echo "MUTATION FAILED FOR THE WRONG REASON: $name (wanted: $needle)"; tail -8 "$work/out.txt"; exit 1; }
+  echo "mutation rejected: $name (exit $rc)"
+  grep -F -m1 -- "$needle" "$work/out.txt" | cut -c1-240
+}
+
+fresh
+run
+[[ $rc -eq 0 ]] || { echo "unmutated control failed (exit $rc)"; tail -8 "$work/out.txt"; exit 1; }
+echo "control: unmutated copy passes (exit 0)"
+
+tmpl="$work/charts/spartan-alerts/files/slack-explore.tmpl"
+
+fresh
+replace "$tmpl" '{{- if .Labels.namespace -}}{{- $sel = printf "%s,namespace=%q" $sel .Labels.namespace -}}{{- end -}}' '{{- $sel = printf "%s,namespace=%q" $sel $ns -}}'
+expect_fail 'namespace injected for a namespace-less alert' 'on a label the alert lacks'
+
+fresh
+replace "$tmpl" '{{- $queries = printf $q "A" .Annotations.explore_expr -}}' '{{- $queries = printf $q "A" (reReplaceAll "\\s+" " " .Annotations.explore_expr) -}}'
+expect_fail 'explore_expr whitespace collapsed' 'explore_expr altered'
+
+fresh
+replace "$tmpl" '{{- $queries = printf $q "A" (printf "ALERTS{%s}" $sel) -}}' '{{- $sel = printf "%s,pod=%q" $sel (or .Labels.pod "") -}}{{- $queries = printf $q "A" (printf "ALERTS{%s}" $sel) -}}'
+expect_fail 'matcher on a label the alert lacks' 'on a label the alert lacks'
+
+fresh
+yq -i 'del(.tests[] | select(.name == "Http5xx fires just beyond threshold"))' "$work/charts/spartan-alerts/files/tests/catalogue-rules.test.yaml"
+expect_fail 'catalogue rule without a firing fixture' 'without a firing fixture'
+
+fresh
+replace "$work/charts/spartan-alerts/templates/catalogue-rules.yaml" '"explore_expr" $texts.expr' '"explore_expr" (print $texts.expr " and on() vector(0) < 0")'
+expect_fail 'explore_expr that returns no series' 'clamp_max(count('
+echo "PASS mutation check: every mutation was rejected"

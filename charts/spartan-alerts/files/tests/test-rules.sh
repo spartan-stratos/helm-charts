@@ -21,3 +21,4 @@ cd "$tmp"
 "${PROMTOOL:-promtool}" test rules catalogue-workloads-rules.test.yaml
 "${PROMTOOL:-promtool}" check rules rds-derived-rules.yaml
 "${PROMTOOL:-promtool}" test rules rds-derived-rules.test.yaml
+[[ -n "${SKIP_MUTATION_CHECK:-}" ]] || bash "$here/mutation-check.sh"
