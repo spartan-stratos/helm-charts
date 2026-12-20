@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+here=$PWD
 bash test-slack-links.sh
 root=$(git rev-parse --show-toplevel)
 mkdir -p "$root/.compat-tmp"
@@ -12,6 +13,7 @@ yq '.tests |= map(select(.name | test("^Workloads ") | not))' catalogue-rules.te
 yq '.rule_files = ["catalogue-workloads-rules.yaml"] | .tests |= map(select(.name | test("^Workloads ")))' catalogue-rules.test.yaml > "$tmp/catalogue-workloads-rules.test.yaml"
 helm template t ../.. -f rds-derived-values.yaml -s templates/catalogue-rules.yaml | yq '.spec' > "$tmp/rds-derived-rules.yaml"
 cp rds-derived-rules.test.yaml "$tmp/rds-derived-rules.test.yaml"
+(cd "$tmp" && go run "$here/explore-fixtures.go" catalogue-rules.yaml catalogue-rules.test.yaml catalogue-workloads-rules.yaml catalogue-workloads-rules.test.yaml rds-derived-rules.yaml rds-derived-rules.test.yaml)
 cd "$tmp"
 "${PROMTOOL:-promtool}" check rules catalogue-rules.yaml
 "${PROMTOOL:-promtool}" check rules catalogue-workloads-rules.yaml
