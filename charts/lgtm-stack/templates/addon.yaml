@@ -108,7 +108,7 @@ data:
 {{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "\n" "" | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}
 {{- $m = replace "__SLACK_EXPLORE_LINKS__" $links $m }}
 {{- if $podDashLookup }}
-{{- $podDashLookup = printf "{{ $podOrg := \"\" }}%s{{ if and $podOrg (contains \"6581e46e4e5c7ba40a07646395ef7b23\" .Annotations.dashboard_url) }}&orgId={{ $podOrg }}{{ end }}" $podDashLookup }}
+{{- $podDashLookup = printf "{{ $podOrg := \"\" }}%s{{ if and $podOrg (match \"6581e46e4e5c7ba40a07646395ef7b23\" .Annotations.dashboard_url) }}&orgId={{ $podOrg }}{{ end }}" $podDashLookup }}
 {{- end }}
 {{- $m = replace "__SLACK_POD_DASH_ORG__" $podDashLookup $m }}
 {{- $names := dict }}

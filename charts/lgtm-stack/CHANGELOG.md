@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.46.2 (2026-12-20)
+
+### Features
+
+* New `tenants[].grafana.podDashboard` (needs `grafana.orgId`). The Slack Dashboard link of that tenant's pod alerts now carries `&orgId=<tenant org>`, so it opens the pod dashboard in the tenant org. Other tenants are unchanged.
+
 ## 0.46.1 (2026-12-20)
 
 ### Bug Fixes
