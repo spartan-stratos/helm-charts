@@ -59,4 +59,13 @@ expect_fail 'catalogue rule without a firing fixture' 'without a firing fixture'
 fresh
 replace "$work/charts/spartan-alerts/templates/catalogue-rules.yaml" '"explore_expr" $texts.expr' '"explore_expr" (print $texts.expr " and on() vector(0) < 0")'
 expect_fail 'explore_expr that returns no series' 'clamp_max(count('
+fresh
+t="$work/charts/spartan-alerts/files/tests"
+yq -i 'del(.catalogue.workloads[].alertPrefix)' "$t/catalogue-workloads-values.yaml"
+yq -i '(.tests[] | select(.name == "Workloads alpha fires beta silent") | .alert_rule_test) |= [.[0] | .alertname = "OomKilled"]' "$t/catalogue-rules.test.yaml"
+run
+[[ $rc -eq 0 ]] || { echo "same-name workload control failed (exit $rc)"; tail -8 "$work/out.txt"; exit 1; }
+echo "control: same-name workload copies pass (exit 0)"
+replace "$t/explore-fixtures.go" 'return name + "/" + labels["workload"]' 'return name'
+expect_fail 'explore expression keyed by alert name only' 'clamp_max(count('
 echo "PASS mutation check: every mutation was rejected"

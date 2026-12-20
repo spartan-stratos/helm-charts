@@ -37,6 +37,11 @@ func yqJSON(path string, v any) {
 func ruleKey(labels map[string]string) string {
 	return labels["catalogue_id"] + "/" + labels["severity"]
 }
+
+// Workload copies of a rule can share its name but not its pod selector, so the expression is looked up per workload.
+func exprKey(name string, labels map[string]string) string {
+	return name + "/" + labels["workload"]
+}
 func selector(name string, labels map[string]string) string {
 	sel := "alertname=" + strconv.Quote(name)
 	if v := labels["namespace"]; v != "" {
@@ -70,7 +75,7 @@ func main() {
 					continue
 				}
 				rendered[ruleKey(r.Labels)] = true
-				exprs[r.Alert] = r.Annotations["explore_expr"]
+				exprs[exprKey(r.Alert, r.Labels)] = r.Annotations["explore_expr"]
 			}
 		}
 		var tf map[string]any
@@ -83,18 +88,18 @@ func main() {
 				art := a.(map[string]any)
 				name, _ := art["alertname"].(string)
 				for _, e := range asList(art["exp_alerts"]) {
-					expr, known := exprs[name]
-					if !known {
-						fail("fixture fires %q, which is not a rendered rule in %s", name, args[i])
-					}
-					if expr == "" {
-						fail("%s carries no explore_expr annotation", name)
-					}
 					labels := map[string]string{}
 					if m, ok := e.(map[string]any)["exp_labels"].(map[string]any); ok {
 						for k, v := range m {
 							labels[k], _ = v.(string)
 						}
+					}
+					expr, known := exprs[exprKey(name, labels)]
+					if !known {
+						fail("fixture fires %q (workload %q), which is not a rendered rule in %s", name, labels["workload"], args[i])
+					}
+					if expr == "" {
+						fail("%s carries no explore_expr annotation", name)
 					}
 					at, _ := art["eval_time"].(string)
 					added = append(added, anySample(expr, at), anySample(selector(name, labels), at))
