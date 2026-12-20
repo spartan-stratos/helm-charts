@@ -1,0 +1,17 @@
+# Label sets of alerts that no chart fixture fires: kube-prometheus-stack defaults and user-group rules.
+shapes:
+- {name: kps watchdog, labels: {alertname: Watchdog, severity: none}}
+- {name: kps node alert has no namespace, labels: {alertname: NodeFilesystemSpaceFillingUp, device: /dev/xvda1, fstype: ext4, instance: "10.0.0.1:9100", job: node-exporter, mountpoint: /, severity: warning}}
+- {name: kps node condition, labels: {alertname: KubeNodeNotReady, node: ip-10-0-0-1, job: kube-state-metrics, service: kube-prometheus-stack-kube-state-metrics, severity: warning}}
+- {name: kps pod alert, labels: {alertname: KubePodCrashLooping, namespace: acme, pod: web-1, container: web, service: kube-prometheus-stack-kube-state-metrics, severity: warning}}
+- {name: kps target down, labels: {alertname: TargetDown, job: kubelet, namespace: kube-system, service: kube-prometheus-stack-kubelet, severity: warning}}
+- {name: kps scheduler has no namespace or service, labels: {alertname: KubeSchedulerDown, severity: critical}}
+- {name: kps hpa with namespace, labels: {alertname: KubeHpaMaxedOut, horizontalpodautoscaler: web, namespace: other, service: kube-prometheus-stack-kube-state-metrics, severity: warning}}
+- {name: kps hpa without namespace, labels: {alertname: KubeHpaMaxedOut, horizontalpodautoscaler: web, severity: warning}}
+- {name: user service alert has no namespace, labels: {alertname: ServiceErrorRateHigh, service: payments, tenant: acme, severity: critical}}
+- {name: user namespace and service, labels: {alertname: QueueBacklog, namespace: acme, service: payments, severity: warning}}
+- {name: label values with quotes backslash and spaces, labels: {alertname: OddValues, namespace: "ac me", service: "pay \"ments\"  v2\\x", severity: warning}}
+- {name: unicode and newline in a label, labels: {alertname: Unicode, service: "caf\u00e9\nline", severity: info}}
+- name: explore_expr keeps quoted whitespace and newlines
+  labels: {alertname: CustomExpr, namespace: acme, severity: warning}
+  annotations: {explore_expr: "sum by (le) (rate(x{region=\"us  east\",path=~\"/a\\\\.b\"}[5m]))\n  / on() group_left sum(y{kind=\"two  spaces\"}) > 0.5"}
