@@ -95,14 +95,15 @@
 {{- $formatted := printf "%.10f" $number | trimSuffix "0000000000" | trimSuffix "." -}}
 {{- if contains "." $formatted -}}{{- $formatted = regexReplaceAll "0+$" $formatted "" -}}{{- end -}}
 {{- $tokens := dict "${NAMESPACE}" $.Release.Namespace "${THRESHOLD}" $formatted "${CONTAINER}" $target.container "${POD_SELECTOR}" (printf "pod=~%s" ($target.podRegex | quote)) "${WORKLOAD}" $target.name "${HTTP_SELECTOR}" (default (printf "namespace=%s,service_name=%s" ($.Release.Namespace | quote) ($.Values.service.name | quote)) $httpSelector) "${TAG_PROJECT}" (default $.Values.service.name $tagProject) "${SERVICE_SHORT}" (include "spartan-alerts.short" $) -}}
-{{- $texts := dict "expr" $entry.expr "summary" $entry.summary "description" $entry.description -}}
+{{- $texts := dict "expr" $entry.expr "summary" $entry.summary "description" $entry.description "dashboard" (default "" $entry.dashboard) -}}
 {{- $_ := set $tokens "${SERVICE_NAME}" (default $.Values.service.name $serviceName) -}}
 {{- $_ := set $tokens "${JOB_REGEX}" $cfg.migration.jobRegex -}}
 {{- range $field, $text := $texts -}}
 {{- range $token, $value := $tokens -}}{{- $text = replace $token $value $text -}}{{- end -}}
 {{- $_ := set $texts $field $text -}}
 {{- end -}}
-{{- $annotations := dict "summary" $texts.summary "description" $texts.description -}}
+{{- $annotations := dict "summary" $texts.summary "description" $texts.description "explore_expr" (regexReplaceAll "\\s+" $texts.expr " " | trim) -}}
+{{- if $texts.dashboard -}}{{- $_ := set $annotations "dashboard_url" $texts.dashboard -}}{{- end -}}
 {{- if $cfg.runbookUrl -}}{{- $_ := set $annotations "runbook_url" $cfg.runbookUrl -}}{{- end -}}
 {{- $name := $entry.alert -}}
 {{- if $entry.prefixable -}}{{- $name = printf "%s%s" (default $cfg.alertPrefix (index $target "alertPrefix")) $entry.alert -}}{{- end -}}

@@ -364,7 +364,7 @@ Consumer `groups` remain independent.
 | `migration.jobRegex` | `.*migrat.*` | Migration Job name regex. |
 | `httpSelector` | `""` | Raw PromQL label matchers. Empty uses `namespace="<release namespace>",service_name="<service.name>"`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
 | `tagProject` | `""` | RDS and ElastiCache `tag_Project` selector. Empty uses `service.name`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
-| `runbookUrl` | `""` | Optional `runbook_url` annotation on every catalogue rule. |
+| `runbookUrl` | `""` | Optional `runbook_url` annotation on every catalogue rule. Every rule also gets an `explore_expr` annotation (its expression) that feeds the Slack Metrics link. |
 | `sources` | `{kubeState: true, cadvisor: true, http: true, probe: true, rds: false, elasticache: false, durable: false, otelJvm: false, otelDbPool: false, migration: false}` | Render a rule only when all its sources are enabled. |
 | `rds.storageWarningBytes` | `0` | Free storage warning threshold in bytes. Zero omits the rule. |
 | `rds.storageCriticalBytes` | `0` | Free storage critical threshold in bytes. Zero omits the rule. |

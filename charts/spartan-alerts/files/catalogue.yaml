@@ -80,6 +80,7 @@ rules:
     max by (pod) (increase(kube_pod_container_status_restarts_total{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}}[10m])) > ${THRESHOLD}
   summary: "${SERVICE_SHORT} pod {{ $labels.pod }} restarted"
   description: "The app container restarted in the last 10 minutes (crash or out-of-memory kill). Read the previous container's logs with kubectl -n ${NAMESPACE} logs {{ $labels.pod }} --previous."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
 - alert: PodStuckWaiting
   prefixable: true
   perWorkload: true
@@ -94,6 +95,7 @@ rules:
     max by (pod) (max_over_time(kube_pod_container_status_waiting_reason{namespace="${NAMESPACE}",${POD_SELECTOR},container="${CONTAINER}",reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull"}[3m])) == ${THRESHOLD}
   summary: "${SERVICE_SHORT} pod {{ $labels.pod }} is crash-looping or cannot pull its image"
   description: "A container has been in CrashLoopBackOff or an image pull error for 5 minutes, so the pod will not become ready. Run kubectl -n ${NAMESPACE} describe pod {{ $labels.pod }} for the event and image or crash cause."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
 - alert: PodFailed
   prefixable: true
   perWorkload: true
@@ -109,6 +111,7 @@ rules:
     unless on(pod) kube_pod_status_reason{namespace="${NAMESPACE}",${POD_SELECTOR},reason="Evicted"} == 1
   summary: "${SERVICE_SHORT} pod {{ $labels.pod }} failed"
   description: "The pod has been Failed for 5 minutes. Describe the pod and check its container logs."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
 - alert: NoReadyPods
   prefixable: true
   perWorkload: true
@@ -123,6 +126,7 @@ rules:
     (sum(kube_pod_status_phase{namespace="${NAMESPACE}",${POD_SELECTOR},phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}))) == ${THRESHOLD}
   summary: "${SERVICE_SHORT} has no running pods"
   description: "No pod has been Running for 5 minutes. Check kubectl -n ${NAMESPACE} get pods and describe the newest pod for the scheduling or image error."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}'
 - alert: MemoryNearLimit
   prefixable: true
   perWorkload: true
@@ -138,6 +142,7 @@ rules:
     / on(pod, container) max by (pod, container) (container_spec_memory_limit_bytes{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}} > 0) > ${THRESHOLD}
   summary: "${SERVICE_SHORT} pod {{ $labels.pod }} memory above ${THRESHOLD} of its limit"
   description: "Working-set memory stayed above ${THRESHOLD} of the container limit for 5 minutes (configured threshold), so an out-of-memory kill is near. Check for growth in heap or off-heap use before raising the limit."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
 - alert: CpuHigh
   prefixable: true
   perWorkload: true
@@ -154,6 +159,7 @@ rules:
     / on(pod, container) max by (pod, container) (kube_pod_container_resource_limits{namespace="${NAMESPACE}",resource="cpu",container="${CONTAINER}",${POD_SELECTOR}} > 0) > ${THRESHOLD}
   summary: "${SERVICE_SHORT} pod {{ $labels.pod }} CPU above ${THRESHOLD} of its limit"
   description: "CPU use stayed above ${THRESHOLD} of the container limit for 5 minutes (configured threshold). Check for a load spike or a busy loop before raising the limit."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
 - alert: CpuThrottled
   prefixable: true
   perWorkload: true
@@ -169,6 +175,7 @@ rules:
     / sum by (pod, container) (increase(container_cpu_cfs_periods_total{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}}[15m])) > ${THRESHOLD}
   summary: "${SERVICE_SHORT} pod {{ $labels.pod }} CPU throttled above ${THRESHOLD} of periods"
   description: "The kernel throttled the container above ${THRESHOLD} of scheduling periods for 15 minutes, so requests slow down even when CPU use looks low. Raise the CPU limit or reduce load."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
 - alert: OomKilled
   prefixable: true
   perWorkload: true
@@ -183,6 +190,7 @@ rules:
     max by (pod, container) (increase(container_oom_events_total{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}}[10m])) > ${THRESHOLD}
   summary: "${SERVICE_SHORT} pod {{ $labels.pod }} was out-of-memory killed"
   description: "The kernel killed a process in the app container for exceeding its memory limit in the last 10 minutes. Check heap and off-heap growth, then the memory limit."
+  dashboard: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
 - alert: HttpP95Slow
   prefixable: true
   catalogueId: http-p95-slow

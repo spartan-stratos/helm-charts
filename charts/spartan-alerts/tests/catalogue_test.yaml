@@ -61,6 +61,23 @@ tests:
   - matchRegex:
       path: spec.groups[0].rules[3].expr
       pattern: '^\(sum\(kube_pod_status_phase\{.*phase="Running"\}\) or \(vector\(0\) and on\(\) count\(kube_pod_status_phase\{namespace="alerts-test"\}\)\)\) == 0$'
+- it: every rule exposes its own expression as explore_expr
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[3].annotations.explore_expr
+      value: '(sum(kube_pod_status_phase{namespace="alerts-test",pod=~"app-.+",phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="alerts-test"}))) == 0'
+  - matchRegex:
+      path: spec.groups[0].rules[8].annotations.explore_expr
+      pattern: '^histogram_quantile\(0.95, .*> 1$'
+- it: pod-level rules link a dashboard and others do not
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[0].annotations.dashboard_url
+      value: '/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=alerts-test&var-pod={{ $labels.pod }}'
+  - exists:
+      path: spec.groups[0].rules[3].annotations.dashboard_url
+  - notExists:
+      path: spec.groups[0].rules[8].annotations.dashboard_url
 - it: rejects an empty severity override
   set:
     catalogue.overrides.Http5xx.severity: ""

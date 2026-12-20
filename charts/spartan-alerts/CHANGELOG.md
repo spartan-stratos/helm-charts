@@ -2,6 +2,13 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.15.2 (2026-12-20)
+
+### Features
+
+* Every Slack alert links to its source metric in Explore. Catalogue rules carry an `explore_expr` annotation (their own expression); HPA alerts show current, desired and max replicas; other alerts fall back to `ALERTS{alertname,namespace}`.
+* Pod-level catalogue rules set `dashboard_url` to the pod resources dashboard. A catalogue entry can set `dashboard` to do the same.
+
 ## 0.15.1 (2026-12-20)
 
 ### Bug Fixes
