@@ -76,7 +76,7 @@ func configs(raw []byte) []Config {
 	return result
 }
 func execute(source string, data Data) string {
-	t, err := template.New("slack").Funcs(template.FuncMap{"toUpper": strings.ToUpper, "urlquery": template.URLQueryEscaper, "match": regexp.MatchString}).Parse(source)
+	t, err := template.New("slack").Funcs(template.FuncMap{"toUpper": strings.ToUpper, "urlquery": template.URLQueryEscaper, "match": regexp.MatchString, "reReplaceAll": func(pattern, repl, text string) string { return regexp.MustCompile(pattern).ReplaceAllString(text, repl) }}).Parse(source)
 	must(err)
 	var out bytes.Buffer
 	must(t.Execute(&out, data))
@@ -208,6 +208,7 @@ func main() {
 		out, err := c.CombinedOutput()
 		check(err != nil && strings.Contains(string(out), "grafanaOrgId must be a positive integer"), "invalid org must fail: "+value)
 	}
+	corpusChecks(configs(enabled))
 	start := time.Date(2026, 12, 15, 10, 0, 0, 123000000, time.UTC)
 	a := Alert{"firing", map[string]string{"service": "service-example"}, map[string]string{"summary": "example", "description": "example", "runbook_url": "https://example.test/runbook", "dashboard_url": "/d/example"}, start, start.Add(time.Hour)}
 	resolved := a
