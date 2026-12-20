@@ -32,6 +32,8 @@ for fixture in "$base"/files/tests/*values*.yaml; do
   diff -u "$tmp/base.json" "$tmp/current.json"
   helm template compatibility "$base" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/alertmanager.yaml > "$tmp/base-alertmanager.yaml"
   helm template compatibility "$chart" --namespace example-dev -f "$chart/files/tests/$name" --set grafanaOrgId=7 -s templates/alertmanager.yaml > "$tmp/current-alertmanager.yaml"
+  # Known intended change vs base: the pod log filter matches either pod label.
+  sed -i.bak 's/| k8s_pod_name=%q" \("[^"]*"\) \.Labels\.pod/| pod=%q or k8s_pod_name=%q" \1 .Labels.pod .Labels.pod/' "$tmp/base-alertmanager.yaml"
   diff -u "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   echo "PASS existing fixture: $name"
   count=$((count + 1))

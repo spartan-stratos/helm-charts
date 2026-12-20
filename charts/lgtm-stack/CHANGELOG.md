@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.46.1 (2026-12-20)
+
+### Bug Fixes
+
+* Tenant pod Logs links matched no lines in orgs that label the pod `pod`. The pod filter now matches `pod` or `k8s_pod_name`. Platform org links are unchanged.
+
 ## 0.46.0 (2026-12-18)
 
 ### Features

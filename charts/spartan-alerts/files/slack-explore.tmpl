@@ -8,7 +8,7 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 {{- if match "kube-state-metrics-" .Labels.pod -}}
 {{- $query = printf "{service_name=~\".+\"} | k8s_namespace_name=%q" "${NAMESPACE}" -}}
 {{- else -}}
-{{- $query = printf "{service_name=~\".+\"} | k8s_namespace_name=%q | k8s_pod_name=%q" "${NAMESPACE}" .Labels.pod -}}
+{{- $query = printf "{service_name=~\".+\"} | k8s_namespace_name=%q | pod=%q or k8s_pod_name=%q" "${NAMESPACE}" .Labels.pod .Labels.pod -}}
 {{- end -}}
 {{- end -}}
 {{- $from := printf "%d" (.StartsAt.Add -900000000000).UnixMilli -}}

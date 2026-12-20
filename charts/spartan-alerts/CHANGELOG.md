@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.15.3 (2026-12-20)
+
+### Bug Fixes
+
+* Pod Logs links matched no lines in orgs that label the pod `pod`. The pod filter now matches `pod` or `k8s_pod_name`.
+
 ## 0.15.2 (2026-12-20)
 
 ### Features
