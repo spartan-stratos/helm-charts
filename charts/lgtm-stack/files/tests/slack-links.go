@@ -77,6 +77,7 @@ func execute(source string, value any) string {
 	t, err := template.New("slack").Option("missingkey=zero").Funcs(template.FuncMap{
 		"urlquery": template.URLQueryEscaper, "toUpper": strings.ToUpper,
 		"match": regexp.MatchString,
+		"reReplaceAll": func(pattern, repl, text string) string { return regexp.MustCompile(pattern).ReplaceAllString(text, repl) },
 	}).Parse(source)
 	require(err == nil, "parse template: %v", err)
 	var result bytes.Buffer
@@ -232,13 +233,14 @@ func checkHpaLinks(config slackConfig) {
 		require(execute(config.TitleLink, d) == execute(baseline.TitleLink, d), "non-HPA title changed: %v", labels)
 		require(execute(config.Text, d) == execute(baseline.Text, d), "non-HPA text changed: %v", labels)
 	}
-	for _, fixture := range []struct{ namespace, org string }{
-		{namespace: "acme", org: "7"},
-		{namespace: "tenant-rules", org: "1"},
+	for _, fixture := range []struct{ namespace, org, hpa string }{
+		{namespace: "acme", org: "7", hpa: "svc-worker"},
+		{namespace: "tenant-rules", org: "1", hpa: "svc-worker"},
+		{namespace: "acme", org: "7", hpa: "keda-hpa-svc-worker"},
 	} {
 		d := data{Status: "firing", CommonLabels: map[string]string{"alertname": "KubeHpaMaxedOut"}, Alerts: alerts{{
 			Status: "firing", StartsAt: start, Annotations: map[string]string{},
-			Labels: map[string]string{"alertname": "KubeHpaMaxedOut", "namespace": fixture.namespace, "horizontalpodautoscaler": "svc-worker", "pod": "kube-state-metrics-abc-xyz", "job": "kube-state-metrics"},
+			Labels: map[string]string{"alertname": "KubeHpaMaxedOut", "namespace": fixture.namespace, "horizontalpodautoscaler": fixture.hpa, "pod": "kube-state-metrics-abc-xyz", "job": "kube-state-metrics"},
 		}}}
 		text := execute(config.Text, d)
 		links := map[string]string{}
@@ -259,7 +261,7 @@ func checkHpaLinks(config slackConfig) {
 				require(p.Datasource == "prometheus" && len(p.Queries) == 4, "wrong HPA metrics pane: %+v", p)
 				for i, metric := range []string{"status_current_replicas", "status_desired_replicas", "spec_max_replicas", "spec_min_replicas"} {
 					q := p.Queries[i]
-					want := fmt.Sprintf(`kube_horizontalpodautoscaler_%s{horizontalpodautoscaler="svc-worker",namespace=%q}`, metric, fixture.namespace)
+					want := fmt.Sprintf(`kube_horizontalpodautoscaler_%s{horizontalpodautoscaler=%q,namespace=%q}`, metric, fixture.hpa, fixture.namespace)
 					require(q.Expr == want && q.RefID == []string{"A", "B", "C", "D"}[i] && q.Datasource.Type == "prometheus" && q.Datasource.UID == "prometheus" && q.QueryType == "range", "wrong HPA metric: %+v, want %s", q, want)
 				}
 			} else {
@@ -282,7 +284,7 @@ func checkHpaLinks(config slackConfig) {
 			fmt.Printf("HPA %s/%s: %s?orgId=%s&schemaVersion=1&panes=%s\n", fixture.namespace, kind, u.Scheme+"://"+u.Host+u.Path, org, u.Query().Get("panes"))
 		}
 	}
-	fmt.Println("HPA links PASS: 2 namespaces, 5 decoded links, sibling regex guards")
+	fmt.Println("HPA links PASS: 3 fixtures, 8 decoded links, sibling regex guards")
 }
 
 func main() {
