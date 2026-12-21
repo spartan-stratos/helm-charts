@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.47.0 (2026-12-21)
+
+### Features
+
+* Slack alerts with a `horizontalpodautoscaler` label (for example KubeHpaMaxedOut) now link to that HPA's current, desired, min and max replicas and scope the Logs panes to the HPA's own pods, instead of the generic namespace dashboard and namespace-wide logs. Other alerts render unchanged.
+
 ## 0.46.2 (2026-12-20)
 
 ### Features
