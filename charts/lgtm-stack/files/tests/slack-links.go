@@ -223,7 +223,7 @@ func checkGroupLinks(config slackConfig, start time.Time, from string) {
 
 func checkHpaLinks(config slackConfig) {
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
-	baseline := loadLive(chart + "/files/tests/slack-live-fixture.json")
+	baseline := loadLive(chart + "/files/tests/slack-pre-hpa-baseline.json")
 	for _, labels := range []map[string]string{
 		{"namespace": "platform", "pod": "example-0"},
 		{"alertname": "KubeNodeNotReady", "node": "node /example", "namespace": "monitoring", "pod": "metrics-0"},
