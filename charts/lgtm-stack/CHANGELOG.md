@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.48.0 (2026-12-21)
+
+### Features
+
+* Add hub alerts for dropped tenant ruler alerts, slow rule groups, stalled evaluations and failed Alertmanager notifications, including the failing integration.
+
 ## 0.47.0 (2026-12-21)
 
 ### Features

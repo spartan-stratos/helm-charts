@@ -92,6 +92,42 @@ spec:
           annotations:
             summary: '{{ $o }} $value {{ $c }} alert send failures in 10m; expected 0.'
             description: 'Tenant {{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} alert rules may be silenced. Check the {{ $o }} $labels.ruler {{ $c }} pod and prom-label-proxy-{{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} pod in {{ .Values.namespace }} first.'
+        - alert: TenantRulerAlertsDropped
+          expr: increase(thanos_alert_sender_alerts_dropped_total{job="thanos-ruler-operated"}[10m]) > 0
+          for: 10m
+          labels:
+            severity: warning
+            namespace: {{ .Values.namespace }}
+          annotations:
+            summary: '{{ $o }} $value {{ $c }} alerts dropped in 10m; expected 0.'
+            description: 'Tenant {{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} alert rules may be silenced. Check the {{ $o }} $labels.ruler {{ $c }} pod and prom-label-proxy-{{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} pod in {{ .Values.namespace }} first.'
+        - alert: TenantRulerRuleGroupSlow
+          expr: prometheus_rule_group_last_duration_seconds{job="thanos-ruler-operated"} > prometheus_rule_group_interval_seconds{job="thanos-ruler-operated"}
+          for: 15m
+          labels:
+            severity: warning
+            namespace: {{ .Values.namespace }}
+          annotations:
+            summary: '{{ $o }} $value {{ $c }} seconds evaluating a rule group; expected no more than its evaluation interval.'
+            description: 'Tenant {{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} alert rules may be silenced. Check the {{ $o }} $labels.ruler {{ $c }} pod and prom-label-proxy-{{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} pod in {{ .Values.namespace }} first.'
+        - alert: TenantRulerEvaluationStalled
+          expr: time() - prometheus_rule_group_last_evaluation_timestamp_seconds{job="thanos-ruler-operated"} > 3 * prometheus_rule_group_interval_seconds{job="thanos-ruler-operated"}
+          for: 5m
+          labels:
+            severity: critical
+            namespace: {{ .Values.namespace }}
+          annotations:
+            summary: '{{ $o }} $value {{ $c }} seconds since the last rule group evaluation; expected no more than 3 evaluation intervals.'
+            description: 'Tenant {{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} alert rules may be silenced. Check the {{ $o }} $labels.ruler {{ $c }} pod and prom-label-proxy-{{ $o }} reReplaceAll "-ruler$" "" $labels.ruler {{ $c }} pod in {{ .Values.namespace }} first.'
+        - alert: AlertmanagerNotificationsFailing
+          expr: increase(alertmanager_notifications_failed_total[10m]) > 0
+          for: 10m
+          labels:
+            severity: warning
+            namespace: {{ .Values.namespace }}
+          annotations:
+            summary: '{{ $o }} $value {{ $c }} notification failures for integration {{ $o }} $labels.integration {{ $c }} in 10m; expected 0.'
+            description: 'The shared Slack channel may be the failing receiver. Check Alertmanager logs in monitoring.'
     - name: lgtm-tenant-telemetry
       rules:
 {{- /* Pin namespace because Loki and Tempo self-metrics carry a native tenant label in monitoring, so a tenant-only selector never goes absent. */}}
