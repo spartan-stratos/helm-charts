@@ -77,6 +77,7 @@ func execute(source string, value any) string {
 	t, err := template.New("slack").Option("missingkey=zero").Funcs(template.FuncMap{
 		"urlquery": template.URLQueryEscaper, "toUpper": strings.ToUpper,
 		"match": regexp.MatchString,
+		"reReplaceAll": func(pattern, repl, text string) string { return regexp.MustCompile(pattern).ReplaceAllString(text, repl) },
 	}).Parse(source)
 	require(err == nil, "parse template: %v", err)
 	var result bytes.Buffer
@@ -221,6 +222,71 @@ func checkGroupLinks(config slackConfig, start time.Time, from string) {
 	require(len(groupLink.FindAllStringSubmatch(six, -1)) == 1, "6-alert group link count")
 }
 
+func checkHpaLinks(config slackConfig) {
+	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	baseline := loadLive(chart + "/files/tests/slack-pre-hpa-baseline.json")
+	for _, labels := range []map[string]string{
+		{"namespace": "platform", "pod": "example-0"},
+		{"alertname": "KubeNodeNotReady", "node": "node /example", "namespace": "monitoring", "pod": "metrics-0"},
+	} {
+		d := data{Status: "firing", CommonLabels: map[string]string{"alertname": "Example"}, Alerts: alerts{{Status: "firing", Labels: labels, Annotations: map[string]string{}, StartsAt: start}}}
+		require(execute(config.TitleLink, d) == execute(baseline.TitleLink, d), "non-HPA title changed: %v", labels)
+		require(execute(config.Text, d) == execute(baseline.Text, d), "non-HPA text changed: %v", labels)
+	}
+	for _, fixture := range []struct{ namespace, org, hpa string }{
+		{namespace: "acme", org: "7", hpa: "svc-worker"},
+		{namespace: "tenant-rules", org: "1", hpa: "svc-worker"},
+		{namespace: "acme", org: "7", hpa: "keda-hpa-svc-worker"},
+	} {
+		d := data{Status: "firing", CommonLabels: map[string]string{"alertname": "KubeHpaMaxedOut"}, Alerts: alerts{{
+			Status: "firing", StartsAt: start, Annotations: map[string]string{},
+			Labels: map[string]string{"alertname": "KubeHpaMaxedOut", "namespace": fixture.namespace, "horizontalpodautoscaler": fixture.hpa, "pod": "kube-state-metrics-abc-xyz", "job": "kube-state-metrics"},
+		}}}
+		text := execute(config.Text, d)
+		links := map[string]string{}
+		for _, link := range linkRe.FindAllStringSubmatch(text, -1) { links[link[2]] = link[1] }
+		require(links["HPA metrics"] == execute(config.TitleLink, d), "HPA title and metrics must agree: %s", text)
+		for _, kind := range []string{"HPA metrics", "Logs", "Logs (main)"} {
+			if kind == "Logs (main)" && fixture.org == "1" { require(links[kind] == "", "unexpected main logs"); continue }
+			u, err := url.Parse(links[kind])
+			require(err == nil && u.Host == "grafana.example.com" && u.Path == "/explore", "missing HPA %s Explore link: %s", kind, text)
+			org := fixture.org
+			if kind == "Logs (main)" { org = "1" }
+			require(u.Query().Get("orgId") == org && u.Query().Get("schemaVersion") == "1", "wrong HPA org/schema: %s", u)
+			var panes map[string]pane
+			require(json.Unmarshal([]byte(u.Query().Get("panes")), &panes) == nil && len(panes) == 1, "invalid HPA panes: %s", u)
+			p := panes["a"]
+			require(p.Range.From == fmt.Sprint(start.Add(-15*time.Minute).UnixMilli()) && p.Range.To == "now", "wrong HPA time range: %+v", p)
+			if kind == "HPA metrics" {
+				require(p.Datasource == "prometheus" && len(p.Queries) == 4, "wrong HPA metrics pane: %+v", p)
+				for i, metric := range []string{"status_current_replicas", "status_desired_replicas", "spec_max_replicas", "spec_min_replicas"} {
+					q := p.Queries[i]
+					want := fmt.Sprintf(`kube_horizontalpodautoscaler_%s{horizontalpodautoscaler=%q,namespace=%q}`, metric, fixture.hpa, fixture.namespace)
+					require(q.Expr == want && q.RefID == []string{"A", "B", "C", "D"}[i] && q.Datasource.Type == "prometheus" && q.Datasource.UID == "prometheus" && q.QueryType == "range", "wrong HPA metric: %+v, want %s", q, want)
+				}
+			} else {
+				wantCount := 2
+				if org != "1" { wantCount = 1 }
+				require(p.Datasource == "loki" && len(p.Queries) == wantCount, "wrong HPA logs pane: %+v", p)
+				for i, q := range p.Queries {
+					selector := fmt.Sprintf(`{service_name=~".+"} | k8s_namespace_name=%q`, fixture.namespace)
+					if org == "1" && i == 0 { selector = fmt.Sprintf(`{namespace=%q}`, fixture.namespace) }
+					want := selector + ` | pod=~"^svc-worker-[a-z0-9]{8,10}-[a-z0-9]{5}$" or k8s_pod_name=~"^svc-worker-[a-z0-9]{8,10}-[a-z0-9]{5}$"`
+					require(q.Expr == want && q.Datasource.Type == "loki" && q.Datasource.UID == "loki" && q.QueryType == "range", "unscoped HPA logs: %+v, want %s", q, want)
+					matches := regexp.MustCompile(`(?:pod|k8s_pod_name)=~"([^"]+)"`).FindAllStringSubmatch(q.Expr, -1)
+					require(len(matches) == 2, "missing HPA pod regexes: %s", q.Expr)
+					for _, match := range matches {
+						r := regexp.MustCompile(match[1])
+						require(r.MatchString("svc-worker-5bc6d7c5c9-abcde") && !r.MatchString("svc-worker-general-5bc6d7c5c9-abcde") && !r.MatchString("other-svc-worker-5bc6d7c5c9-abcde") && !r.MatchString("svc-worker-5bc6d7c5c9-abcde-extra"), "HPA regex admits sibling or rejects workload: %s", match[1])
+					}
+				}
+			}
+			fmt.Printf("HPA %s/%s: %s?orgId=%s&schemaVersion=1&panes=%s\n", fixture.namespace, kind, u.Scheme+"://"+u.Host+u.Path, org, u.Query().Get("panes"))
+		}
+	}
+	fmt.Println("HPA links PASS: 3 fixtures, 8 decoded links, sibling regex guards")
+}
+
 func main() {
 	require(len(os.Args) == 2, "expected chart path argument")
 	chart = os.Args[1]
@@ -244,6 +310,13 @@ func main() {
 	encoded := childValues(values)
 	receivers := slackReceivers(encoded)
 	shared := sharedConfig(receivers)
+	checkHpaLinks(shared)
+	brokenHpa := shared
+	brokenHpa.Text = strings.ReplaceAll(shared.Text, "^%s-[a-z0-9]{8,10}-[a-z0-9]{5}$", "%s-[a-z0-9]{8,10}-[a-z0-9]{5}$")
+	require(brokenHpa.Text != shared.Text, "HPA mutation did not change the rendered template")
+	mustFail("HPA missing pod regex anchor", func() { checkHpaLinks(brokenHpa) })
+	fmt.Println("HPA mutation PASS: missing pod regex anchor rejected; original template unchanged")
+	checkHpaLinks(shared)
 	matrixRules, _ := loadRules(chart)
 	lookups := parseLookup(shared)
 	matrixFixtures := runMatrix(shared, "https://grafana.example.com", lookups, matrixRules, os.Getenv("SLACK_MATRIX") != "")

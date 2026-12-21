@@ -11,6 +11,29 @@ set:
   grafana.sso.provider: keycloak
   grafana.sso.keycloak: { url: https://sso.example.com, realm: example, clientId: grafana }
 tests:
+  - it: HPA links render scoped queries and tenant organization lookup
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      tenants:
+        - { id: acme, port: 4320, namespaces: [example-app], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { viewers: [acme-viewer], orgId: 7 } }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'if eq .Labels.namespace "example-app" \}\}\{\{ \$nsOrg = "7"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'kube_horizontalpodautoscaler_status_current_replicas.*kube_horizontalpodautoscaler_status_desired_replicas.*kube_horizontalpodautoscaler_spec_max_replicas.*kube_horizontalpodautoscaler_spec_min_replicas'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '\^%s-\[a-z0-9\]\{8,10\}-\[a-z0-9\]\{5\}\$'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '\$hpaOrg := "1".*if \$nsOrg.*\$hpaOrg = \$nsOrg'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '\|HPA metrics>'
   - it: podDashboard with orgId appends the tenant org for its namespaces
     template: templates/addon.yaml
     set:
