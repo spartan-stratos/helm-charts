@@ -1,5 +1,6 @@
 rules:
   - alert: LogOutOfMemory
+    logPattern: oom
     expr: 'sum by (service_name) (count_over_time(${SELECTOR} | k8s_namespace_name=${NAMESPACE_QUOTED} |~ ${OOM_PATTERN} [5m])) > 0'
     for: 0m
     severity: critical
@@ -7,6 +8,7 @@ rules:
     summary: 'Memory or stack exhaustion in ${NAMESPACE}'
     description: 'Check the first stack trace and any stack trace loop; review deploys in the last hour and application memory limits.'
   - alert: LogErrorBurst
+    logPattern: error
     expr: 'sum(count_over_time(${SELECTOR} | k8s_namespace_name=${NAMESPACE_QUOTED} |~ ${ERROR_PATTERN} [10m])) > ${ERROR_THRESHOLD}'
     for: 10m
     severity: warning

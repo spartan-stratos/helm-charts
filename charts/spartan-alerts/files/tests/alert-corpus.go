@@ -110,13 +110,45 @@ func corpus() (map[string][]Alert, int) {
 	for _, s := range shapes.Shapes {
 		shaped = append(shaped, Alert{Status: "firing", Labels: text(s.Labels), Annotations: text(s.Annotations)})
 	}
-	sources := map[string][]Alert{"catalogue": catalogue, "lgtm-stack": fixtureAlerts(lgtmFiles, nil), "shapes": shaped}
+	sources := map[string][]Alert{"catalogue": catalogue, "lgtm-stack": fixtureAlerts(lgtmFiles, nil), "shapes": shaped, "log-catalogue": logAlerts()}
 	total := 0
 	for name, alerts := range sources {
 		check(len(alerts) > 0, "empty alert corpus: "+name)
 		total += len(alerts)
 	}
 	return sources, total
+}
+
+func logAlerts() []Alert {
+	raw := command(nil, "helm", "template", "t", "charts/spartan-alerts", "--namespace", "acme", "-f", testsDir+"log-rules-values.yaml", "-s", "templates/log-catalogue-rules.yaml")
+	var rendered struct{ Data map[string]string }
+	must(json.Unmarshal(command(raw, "yq", "-o=json", "."), &rendered))
+	var rules struct {
+		Groups []struct {
+			Rules []struct {
+				Alert, Expr         string
+				Labels, Annotations map[string]string
+			}
+		}
+	}
+	must(json.Unmarshal(command([]byte(rendered.Data["log-catalogue.yaml"]), "yq", "-o=json", "."), &rules))
+	want := map[string]string{"LogErrorBurst": `(?i)(\bERROR\b|"acme"|Exception)`, "LogOutOfMemory": `OutOfMemoryError|StackOverflowError`}
+	var alerts []Alert
+	filtered := 0
+	for _, g := range rules.Groups {
+		for _, r := range g.Rules {
+			pattern := r.Annotations["explore_log_filter"]
+			check(pattern == want[r.Alert], "log annotation differs from expanded raw pattern: "+r.Alert)
+			if pattern != "" {
+				filtered++
+				check(strings.Contains(r.Expr, "|~ "+strconv.Quote(pattern)+" ["), "log annotation differs from rule pattern")
+			}
+			r.Labels["alertname"] = r.Alert
+			alerts = append(alerts, Alert{Status: "firing", Labels: r.Labels, Annotations: r.Annotations})
+		}
+	}
+	check(filtered == 2 && len(alerts) == 5, "expected exactly two pattern annotations among five log rules")
+	return alerts
 }
 
 func queryMatchers(expr string) (keys, values, ops []string) {
@@ -183,6 +215,12 @@ func corpusChecks(configs []Config) {
 				links := regexp.MustCompile(`<([^<>]+)\|Metrics>`).FindAllStringSubmatch(execute(c.Text, Data{"firing", Alerts{a}, map[string]string{"alertname": "Example"}}), -1)
 				check(len(links) == 1, who+": expected one Metrics link")
 				corpusMetrics(links[0][1], a, who)
+				logs := regexp.MustCompile(`<([^<>]+)\|Logs>`).FindAllStringSubmatch(execute(c.Text, Data{"firing", Alerts{a}, map[string]string{"alertname": "Example"}}), -1)
+				check(len(logs) == 1, who+": expected one Logs link")
+				link(logs[0][1], a, "loki")
+				if name == "log-catalogue" && a.Labels["alertname"] == "LogErrorBurst" {
+					fmt.Println("LogErrorBurst Logs link: " + logs[0][1])
+				}
 			}
 		}
 		summary = append(summary, fmt.Sprintf("%s=%d", name, len(sources[name])))

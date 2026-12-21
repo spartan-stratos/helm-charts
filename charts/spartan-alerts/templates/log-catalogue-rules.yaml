@@ -59,6 +59,8 @@
 {{- $expr := $entry.expr -}}
 {{- range $token, $value := $texts -}}{{- $expr = replace $token $value $expr -}}{{- end -}}
 {{- $annotations := dict "summary" (replace "${NAMESPACE}" $.Release.Namespace $entry.summary) "description" $entry.description -}}
+{{- if eq (default "" $entry.logPattern) "error" -}}{{- $_ := set $annotations "explore_log_filter" $error -}}{{- end -}}
+{{- if eq (default "" $entry.logPattern) "oom" -}}{{- $_ := set $annotations "explore_log_filter" $oom -}}{{- end -}}
 {{- if $.Values.catalogue.runbookUrl -}}{{- $_ := set $annotations "runbook_url" (include "spartan-alerts.expand" (dict "text" $.Values.catalogue.runbookUrl "tokens" $tokens "field" "catalogue.runbookUrl")) -}}{{- end -}}
 {{- $rules = append $rules (dict "alert" $name "expr" $expr "for" $entry.for "labels" (dict "namespace" $.Release.Namespace "severity" $entry.severity "tier" (default $entry.tier $override.tier)) "annotations" $annotations) -}}
 {{- end -}}
