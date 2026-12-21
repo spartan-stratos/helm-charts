@@ -138,7 +138,55 @@ tests:
           value: monitoring
       - lengthEqual:
           path: spec.groups[0].rules
-          count: 3
+          count: 7
+      - equal:
+          path: spec.groups[0].rules[3].alert
+          value: TenantRulerAlertsDropped
+      - equal:
+          path: spec.groups[0].rules[3].expr
+          value: increase(thanos_alert_sender_alerts_dropped_total{job="thanos-ruler-operated"}[10m]) > 0
+      - equal:
+          path: spec.groups[0].rules[3].for
+          value: 10m
+      - equal:
+          path: spec.groups[0].rules[3].labels
+          value: { severity: warning, namespace: monitoring }
+      - equal:
+          path: spec.groups[0].rules[4].alert
+          value: TenantRulerRuleGroupSlow
+      - equal:
+          path: spec.groups[0].rules[4].expr
+          value: prometheus_rule_group_last_duration_seconds{job="thanos-ruler-operated"} > prometheus_rule_group_interval_seconds{job="thanos-ruler-operated"}
+      - equal:
+          path: spec.groups[0].rules[4].for
+          value: 15m
+      - equal:
+          path: spec.groups[0].rules[4].labels
+          value: { severity: warning, namespace: monitoring }
+      - equal:
+          path: spec.groups[0].rules[5].alert
+          value: TenantRulerEvaluationStalled
+      - equal:
+          path: spec.groups[0].rules[5].expr
+          value: time() - prometheus_rule_group_last_evaluation_timestamp_seconds{job="thanos-ruler-operated"} > 3 * prometheus_rule_group_interval_seconds{job="thanos-ruler-operated"}
+      - equal:
+          path: spec.groups[0].rules[5].for
+          value: 5m
+      - equal:
+          path: spec.groups[0].rules[5].labels
+          value: { severity: critical, namespace: monitoring }
+      - equal:
+          path: spec.groups[0].rules[6].alert
+          value: AlertmanagerNotificationsFailing
+      - equal:
+          path: spec.groups[0].rules[6].expr
+          value: increase(alertmanager_notifications_failed_total[10m]) > 0
+      - equal:
+          path: spec.groups[0].rules[6].for
+          value: 10m
+      - equal:
+          path: spec.groups[0].rules[6].labels
+          value: { severity: warning, namespace: monitoring }
       - equal:
           path: spec.groups[0].rules[0].alert
           value: TenantRulerDown
@@ -183,7 +231,7 @@ tests:
           count: 4
       - lengthEqual:
           path: spec.groups[0].rules
-          count: 4
+          count: 8
         documentSelector:
           path: kind
           value: PrometheusRule
