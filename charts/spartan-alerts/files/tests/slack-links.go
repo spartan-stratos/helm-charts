@@ -76,7 +76,9 @@ func configs(raw []byte) []Config {
 	return result
 }
 func execute(source string, data Data) string {
-	t, err := template.New("slack").Funcs(template.FuncMap{"toUpper": strings.ToUpper, "urlquery": template.URLQueryEscaper, "match": regexp.MatchString, "reReplaceAll": func(pattern, repl, text string) string { return regexp.MustCompile(pattern).ReplaceAllString(text, repl) }}).Parse(source)
+	t, err := template.New("slack").Funcs(template.FuncMap{"toUpper": strings.ToUpper, "urlquery": template.URLQueryEscaper, "match": regexp.MatchString, "reReplaceAll": func(pattern, repl, text string) string {
+		return regexp.MustCompile(pattern).ReplaceAllString(text, repl)
+	}}).Parse(source)
 	must(err)
 	var out bytes.Buffer
 	must(t.Execute(&out, data))
@@ -116,7 +118,14 @@ func link(raw string, a Alert, kind string) {
 		} else if a.Labels["pod"] != "" {
 			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q | pod=%q or k8s_pod_name=%q", "acme", a.Labels["pod"], a.Labels["pod"])
 		}
+		if pattern := a.Annotations["explore_log_filter"]; pattern != "" {
+			expected += fmt.Sprintf(" |~ %q", pattern)
+		}
 		check(query.QueryType == "range" && query.Expr == expected, "log query")
+		if a.Annotations["explore_log_filter"] == "" {
+			payload := fmt.Sprintf("{\"a\":{\"datasource\":\"loki\",\"queries\":[{\"refId\":\"A\",\"datasource\":{\"type\":\"loki\",\"uid\":\"loki\"},\"expr\":%q,\"queryType\":\"range\"}],\"range\":{\"from\":%q,\"to\":%q}}}", expected, p.Range.From, p.Range.To)
+			check(raw == "https://grafana.example.test/explore?orgId=7&schemaVersion=1&panes="+url.QueryEscape(payload), "unfiltered Logs link bytes changed")
+		}
 	}
 	to := "now"
 	if a.Status == "resolved" {
@@ -234,7 +243,11 @@ func main() {
 	named.Labels = map[string]string{"alertname": "KubePodNotReady", "namespace": "other", "pod": "p-1"}
 	svc := a
 	svc.Labels = map[string]string{"alertname": "ServiceErrorRateHigh", "service": "service-example"}
-	groups := []Alerts{{svc}, {a},{resolved}, {pod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}}
+	filteredPod := pod
+	filteredPod.Annotations = map[string]string{"summary": "example", "description": "example", "runbook_url": "https://example.test/runbook", "dashboard_url": "/d/example", "explore_log_filter": `(?i)\bERROR\b|"failure"`}
+	filteredResolved := resolved
+	filteredResolved.Annotations = filteredPod.Annotations
+	groups := []Alerts{{svc}, {a}, {resolved}, {pod}, {filteredPod}, {filteredResolved}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}}
 	re := regexp.MustCompile(`<([^<>]+)\|(Metrics|Logs|Traces)>`)
 	reLogs := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
 	for _, c := range configs(enabled) {

@@ -75,6 +75,9 @@ func main() {
 					continue
 				}
 				rendered[ruleKey(r.Labels)] = true
+				if r.Annotations["explore_log_filter"] != "" {
+					fail("metric rule %s carries a log filter", r.Alert)
+				}
 				exprs[exprKey(r.Alert, r.Labels)] = r.Annotations["explore_expr"]
 			}
 		}

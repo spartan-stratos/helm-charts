@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.15.5 (2026-12-21)
+
+### Features
+
+* Pattern-matching log alerts carry `explore_log_filter` so their Slack Logs links show only lines matching the rule's pattern.
+
 ## 0.15.4 (2026-12-20)
 
 ### Features

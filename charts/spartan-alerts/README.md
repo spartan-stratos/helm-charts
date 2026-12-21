@@ -180,6 +180,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `logCatalogue.overrides` | `{}` | Base names LogOutOfMemory, LogErrorBurst, LogVolumeHigh, LogVolumeSpike accept enabled and tier P1/P2/P3. LogVolumeHigh controls both severities. |
 
 The log catalogue uses `catalogue.alertPrefix` and `catalogue.runbookUrl`. Its group is `<alertPrefix>-log-<env>`.
+Log alerts that match a pattern carry `explore_log_filter`, and their Logs link filters on it.
 The default stream selector relies on Loki tenant isolation through `X-Scope-OrgID`; it does not pin tenant-specific service names.
 Only logs carrying the release namespace as structured `k8s_namespace_name` match. Missing metadata leaves these rules silent.
 The platform must watch the release namespace and load the ConfigMap into the correct tenant.

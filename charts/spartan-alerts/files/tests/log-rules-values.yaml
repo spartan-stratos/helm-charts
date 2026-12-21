@@ -1,4 +1,6 @@
 grafanaOrgId: 2
+logCatalogue:
+  errorPattern: '(?i)(\bERROR\b|"${NAMESPACE}"|Exception)'
 logRules:
   configMaps:
     - name: api

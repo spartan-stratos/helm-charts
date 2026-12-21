@@ -38,6 +38,11 @@ tests:
       - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'api-prod'}
       - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'namespace: tenant-prod'}
       - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'runbook_url: https://example.com/prod'}
+  - it: carries the rule pattern as explore_log_filter on the pattern alerts only
+    asserts:
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'explore_log_filter: OutOfMemoryError\|StackOverflowError'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'explore_log_filter: .*\(\?i\).*Exception'}
+      - notMatchRegex: {path: 'data["log-catalogue.yaml"]', pattern: '(?s)explore_log_filter.*explore_log_filter.*explore_log_filter'}
   - it: supports tenant opt out
     set:
       logCatalogue.enabled: false
