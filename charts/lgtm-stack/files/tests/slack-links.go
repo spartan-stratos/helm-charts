@@ -143,6 +143,7 @@ func checkAlertmanagerOrg(config slackConfig) {
 		require(len(links) == 1, "missing Silence link for %v", labels)
 		silence, err := url.Parse(links[0][1])
 		require(err == nil && silence.Path == "/alerting/silence/new" && silence.Query().Get("orgId") == "1", "wrong Silence organization for %v: %s", labels, silence)
+		require(silence.Query().Get("alertmanager") == "Alertmanager", "wrong Silence Alertmanager for %v: %s", labels, silence)
 	}
 }
 
@@ -248,6 +249,7 @@ func checkHpaLinks(config slackConfig) {
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	baseline := loadLive(chart + "/files/tests/slack-pre-hpa-baseline.json")
 	baseline.Text = strings.ReplaceAll(baseline.Text, "/alerting/silence/new?", "/alerting/silence/new?orgId=1&")
+	baseline.Text = strings.ReplaceAll(baseline.Text, "&alertmanager=alertmanager&", "&alertmanager=Alertmanager&")
 	for _, labels := range []map[string]string{
 		{"namespace": "platform", "pod": "example-0"},
 		{"alertname": "KubeNodeNotReady", "node": "node /example", "namespace": "monitoring", "pod": "metrics-0"},
