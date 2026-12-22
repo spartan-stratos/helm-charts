@@ -146,11 +146,25 @@ tests:
       - notMatchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'podOrg|__SLACK_POD_DASH_ORG__'
-  - it: podDashboard without orgId fails validation
-    template: templates/applications.yaml
+  - it: podDashboard with linkOrgId appends the tenant org for its namespaces
+    template: templates/addon.yaml
     set:
+      mode: addon
+      addon: alertmanagerConfig
       tenants:
         - { id: acme, port: 4320, namespaces: [example-app], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { linkOrgId: 7, podDashboard: true } }
     asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-app" \}\}\{\{ \$podOrg = "7"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '6581e46e4e5c7ba40a07646395ef7b23.*&orgId=\{\{ \$podOrg \}\}.*\|Dashboard>'
+  - it: podDashboard without either organization id fails validation
+    template: templates/applications.yaml
+    set:
+      tenants:
+        - { id: acme, port: 4320, namespaces: [example-app], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { podDashboard: true } }
+    asserts:
       - failedTemplate:
-          errorMessage: tenants[].grafana.podDashboard requires tenants[].grafana.orgId
+          errorMessage: tenants[].grafana.podDashboard requires tenants[].grafana.orgId or tenants[].grafana.linkOrgId

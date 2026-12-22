@@ -12,6 +12,8 @@ metadata:
   name: grafana-tenant-orgs
   namespace: {{ .Values.namespace }}
 data:
+  k8s-resources-pod.json: |
+{{ .Files.Get "files/tenant-dashboards/k8s-resources-pod.json" | indent 4 }}
   provision.sh: |
     #!/bin/sh
     set -eu
@@ -135,6 +137,19 @@ data:
       verify_permissions "$folder_uid" ''
     done
 {{- end }}
+{{- end }}
+{{- if dig "podDashboard" false $grafana }}
+    {
+      printf '%s' '{"dashboard":'
+      cat /scripts/k8s-resources-pod.json
+{{- if $flat }}
+      printf '%s' ',"overwrite":true}'
+{{- else }}
+      printf '%s' ',"folderUid":"{{ $tenant.id }}","overwrite":true}'
+{{- end }}
+    } > /tmp/pod-dashboard.json
+    request POST -X POST -H "X-Grafana-Org-Id: $org_id" \
+      -H 'Content-Type: application/json' --data-binary @/tmp/pod-dashboard.json "$base/api/dashboards/db"
 {{- end }}
 {{- end }}
 {{- if $mapping }}

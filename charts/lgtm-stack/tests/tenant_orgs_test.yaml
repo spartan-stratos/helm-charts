@@ -6,6 +6,51 @@ set:
   mode: addon
   addon: tenantOrgs
 tests:
+  - it: imports exactly one pod dashboard into the opted-in tenant org and folder
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants:
+        - { id: alpha, grafana: { orgId: 7, podDashboard: true, viewers: [alpha-viewer] } }
+        - { id: beta, grafana: { linkOrgId: 8 } }
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)api/orgs/name/alpha.*?orgId mismatch.*?verify_permissions.*?printf.*?"folderUid":"alpha","overwrite":true.*?request POST -X POST -H "X-Grafana-Org-Id: \$org_id".*?--data-binary @/tmp/pod-dashboard.json "\$base/api/dashboards/db".*?api/orgs/name/beta'
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)api/dashboards/db.*api/dashboards/db|api/orgs/name/beta.*api/dashboards/db'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'cat /scripts/k8s-resources-pod.json'
+      - matchRegex:
+          path: data["k8s-resources-pod.json"]
+          pattern: '"uid":\s*"6581e46e4e5c7ba40a07646395ef7b23"'
+  - it: imports a linkOrgId pod dashboard at the root in flat mode
+    template: templates/tenant-orgs.yaml
+    set:
+      grafana.orgMapping.flat: true
+      tenants: [{ id: alpha, grafana: { linkOrgId: 7, podDashboard: true } }]
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'request POST -X POST -H "X-Grafana-Org-Id: \$org_id"'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '"\$base/api/dashboards/db"'
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'folderUid'
+  - it: skips dashboard imports for tenants without podDashboard
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha, grafana: { linkOrgId: 7 } }]
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'api/dashboards/db|pod-dashboard.json'
   - it: keeps orgs admin membership datasources and settle without folders for every flat tenant
     template: templates/tenant-orgs.yaml
     set:

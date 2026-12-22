@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.49.0 (2026-12-22)
+
+### Features
+
+* Import the pod dashboard into opted-in tenant organizations through the existing provisioning job. Slack pod Dashboard links support either `grafana.orgId` or `grafana.linkOrgId`, without a per-tenant sidecar.
+
 ## 0.48.1 (2026-12-22)
 
 ### Bug Fixes
