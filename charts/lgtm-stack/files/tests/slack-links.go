@@ -132,7 +132,19 @@ func checkPlatformLink(raw, query, from, to string) {
 	require(p.Range.From == from && p.Range.To == to, "wrong platform range: %+v", p.Range)
 }
 
-const alertList = "https://grafana.example.com/alerting/list?search=Example"
+const alertList = "https://grafana.example.com/alerting/list?orgId=1&search=Example"
+
+func checkAlertmanagerOrg(config slackConfig) {
+	for _, labels := range []map[string]string{{}, {"tenant":"acme"}} {
+		d := data{Status:"firing", Alerts:alerts{{Status:"firing", Labels:labels, Annotations:map[string]string{}}}, CommonLabels:map[string]string{"alertname":"Example"}}
+		title, err := url.Parse(execute(config.TitleLink, d))
+		require(err == nil && title.Path == "/alerting/list" && title.Query().Get("orgId") == "1", "wrong alert-list organization for %v: %s", labels, title)
+		links := regexp.MustCompile(`<([^<>]+)\|Silence>`).FindAllStringSubmatch(execute(config.Text, d), -1)
+		require(len(links) == 1, "missing Silence link for %v", labels)
+		silence, err := url.Parse(links[0][1])
+		require(err == nil && silence.Path == "/alerting/silence/new" && silence.Query().Get("orgId") == "1", "wrong Silence organization for %v: %s", labels, silence)
+	}
+}
 
 func withoutDashboard(a alert) alert {
 	kept := map[string]string{}
@@ -235,6 +247,7 @@ func checkGroupLinks(config slackConfig, start time.Time, from string) {
 func checkHpaLinks(config slackConfig) {
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	baseline := loadLive(chart + "/files/tests/slack-pre-hpa-baseline.json")
+	baseline.Text = strings.ReplaceAll(baseline.Text, "/alerting/silence/new?", "/alerting/silence/new?orgId=1&")
 	for _, labels := range []map[string]string{
 		{"namespace": "platform", "pod": "example-0"},
 		{"alertname": "KubeNodeNotReady", "node": "node /example", "namespace": "monitoring", "pod": "metrics-0"},
@@ -320,6 +333,7 @@ func main() {
 	encoded := childValues(values)
 	receivers := slackReceivers(encoded)
 	shared := sharedConfig(receivers)
+	checkAlertmanagerOrg(shared)
 	checkHpaLinks(shared)
 	brokenHpa := shared
 	brokenHpa.Text = strings.ReplaceAll(shared.Text, "^%s-[a-z0-9]{8,10}-[a-z0-9]{5}$", "%s-[a-z0-9]{8,10}-[a-z0-9]{5}$")
