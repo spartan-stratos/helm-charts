@@ -160,6 +160,35 @@ tests:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: '6581e46e4e5c7ba40a07646395ef7b23.*&orgId=\{\{ \$podOrg \}\}.*\|Dashboard>'
+  - it: service dashboards use the opted-in tenant lookup and preserve namespace fallback
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.slack.sharedNamespaces: [monitoring]
+      tenants:
+        - { id: acme, port: 4320, namespaces: [example-app], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { linkOrgId: 7, podDashboard: true } }
+        - { id: other, port: 4321, namespaces: [other-app], htpasswdSecret: { name: other-otlp, key: htpasswd }, grafana: { linkOrgId: 8, podDashboard: false } }
+        - { id: legacy, port: 4322, namespaces: [legacy-app], htpasswdSecret: { name: legacy-otlp, key: htpasswd } }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'if and \$podOrg \(match "6581e46e4e5c7ba40a07646395ef7b23\|lgtm-service-red" .Annotations.dashboard_url\).*&orgId=\{\{ \$podOrg'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'if and \(eq .Labels.tenant "acme"\) \(match "lgtm-service-red" .Annotations.dashboard_url\) \}\}\{\{ \$podOrg = "7"'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'eq .Labels.tenant "(other|legacy)"\) \(match "lgtm-service-red"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if match "6581e46e4e5c7ba40a07646395ef7b23" .Annotations.dashboard_url.*if eq .Labels.namespace "monitoring".*\$podOrg = "1".*if eq .Labels.namespace "example-app".*\$podOrg = "7"'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '(other-app|legacy-app)" \}\}\{\{ \$podOrg'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'kubernetes-compute-resources-namespace-pods\?orgId=1&var-namespace='
   - it: podDashboard without either organization id fails validation
     template: templates/applications.yaml
     set:

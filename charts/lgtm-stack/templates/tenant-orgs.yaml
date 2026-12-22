@@ -14,6 +14,8 @@ metadata:
 data:
   k8s-resources-pod.json: |
 {{ .Files.Get "files/tenant-dashboards/k8s-resources-pod.json" | indent 4 }}
+  service-red.json: |
+{{ .Files.Get "files/dashboards/Services/service-red.json" | indent 4 }}
   provision.sh: |
     #!/bin/sh
     set -eu
@@ -139,9 +141,10 @@ data:
 {{- end }}
 {{- end }}
 {{- if dig "podDashboard" false $grafana }}
+{{- range $dashboard := list "k8s-resources-pod" "service-red" }}
     {
       printf '%s' '{"dashboard":'
-      cat /scripts/k8s-resources-pod.json
+      cat /scripts/{{ $dashboard }}.json
 {{- if $flat }}
       printf '%s' ',"overwrite":true}'
 {{- else }}
@@ -150,6 +153,7 @@ data:
     } > /tmp/pod-dashboard.json
     request POST -X POST -H "X-Grafana-Org-Id: $org_id" \
       -H 'Content-Type: application/json' --data-binary @/tmp/pod-dashboard.json "$base/api/dashboards/db"
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if $mapping }}

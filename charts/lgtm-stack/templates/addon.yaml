@@ -82,11 +82,15 @@ data:
 {{- $tenantReceivers := "" }}
 {{- if eq . "alertmanager-slack.yaml" }}
 {{- $orgLookup := "{{ $nsOrg := \"\" }}" }}
+{{- $hasLinkOrg := false }}
 {{- $podDashLookup := "" }}
 {{- if ne (toString $.Values.alerting.slack.sharedPodDashboardOrgId) "0" }}
 {{- range $.Values.alerting.slack.sharedNamespaces }}
 {{- $podDashLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $podOrg = %q }}{{ end }}" $podDashLookup . (toString $.Values.alerting.slack.sharedPodDashboardOrgId) }}
 {{- end }}
+{{- end }}
+{{- if $podDashLookup }}
+{{- $podDashLookup = printf "{{ if match \"6581e46e4e5c7ba40a07646395ef7b23\" .Annotations.dashboard_url }}%s{{ end }}" $podDashLookup }}
 {{- end }}
 {{- range $tenant := $.Values.tenants }}
 {{- $namespaces := concat ($tenant.namespaces | default list) ($tenant.ruleNamespaces | default list) }}
@@ -105,15 +109,22 @@ data:
 {{- range $namespaces | uniq }}
 {{- $podDashLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $podOrg = %q }}{{ end }}" $podDashLookup . (toString $orgId) }}
 {{- end }}
+{{- $podDashLookup = printf "%s{{ if and (eq .Labels.tenant %q) (match \"lgtm-service-red\" .Annotations.dashboard_url) }}{{ $podOrg = %q }}{{ end }}" $podDashLookup $tenant.id (toString $orgId) }}
 {{- end }}
 {{- if $orgId }}
+{{- $hasLinkOrg = true }}
 {{- $orgLookup = printf "%s{{ if eq .Labels.tenant %q }}{{ $org = %q }}{{ end }}" $orgLookup $tenant.id (toString $orgId) }}
 {{- end }}
 {{- end }}
 {{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "\n" "" | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}
 {{- $m = replace "__SLACK_EXPLORE_LINKS__" $links $m }}
+{{- if $hasLinkOrg }}
+{{- $m = replace "/alerting/list?search=" "/alerting/list?{{ if $org }}orgId={{ $org }}&{{ end }}search=" $m }}
+{{- $silenceOrg := printf "{{ with index (or .Alerts.Firing .Alerts) 0 }}{{ $org := \"\" }}%s{{ if $org }}&orgId={{ $org }}{{ end }}{{ end }}" $orgLookup }}
+{{- $m = replace "/alerting/silence/new?alertmanager=alertmanager" (printf "/alerting/silence/new?alertmanager=alertmanager%s" $silenceOrg) $m }}
+{{- end }}
 {{- if $podDashLookup }}
-{{- $podDashLookup = printf "{{ $podOrg := \"\" }}%s{{ if and $podOrg (match \"6581e46e4e5c7ba40a07646395ef7b23\" .Annotations.dashboard_url) }}&orgId={{ $podOrg }}{{ end }}" $podDashLookup }}
+{{- $podDashLookup = printf "{{ $podOrg := \"\" }}%s{{ if and $podOrg (match \"6581e46e4e5c7ba40a07646395ef7b23|lgtm-service-red\" .Annotations.dashboard_url) }}&orgId={{ $podOrg }}{{ end }}" $podDashLookup }}
 {{- end }}
 {{- $m = replace "__SLACK_POD_DASH_ORG__" $podDashLookup $m }}
 {{- $names := dict }}
