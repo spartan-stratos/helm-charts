@@ -96,7 +96,7 @@ data:
 {{- range $receiver := ($tenant.receivers | default list) }}
 {{- $namespaces = concat $namespaces ($receiver.namespaces | default list) }}
 {{- end }}
-{{- $podNamespaces := $namespaces }}
+{{- $podNamespaces := $tenant.namespaces | default list }}
 {{- $orgId := "" }}
 {{- with $tenant.grafana }}{{ $orgId = .orgId | default .linkOrgId | default "" }}{{ $namespaces = concat $namespaces (.linkNamespaces | default list) }}{{ end }}
 {{- $tenantLogsLink := ne (dig "tenantLogsLink" true ($tenant.grafana | default dict)) false }}

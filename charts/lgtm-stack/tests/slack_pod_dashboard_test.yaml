@@ -196,7 +196,7 @@ tests:
       - notMatchRegex:
           path: spec.receivers[1].slackConfigs[0].titleLink
           pattern: 'example-extra" \}\}\{\{ \$podOrg = "7"'
-  - it: linkNamespaces overlapping metric namespaces retain the tenant pod dashboard organization
+  - it: only stamped namespaces receive the tenant pod dashboard organization
     template: templates/addon.yaml
     set:
       mode: addon
@@ -213,10 +213,10 @@ tests:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'if eq .Labels.namespace "example-app" \}\}\{\{ \$podOrg = "7"'
-      - matchRegex:
+      - notMatchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'if eq .Labels.namespace "example-rules" \}\}\{\{ \$podOrg = "7"'
-      - matchRegex:
+      - notMatchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'if eq .Labels.namespace "example-receiver" \}\}\{\{ \$podOrg = "7"'
   - it: service dashboards use the opted-in tenant lookup and preserve namespace fallback

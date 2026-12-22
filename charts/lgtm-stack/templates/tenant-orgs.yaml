@@ -145,7 +145,7 @@ data:
     {
       printf '%s' '{"dashboard":'
       cat /scripts/{{ $dashboard }}.json
-{{- if $flat }}
+{{- if or (not $mapping) $flat }}
       printf '%s' ',"overwrite":true}'
 {{- else }}
       printf '%s' ',"folderUid":"{{ $tenant.id }}","overwrite":true}'

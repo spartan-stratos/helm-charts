@@ -32,6 +32,22 @@ tests:
       - matchRegex:
           path: data["k8s-resources-pod.json"]
           pattern: '"uid":\s*"6581e46e4e5c7ba40a07646395ef7b23"'
+      - notMatchRegex:
+          path: data["k8s-resources-pod.json"]
+          pattern: 'node_namespace_pod_container:|cluster:namespace:'
+  - it: imports linkOrgId dashboards at the root without org mapping in non-flat mode
+    template: templates/tenant-orgs.yaml
+    set:
+      grafana.orgMapping.flat: false
+      tenants: [{ id: alpha, grafana: { linkOrgId: 7, podDashboard: true } }]
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)cat /scripts/k8s-resources-pod.json.*?"overwrite":true.*?api/dashboards/db.*?cat /scripts/service-red.json.*?"overwrite":true.*?api/dashboards/db'
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'folderUid|/api/folders'
   - it: imports a linkOrgId pod dashboard at the root in flat mode
     template: templates/tenant-orgs.yaml
     set:
