@@ -18,8 +18,9 @@ data:
           httpHeaderName1: X-Scope-OrgID
           derivedFields:
             - name: trace_id
-              matcherType: label
-              matcherRegex: trace_id
+              # The label matcher ignores structured metadata, so match the JSON body every tenant emits.
+              matcherType: regex
+              matcherRegex: '"trace_id":"(\w+)"'
               datasourceUid: tempo
               url: "$${__value.raw}"
         secureJsonData:
