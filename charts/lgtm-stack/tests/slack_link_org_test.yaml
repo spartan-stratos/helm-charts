@@ -39,6 +39,30 @@ tests:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'if eq .Labels.tenant "acme".*\$org = "7"'
+  - it: tenants with an organization preserve alert-list and silence links
+    template: templates/addon.yaml
+    set: { mode: addon, addon: alertmanagerConfig, grafana.domain: grafana.example.com }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: '/alerting/list\?search='
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '/alerting/silence/new\?alertmanager=alertmanager&matcher='
+  - it: tenants without an organization preserve alert-list and silence links
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      grafana.domain: grafana.example.com
+      tenants: [{ id: acme, port: 4320, htpasswdSecret: { name: acme-otlp, key: htpasswd } }]
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: '/alerting/list\?search='
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '/alerting/silence/new\?alertmanager=alertmanager&matcher='
   - it: rejects noninteger link organization
     template: templates/applications.yaml
     set:

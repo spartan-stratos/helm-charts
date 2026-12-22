@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.49.1 (2026-12-22)
+
+### Bug Fixes
+
+* Keep pod dashboard queries and links scoped to tenant-stamped metrics and import dashboards without missing folders.
+* Import the service RED dashboard alongside opted-in pod dashboards and keep their Slack links in the tenant organization. Namespace dashboard links stay in organization 1 because that dashboard is not imported into tenant organizations.
+
+## 0.49.0 (2026-12-22)
+
+### Features
+
+* Import the pod dashboard into opted-in tenant organizations through the existing provisioning job. Slack pod Dashboard links support either `grafana.orgId` or `grafana.linkOrgId`, without a per-tenant sidecar.
+
 ## 0.48.1 (2026-12-22)
 
 ### Bug Fixes

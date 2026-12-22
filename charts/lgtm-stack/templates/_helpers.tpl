@@ -38,7 +38,7 @@
 {{- end -}}
 {{- if and (hasKey $g "tenantLogsLink") (not (kindIs "bool" $g.tenantLogsLink)) -}}{{ fail "tenants[].grafana.tenantLogsLink must be a boolean" }}{{- end -}}
 {{- if and (hasKey $g "podDashboard") (not (kindIs "bool" $g.podDashboard)) -}}{{ fail "tenants[].grafana.podDashboard must be a boolean" }}{{- end -}}
-{{- if and (dig "podDashboard" false $g) (not (hasKey $g "orgId")) -}}{{ fail "tenants[].grafana.podDashboard requires tenants[].grafana.orgId" }}{{- end -}}
+{{- if and (dig "podDashboard" false $g) (not (or (hasKey $g "orgId") (hasKey $g "linkOrgId"))) -}}{{ fail "tenants[].grafana.podDashboard requires tenants[].grafana.orgId or tenants[].grafana.linkOrgId" }}{{- end -}}
 {{- if and (hasKey (.grafana | default dict) "orgId") (not $mapping) -}}
 {{- if dig "flat" false $.Values.grafana.orgMapping -}}
 {{- fail "tenants[].grafana.orgId requires tenant Grafana viewers or editors groups; dashboards need the organization from the tenant-orgs job" -}}

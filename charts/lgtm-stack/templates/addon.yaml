@@ -88,11 +88,15 @@ data:
 {{- $podDashLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $podOrg = %q }}{{ end }}" $podDashLookup . (toString $.Values.alerting.slack.sharedPodDashboardOrgId) }}
 {{- end }}
 {{- end }}
+{{- if $podDashLookup }}
+{{- $podDashLookup = printf "{{ if match \"6581e46e4e5c7ba40a07646395ef7b23\" .Annotations.dashboard_url }}%s{{ end }}" $podDashLookup }}
+{{- end }}
 {{- range $tenant := $.Values.tenants }}
 {{- $namespaces := concat ($tenant.namespaces | default list) ($tenant.ruleNamespaces | default list) }}
 {{- range $receiver := ($tenant.receivers | default list) }}
 {{- $namespaces = concat $namespaces ($receiver.namespaces | default list) }}
 {{- end }}
+{{- $podNamespaces := $tenant.namespaces | default list }}
 {{- $orgId := "" }}
 {{- with $tenant.grafana }}{{ $orgId = .orgId | default .linkOrgId | default "" }}{{ $namespaces = concat $namespaces (.linkNamespaces | default list) }}{{ end }}
 {{- $tenantLogsLink := ne (dig "tenantLogsLink" true ($tenant.grafana | default dict)) false }}
@@ -102,9 +106,10 @@ data:
 {{- end }}
 {{- end }}
 {{- if and $orgId (dig "podDashboard" false ($tenant.grafana | default dict)) }}
-{{- range $namespaces | uniq }}
+{{- range $podNamespaces | uniq }}
 {{- $podDashLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $podOrg = %q }}{{ end }}" $podDashLookup . (toString $orgId) }}
 {{- end }}
+{{- $podDashLookup = printf "%s{{ if and (eq .Labels.tenant %q) (match \"lgtm-service-red\" .Annotations.dashboard_url) }}{{ $podOrg = %q }}{{ end }}" $podDashLookup $tenant.id (toString $orgId) }}
 {{- end }}
 {{- if $orgId }}
 {{- $orgLookup = printf "%s{{ if eq .Labels.tenant %q }}{{ $org = %q }}{{ end }}" $orgLookup $tenant.id (toString $orgId) }}
@@ -113,7 +118,7 @@ data:
 {{- $links := $.Files.Get "files/slack-explore.tmpl" | trim | replace "\n" "" | replace "__SLACK_ORG_LOOKUP__" $orgLookup }}
 {{- $m = replace "__SLACK_EXPLORE_LINKS__" $links $m }}
 {{- if $podDashLookup }}
-{{- $podDashLookup = printf "{{ $podOrg := \"\" }}%s{{ if and $podOrg (match \"6581e46e4e5c7ba40a07646395ef7b23\" .Annotations.dashboard_url) }}&orgId={{ $podOrg }}{{ end }}" $podDashLookup }}
+{{- $podDashLookup = printf "{{ $podOrg := \"\" }}%s{{ if and $podOrg (match \"6581e46e4e5c7ba40a07646395ef7b23|lgtm-service-red\" .Annotations.dashboard_url) }}&orgId={{ $podOrg }}{{ end }}" $podDashLookup }}
 {{- end }}
 {{- $m = replace "__SLACK_POD_DASH_ORG__" $podDashLookup $m }}
 {{- $names := dict }}
