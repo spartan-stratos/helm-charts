@@ -39,16 +39,16 @@ tests:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: 'if eq .Labels.tenant "acme".*\$org = "7"'
-  - it: alert-list and silence links conditionally use the resolved tenant organization
+  - it: tenants with an organization preserve alert-list and silence links
     template: templates/addon.yaml
     set: { mode: addon, addon: alertmanagerConfig, grafana.domain: grafana.example.com }
     asserts:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].titleLink
-          pattern: '/alerting/list\?\{\{ if \$org \}\}orgId=\{\{ \$org \}\}&\{\{ end \}\}search='
+          pattern: '/alerting/list\?search='
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
-          pattern: '/alerting/silence/new\?alertmanager=alertmanager\{\{ with index \(or .Alerts.Firing .Alerts\) 0 \}\}.*if eq .Labels.tenant "acme".*\$org = "7".*\{\{ if \$org \}\}&orgId=\{\{ \$org \}\}\{\{ end \}\}\{\{ end \}\}&matcher='
+          pattern: '/alerting/silence/new\?alertmanager=alertmanager&matcher='
   - it: tenants without an organization preserve alert-list and silence links
     template: templates/addon.yaml
     set:

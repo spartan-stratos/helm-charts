@@ -160,6 +160,65 @@ tests:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: '6581e46e4e5c7ba40a07646395ef7b23.*&orgId=\{\{ \$podOrg \}\}.*\|Dashboard>'
+  - it: linkNamespaces alone keep Logs routing without a tenant pod dashboard organization
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      tenants:
+        - { id: acme, port: 4320, htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { linkOrgId: 7, podDashboard: true, linkNamespaces: [example-extra] } }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-extra" \}\}\{\{ \$nsOrg = "7"'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'example-extra" \}\}\{\{ \$podOrg'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'example-extra" \}\}\{\{ \$podOrg'
+  - it: linkNamespaces overlapping shared namespaces keep the shared pod dashboard organization
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.slack.sharedNamespaces: [example-extra]
+      alerting.slack.sharedPodDashboardOrgId: 9
+      tenants:
+        - { id: acme, port: 4320, htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { linkOrgId: 7, podDashboard: true, linkNamespaces: [example-extra] } }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-extra" \}\}\{\{ \$podOrg = "9"'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'example-extra" \}\}\{\{ \$podOrg = "7"'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].titleLink
+          pattern: 'example-extra" \}\}\{\{ \$podOrg = "7"'
+  - it: linkNamespaces overlapping metric namespaces retain the tenant pod dashboard organization
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      tenants:
+        - id: acme
+          port: 4320
+          namespaces: [example-app]
+          ruleNamespaces: [example-rules]
+          receivers: [{ name: extra, namespaces: [example-receiver] }]
+          htpasswdSecret: { name: acme-otlp, key: htpasswd }
+          grafana: { linkOrgId: 7, podDashboard: true, linkNamespaces: [example-app, example-rules, example-receiver] }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-app" \}\}\{\{ \$podOrg = "7"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-rules" \}\}\{\{ \$podOrg = "7"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "example-receiver" \}\}\{\{ \$podOrg = "7"'
   - it: service dashboards use the opted-in tenant lookup and preserve namespace fallback
     template: templates/addon.yaml
     set:

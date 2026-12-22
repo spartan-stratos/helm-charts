@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Bug Fixes
 
-* Import the service RED dashboard alongside opted-in pod dashboards and keep their Slack links in the tenant organization. Alert-list and Silence links include the resolved tenant organization. Namespace dashboard links stay in organization 1 because that dashboard is not imported into tenant organizations.
+* Import the service RED dashboard alongside opted-in pod dashboards and keep their Slack links in the tenant organization. Namespace dashboard links stay in organization 1 because that dashboard is not imported into tenant organizations.
 
 ## 0.49.0 (2026-12-22)
 
