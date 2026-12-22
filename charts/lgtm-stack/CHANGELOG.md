@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.50.2 (2026-12-22)
+
+### Bug Fixes
+
+* Select the real Alertmanager in the Slack Silence link; Grafana matches its datasource name case-sensitively.
+
 ## 0.50.1 (2026-12-22)
 
 ### Bug Fixes

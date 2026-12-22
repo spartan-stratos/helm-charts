@@ -364,7 +364,7 @@ tests:
           pattern: 'https://grafana\.example\.com/alerting/list\?orgId=1&search=\{\{ \$\.CommonLabels\.alertname \| urlquery \}\}'
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
-          pattern: '<https://grafana\.example\.com/alerting/silence/new\?orgId=1&alertmanager=alertmanager&matcher='
+          pattern: '<https://grafana\.example\.com/alerting/silence/new\?orgId=1&alertmanager=Alertmanager&matcher='
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: '<https://grafana\.example\.com\{\{ \.Annotations\.dashboard_url \}\}\|Dashboard>'
