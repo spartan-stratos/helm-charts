@@ -742,6 +742,25 @@ service:
 {{- end -}}
 {{- range $presets -}}
 {{- $file := $.Files.Get (printf "presets/%s" .) -}}
+{{- if and (eq $key "alloy") (eq . "alloy.yaml") -}}
+{{- $excluded := $.Values.podLogs.excludeNamespaces -}}
+{{- if not (kindIs "slice" $excluded) -}}
+{{- fail "podLogs.excludeNamespaces must be a list" -}}
+{{- end -}}
+{{- range $excluded -}}
+{{- if not (kindIs "string" .) -}}
+{{- fail "podLogs.excludeNamespaces entries must be valid namespace names" -}}
+{{- end -}}
+{{- if or (gt (len .) 63) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" .)) -}}
+{{- fail "podLogs.excludeNamespaces entries must be valid namespace names" -}}
+{{- end -}}
+{{- end -}}
+{{- $rule := "" -}}
+{{- if $excluded -}}
+{{- $rule = printf "        rule {\n          source_labels = [\"__meta_kubernetes_namespace\"]\n          regex         = \"^(%s)$\"\n          action        = \"drop\"\n        }\n" (join "|" $excluded) -}}
+{{- end -}}
+{{- $file = replace "        __POD_LOGS_EXCLUDE_NAMESPACES__\n" $rule $file -}}
+{{- end -}}
 {{- if has . (list "alloy.yaml" "alloy-gateway.yaml") -}}
 {{- $file = tpl $file $ -}}
 {{- end -}}

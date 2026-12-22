@@ -49,6 +49,8 @@ networkPolicy:
   allowFromNamespaces: []
 
 platformTenant: platform
+podLogs:
+  excludeNamespaces: []
 # Keep log alert evaluation opt-in because it requires tenant authentication.
 logRules:
   enabled: false

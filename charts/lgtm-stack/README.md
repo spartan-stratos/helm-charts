@@ -249,6 +249,7 @@ default. Lists are replaced, not appended.
 | `argocd.namePrefix` | `lgtm-` | Application name prefix |
 | `argocd.syncPolicy` | automated, retry 10 | Shared syncPolicy. `RespectIgnoreDifferences=true` is added where diffs are ignored |
 | `cluster.name` | `""` | `cluster` label on metrics, logs and Slack messages. Required |
+| `podLogs.excludeNamespaces` | `[]` | Namespace names whose pod logs the node Alloy skips tailing. Exact matches; names must be valid Kubernetes namespaces. Changes update the config text for Alloy reload. OTLP and gateway collection are unaffected |
 | `tenantIsolation.enabled` | `false` | Enable tenant logs and traces only when backend tenant authentication is enabled |
 | `logRules.enabled` | `false` | Enable tenant Loki rules; requires Loki, tenant isolation and explicit Loki authentication |
 | `logRules.sidecar.image` | `docker.io/kiwigrid/k8s-sidecar:2.11.2` | Rule ConfigMap watcher image |
