@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.50.1 (2026-12-22)
+
+### Bug Fixes
+
+* Link a Loki log line to its trace by matching the JSON body, since the label matcher does not read structured metadata.
+
 ## 0.50.0 (2026-12-22)
 
 ### Features
