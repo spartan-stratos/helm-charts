@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.48.1 (2026-12-22)
+
+### Bug Fixes
+
+* Slack pod Dashboard links for `alerting.slack.sharedNamespaces` now open organization 1. Set `alerting.slack.sharedPodDashboardOrgId` to another non-negative integer to customize it, or 0 to disable it. Tenant `grafana.podDashboard` lookups take precedence.
+
 ## 0.48.0 (2026-12-21)
 
 ### Features

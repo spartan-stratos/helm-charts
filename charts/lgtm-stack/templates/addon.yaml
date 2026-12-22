@@ -83,6 +83,11 @@ data:
 {{- if eq . "alertmanager-slack.yaml" }}
 {{- $orgLookup := "{{ $nsOrg := \"\" }}" }}
 {{- $podDashLookup := "" }}
+{{- if ne (toString $.Values.alerting.slack.sharedPodDashboardOrgId) "0" }}
+{{- range $.Values.alerting.slack.sharedNamespaces }}
+{{- $podDashLookup = printf "%s{{ if eq .Labels.namespace %q }}{{ $podOrg = %q }}{{ end }}" $podDashLookup . (toString $.Values.alerting.slack.sharedPodDashboardOrgId) }}
+{{- end }}
+{{- end }}
 {{- range $tenant := $.Values.tenants }}
 {{- $namespaces := concat ($tenant.namespaces | default list) ($tenant.ruleNamespaces | default list) }}
 {{- range $receiver := ($tenant.receivers | default list) }}

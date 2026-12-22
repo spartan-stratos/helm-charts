@@ -43,6 +43,7 @@ tests:
                 unrouted: { enabled: true }
                 ownedNamespaces: []
                 sharedNamespaces: []
+                sharedPodDashboardOrgId: 1
                 tenantRoutes: []
               rules:
                 services:

@@ -11,6 +11,86 @@ set:
   grafana.sso.provider: keycloak
   grafana.sso.keycloak: { url: https://sso.example.com, realm: example, clientId: grafana }
 tests:
+  - it: shared namespace defaults to platform organization without opting other tenants in
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.slack.sharedNamespaces: [monitoring]
+      tenants:
+        - { id: other, port: 4321, namespaces: [other-app], htpasswdSecret: { name: other-otlp, key: htpasswd }, grafana: { viewers: [other-viewer], orgId: 8 } }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "monitoring" \}\}\{\{ \$podOrg = "1"'
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: '6581e46e4e5c7ba40a07646395ef7b23.*&orgId=\{\{ \$podOrg \}\}.*\|Dashboard>'
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'other-app" \}\}\{\{ \$podOrg'
+  - it: shared namespace supports a custom organization
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.slack.sharedNamespaces: [monitoring]
+      alerting.slack.sharedPodDashboardOrgId: 9
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "monitoring" \}\}\{\{ \$podOrg = "9"'
+  - it: zero disables the shared organization lookup
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.slack.sharedNamespaces: [monitoring]
+      alerting.slack.sharedPodDashboardOrgId: 0
+    asserts:
+      - notMatchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'podOrg|__SLACK_POD_DASH_ORG__'
+  - it: tenant pod dashboard organization overrides the shared organization
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      alerting.slack.sharedNamespaces: [monitoring]
+      tenants:
+        - { id: acme, port: 4320, namespaces: [monitoring], htpasswdSecret: { name: acme-otlp, key: htpasswd }, grafana: { viewers: [acme-viewer], orgId: 7, podDashboard: true } }
+    asserts:
+      - matchRegex:
+          path: spec.receivers[1].slackConfigs[0].text
+          pattern: 'if eq .Labels.namespace "monitoring" \}\}\{\{ \$podOrg = "1".*if eq .Labels.namespace "monitoring" \}\}\{\{ \$podOrg = "7"'
+  - it: shared organization rejects a negative value
+    template: templates/applications.yaml
+    set:
+      alerting.slack.sharedPodDashboardOrgId: -1
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.sharedPodDashboardOrgId must be a non-negative integer
+  - it: shared organization rejects a fractional value
+    template: templates/applications.yaml
+    set:
+      alerting.slack.sharedPodDashboardOrgId: 1.5
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.sharedPodDashboardOrgId must be a non-negative integer
+  - it: shared organization rejects a numeric string
+    template: templates/applications.yaml
+    set:
+      alerting.slack.sharedPodDashboardOrgId: "1"
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.sharedPodDashboardOrgId must be a non-negative integer
+  - it: shared organization rejects a boolean
+    template: templates/applications.yaml
+    set:
+      alerting.slack.sharedPodDashboardOrgId: true
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.sharedPodDashboardOrgId must be a non-negative integer
   - it: HPA links render scoped queries and tenant organization lookup
     template: templates/addon.yaml
     set:

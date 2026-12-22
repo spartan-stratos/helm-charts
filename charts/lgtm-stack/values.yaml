@@ -137,6 +137,7 @@ alerting:
     # When non-empty, only these namespaces and cluster-level alerts reach the shared channel; ownedNamespaces is ignored.
     # Any namespace not listed and without its own route falls back to UNROUTED unless unrouted.enabled is false.
     sharedNamespaces: []
+    sharedPodDashboardOrgId: 1
   # Shared PrometheusRule bundles. A project's own rules go in its project folder (see `project`)
   rules:
     # RED per service from Tempo span metrics (server spans). Thresholds per severity; drop one to skip that severity
