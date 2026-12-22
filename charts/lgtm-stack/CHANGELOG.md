@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.50.0 (2026-12-22)
+
+### Features
+
+* Add `podLogs.excludeNamespaces` to stop node Alloy from tailing pod logs in selected namespaces, with exact matching and namespace name validation.
+
 ## 0.49.3 (2026-12-22)
 
 ### Bug Fixes

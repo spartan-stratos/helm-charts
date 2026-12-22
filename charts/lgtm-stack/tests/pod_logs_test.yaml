@@ -1,0 +1,206 @@
+suite: Pod log namespace exclusions
+templates:
+  - templates/applications.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+tests:
+  - it: preserves the entire default Alloy config without a placeholder
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          value: |
+            logging {
+              level = "info"
+            }
+            
+            // Pod logs (stdout) on this node -> Loki
+            discovery.kubernetes "pods" {
+              role = "pod"
+              selectors {
+                role  = "pod"
+                field = "spec.nodeName=" + sys.env("NODE_NAME")
+              }
+            }
+            
+            discovery.relabel "pod_logs" {
+              targets = discovery.kubernetes.pods.targets
+            
+              // Java pods ship logs over OTLP from the agent; tailing stdout too would duplicate them
+              rule {
+                source_labels = ["__meta_kubernetes_pod_annotation_instrumentation_opentelemetry_io_inject_java"]
+                regex         = ".+"
+                action        = "drop"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_namespace"]
+                target_label  = "namespace"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_name"]
+                target_label  = "pod"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_container_name"]
+                target_label  = "container"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app", "__meta_kubernetes_pod_container_name"]
+                separator     = ";"
+                regex         = "^;*([^;]+).*$"
+                target_label  = "service_name"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_label_team"]
+                target_label  = "team"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+                separator     = "/"
+                replacement   = "/var/log/pods/*$1/*.log"
+                target_label  = "__path__"
+              }
+            }
+            
+            local.file_match "pod_logs" {
+              path_targets = discovery.relabel.pod_logs.output
+            }
+            
+            loki.source.file "pods" {
+              targets    = local.file_match.pod_logs.targets
+              forward_to = [loki.process.pods.receiver]
+            }
+            
+            loki.process "pods" {
+              stage.cri {}
+              stage.json {
+                expressions = { trace_id = "trace_id", span_id = "span_id", level = "level" }
+              }
+              stage.structured_metadata {
+                values = { trace_id = "", span_id = "", pod = "" }
+              }
+              // pod is high churn: keep it as structured metadata, not a stream label
+              stage.label_drop {
+                values = ["pod", "filename"]
+              }
+              forward_to = [loki.write.default.receiver]
+            }
+            
+            loki.write "default" {
+              endpoint {
+                url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+                tenant_id = "platform"
+              }
+              external_labels = { cluster = sys.env("CLUSTER_NAME") }
+            }
+            
+            // OTLP from apps (OTel Operator agents) -> Tempo / Prometheus / Loki
+            otelcol.receiver.otlp "default" {
+              grpc {
+                endpoint = "0.0.0.0:4317"
+              }
+              http {
+                endpoint = "0.0.0.0:4318"
+              }
+              output {
+                metrics = [otelcol.processor.k8sattributes.default.input]
+                logs    = [otelcol.processor.k8sattributes.default.input]
+                traces  = [otelcol.processor.k8sattributes.default.input]
+              }
+            }
+            
+            // No node filter: with internalTrafficPolicy Cluster, OTLP reaches any node's Alloy, including from Fargate pods
+            otelcol.processor.k8sattributes "default" {
+              extract {
+                metadata = ["k8s.namespace.name", "k8s.pod.name", "k8s.deployment.name", "k8s.node.name"]
+                label {
+                  from     = "pod"
+                  key      = "team"
+                  tag_name = "team"
+                }
+              }
+              output {
+                metrics = [otelcol.processor.batch.default.input]
+                logs    = [otelcol.processor.transform.log_labels.input]
+                traces  = [otelcol.processor.batch.default.input]
+              }
+            }
+            
+            // OTLP logs get the same stream labels as stdout logs (cluster, namespace, container), so one
+            // query finds a service whether it logs to stdout or over OTLP
+            otelcol.processor.transform "log_labels" {
+              error_mode = "ignore"
+              log_statements {
+                context = "resource"
+                statements = [
+                  "set(resource.attributes[\"cluster\"], \"" + sys.env("CLUSTER_NAME") + "\")",
+                  "set(resource.attributes[\"namespace\"], resource.attributes[\"k8s.namespace.name\"]) where resource.attributes[\"k8s.namespace.name\"] != nil",
+                  "set(resource.attributes[\"container\"], resource.attributes[\"k8s.container.name\"]) where resource.attributes[\"k8s.container.name\"] != nil",
+                ]
+              }
+              output {
+                logs = [otelcol.processor.batch.default.input]
+              }
+            }
+            
+            otelcol.processor.batch "default" {
+              output {
+                metrics = [otelcol.exporter.otlphttp.prometheus.input]
+                logs    = [otelcol.exporter.otlphttp.loki.input]
+                traces  = [otelcol.exporter.otlp.tempo.input]
+              }
+            }
+            
+            // otlphttp appends /v1/metrics
+            otelcol.exporter.otlphttp "prometheus" {
+              client {
+                endpoint = "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/otlp"
+              }
+            }
+            
+            otelcol.exporter.otlphttp "loki" {
+              client {
+                endpoint = "http://loki.monitoring.svc.cluster.local:3100/otlp"
+                headers = { "X-Scope-OrgID" = "platform" }
+              }
+            }
+            
+            otelcol.exporter.otlp "tempo" {
+              client {
+                endpoint = "tempo.monitoring.svc.cluster.local:4317"
+                headers = { "X-Scope-OrgID" = "platform" }
+                tls {
+                  insecure = true
+                }
+              }
+            }
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: __POD_LOGS_EXCLUDE_NAMESPACES__
+  - it: drops exactly the two configured namespaces with one rule
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    set:
+      podLogs.excludeNamespaces: [example-dev, example-prod]
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'rule \{\n    source_labels = \["__meta_kubernetes_namespace"\]\n    regex         = "\^\(example-dev\|example-prod\)\$"\n    action        = "drop"\n  \}'
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: '(?s)action        = "drop".*action        = "drop".*action        = "drop"'
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: __POD_LOGS_EXCLUDE_NAMESPACES__
+  - it: rejects invalid namespace names
+    set:
+      podLogs.excludeNamespaces: [example-dev, 'invalid.namespace']
+    asserts:
+      - failedTemplate:
+          errorMessage: podLogs.excludeNamespaces entries must be valid namespace names
+
