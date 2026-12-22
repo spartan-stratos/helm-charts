@@ -45,10 +45,10 @@ tests:
     asserts:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].titleLink
-          pattern: '/alerting/list\?search='
+          pattern: '/alerting/list\?orgId=1&search='
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
-          pattern: '/alerting/silence/new\?alertmanager=alertmanager&matcher='
+          pattern: '/alerting/silence/new\?orgId=1&alertmanager=alertmanager&matcher='
   - it: tenants without an organization preserve alert-list and silence links
     template: templates/addon.yaml
     set:
@@ -59,10 +59,10 @@ tests:
     asserts:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].titleLink
-          pattern: '/alerting/list\?search='
+          pattern: '/alerting/list\?orgId=1&search='
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
-          pattern: '/alerting/silence/new\?alertmanager=alertmanager&matcher='
+          pattern: '/alerting/silence/new\?orgId=1&alertmanager=alertmanager&matcher='
   - it: rejects noninteger link organization
     template: templates/applications.yaml
     set:

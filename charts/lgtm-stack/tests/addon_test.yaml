@@ -361,10 +361,10 @@ tests:
     asserts:
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].titleLink
-          pattern: 'https://grafana\.example\.com/alerting/list\?search=\{\{ \$\.CommonLabels\.alertname \| urlquery \}\}'
+          pattern: 'https://grafana\.example\.com/alerting/list\?orgId=1&search=\{\{ \$\.CommonLabels\.alertname \| urlquery \}\}'
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
-          pattern: '<https://grafana\.example\.com/alerting/silence/new\?alertmanager=alertmanager&matcher='
+          pattern: '<https://grafana\.example\.com/alerting/silence/new\?orgId=1&alertmanager=alertmanager&matcher='
       - matchRegex:
           path: spec.receivers[1].slackConfigs[0].text
           pattern: '<https://grafana\.example\.com\{\{ \.Annotations\.dashboard_url \}\}\|Dashboard>'

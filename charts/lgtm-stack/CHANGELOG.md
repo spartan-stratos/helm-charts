@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.49.3 (2026-12-22)
+
+### Bug Fixes
+
+* Open Slack alert-list and Silence links in Grafana organization 1.
+
 ## 0.49.2 (2026-12-22)
 
 ### Bug Fixes
