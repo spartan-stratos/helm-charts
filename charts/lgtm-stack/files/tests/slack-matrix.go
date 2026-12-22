@@ -299,7 +299,7 @@ func expectedKind(l, a map[string]string, lk lookup) string {
 	if tenantOrg && a["trace_query"] != "" { return "trace" }
 	if a["dashboard_url"] != "" { return "dashboard" }
 	ksm := strings.Contains(l["pod"], "kube-state-metrics-")
-	tenantQuery := tenantOrg && ((l["namespace"] != "" && l["pod"] != "") || (l["service"] != "" && (a["trace_query"] != "" || a["log_filter"] != "" || l["namespace"] == "")))
+	tenantQuery := tenantOrg && (l["namespace"] != "" || l["service"] != "")
 	nsQuery := l["tenant"] == "" && l["node"] == "" && ns != "" && (a["log_filter"] != "" || (l["pod"] != "" && !ksm))
 	if tenantQuery || nsQuery { return "logs" }
 	if (l["job"] == "node-exporter" && l["instance"] != "") || (l["node"] != "" && l["tenant"] == "") { return "node" }
