@@ -26,6 +26,8 @@
 
 {{/* Dashboard providers require the org provisioned by org mapping. */}}
 {{- define "lgtm-stack.validateTenantDashboards" -}}
+{{- $sharedPodOrg := .Values.alerting.slack.sharedPodDashboardOrgId -}}
+{{- if or (kindIs "string" $sharedPodOrg) (not (regexMatch "^[0-9]+$" (toString $sharedPodOrg))) -}}{{ fail "alerting.slack.sharedPodDashboardOrgId must be a non-negative integer" }}{{- end -}}
 {{- $mapping := include "lgtm-stack.orgMapping" . -}}
 {{- include "lgtm-stack.validateEcsDashboards" . -}}
 {{- range .Values.tenants -}}

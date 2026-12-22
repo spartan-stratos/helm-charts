@@ -932,6 +932,8 @@ Tenant Explore links require a `tenant` alert label matching `tenants[].id`, tha
 Set `tenants[].grafana.linkOrgId` to the positive integer ID logged by the tenant-orgs job for alert links without enabling dashboard delivery; it does not change sidecars, org mapping or the job, and must equal `orgId` when both are set.
 `tenants[].grafana.linkNamespaces` lists extra namespaces that get the tenant-organization `Logs` link; it feeds only the Slack lookup (not log pipelines, rules or routes) and follows `tenantLogsLink`.
 `tenants[].grafana.podDashboard` (default `false`) appends `&orgId=<grafana.orgId>` to the Slack `Dashboard` link of alerts in the tenant's namespaces whose `dashboard_url` points at the stock pod dashboard, so the link opens the tenant organization. It requires `grafana.orgId` and the tenant organization must provision that dashboard; other tenants and alerts are unchanged.
+
+`alerting.slack.sharedPodDashboardOrgId` (default `1`) adds the organization to the same pod Dashboard links for namespaces in `alerting.slack.sharedNamespaces`. It must be a non-negative integer; `0` disables the shared lookup. A tenant with `grafana.podDashboard` enabled takes precedence when its namespaces overlap the shared list.
 Each alert's window starts 15 minutes before `StartsAt` and ends at `now` while firing
 or `EndsAt` when resolved. Logs require a service or both namespace and pod labels;
 traces require a `trace_query` annotation. No tenant organization means no Explore links.
