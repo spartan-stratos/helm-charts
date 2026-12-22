@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.49.2 (2026-12-22)
+
+### Bug Fixes
+
+* Open namespace-only alert title and Logs links in the matching Grafana organization.
+
 ## 0.49.1 (2026-12-22)
 
 ### Bug Fixes

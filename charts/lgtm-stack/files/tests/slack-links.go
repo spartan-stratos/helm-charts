@@ -172,8 +172,18 @@ func checkTitlePriority(config slackConfig, start time.Time, from string) {
 	require(strings.Contains(got, "/d/200ac8fdbfbb74b39aff88118e4d1c2c/"), "node alert must keep the node link: %s", got)
 	got, _ = title(map[string]string{}, map[string]string{})
 	require(got == alertList, "cluster-scoped alert must fall back to the alert list: %s", got)
-	got, _ = title(map[string]string{"tenant":"acme", "namespace":"acme"}, map[string]string{})
-	checkNsDash(got, "acme", from, "now")
+	got, text = title(map[string]string{"tenant":"acme", "namespace":"acme"}, map[string]string{})
+	checkLink(got, "loki", `{service_name=~".+"} | k8s_namespace_name="acme"`, from, "now")
+	require(strings.Contains(text, "<"+got+"|Logs>"), "namespace-only tenant alert must share its title and Logs link: %s", text)
+	got, text = title(map[string]string{"tenant":"acme", "namespace":"acme", "horizontalpodautoscaler":"svc-worker"}, map[string]string{})
+	require(strings.Contains(got, "kube_horizontalpodautoscaler_status_current_replicas") && strings.Contains(text, "<"+got+"|HPA metrics>"), "tenant HPA alert must keep the HPA metrics title link: %s", got)
+	got, _ = title(map[string]string{"tenant":"acme", "namespace":"acme", "job":"node-exporter", "instance":"node-1:9100"}, map[string]string{})
+	require(strings.Contains(got, "/d/7d57716318ee0dddbac5a7f451fb7753/node-exporter-nodes?") && strings.Contains(got, "var-instance=node-1%3A9100"), "tenant node-exporter alert must keep the node title link: %s", got)
+	got, _ = title(map[string]string{"tenant":"acme", "namespace":"acme"}, map[string]string{"log_filter":"|= \"boom\""})
+	checkLink(got, "loki", `{service_name=~".+"} | k8s_namespace_name="acme" |= "boom"`, from, "now")
+	got, text = title(map[string]string{"tenant":"unknown", "namespace":"tenant-rules"}, map[string]string{})
+	checkNsDash(got, "tenant-rules", from, "now")
+	require(!strings.Contains(text, "|Logs>"), "tenant without an org must not gain Logs: %s", text)
 }
 
 func groupOf(count int, labels map[string]string, start time.Time) data {
@@ -358,7 +368,7 @@ func main() {
 		{"no tenant", "firing", map[string]string{"service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
 		{"unlisted tenant", "firing", map[string]string{"tenant":"unlisted", "service":"service-example"}, "ServiceLatencyHigh", "", "", ""},
 		{"no selector", "firing", map[string]string{"tenant":"acme"}, "", "", "", ""},
-		{"scrape service", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "service":"service-example"}, "", "", "", ""},
+		{"scrape service", "firing", map[string]string{"tenant":"acme", "namespace":"acme", "service":"service-example"}, "", `{service_name=~".+"} | k8s_namespace_name="acme"`, "", ""},
 		{"escaped service", "firing", map[string]string{"tenant":"acme", "service":"service-\"example\\line\n"}, "", "{service_name=\"service-\\\"example\\\\line\\n\"}", "", ""},
 	}
 	linkPattern := regexp.MustCompile(`<([^<>]+)\|(Logs|Logs \(main\)|Traces)>`)
