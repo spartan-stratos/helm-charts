@@ -6,6 +6,64 @@ set:
   argocd.destination.name: example-cluster
   cluster.name: example-cluster
 tests:
+  - it: persists node collector positions on a writable node directory
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.alloy.storagePath
+          value: /var/lib/alloy/data
+      - equal:
+          path: spec.source.helm.valuesObject.alloy.mounts.extra
+          value:
+            - name: alloy-data
+              mountPath: /var/lib/alloy/data
+              readOnly: false
+      - equal:
+          path: spec.source.helm.valuesObject.controller.volumes.extra
+          value:
+            - name: alloy-data
+              hostPath:
+                path: /var/lib/alloy/data
+                type: DirectoryOrCreate
+  - it: keeps node position storage out of the gateway
+    set:
+      tenants: [{ id: example, namespaces: [example], port: 4320, htpasswdSecret: { name: example-auth, key: htpasswd } }]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - notExists:
+          path: spec.sources[0].helm.valuesObject.alloy.storagePath
+      - notContains:
+          path: spec.sources[0].helm.valuesObject.alloy.mounts.extra
+          content:
+            name: alloy-data
+          any: true
+      - notContains:
+          path: spec.sources[0].helm.valuesObject.controller.volumes.extra
+          content:
+            name: alloy-data
+          any: true
+  - it: lets component values override node position storage
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    set:
+      components.alloy.values.alloy.storagePath: /custom/data
+      components.alloy.values.controller.volumes.extra:
+        - name: alloy-data
+          emptyDir: {}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.alloy.storagePath
+          value: /custom/data
+      - equal:
+          path: spec.source.helm.valuesObject.controller.volumes.extra
+          value:
+            - name: alloy-data
+              emptyDir: {}
   - it: preserves the entire default Alloy config without a placeholder
     documentSelector:
       path: metadata.name

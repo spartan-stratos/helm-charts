@@ -90,6 +90,23 @@ class LogRetentionLevelsTest(unittest.TestCase):
                 render(config)
 
     def test_off_parity(self):
+        def without_positions(documents):
+            node = component(documents, "alloy")
+            node["alloy"].pop("storagePath", None)
+            for path in (("alloy", "mounts"), ("controller", "volumes")):
+                parent = node.get(path[0], {})
+                settings = parent.get(path[1], {})
+                if "extra" in settings:
+                    settings["extra"] = [entry for entry in settings["extra"]
+                                         if entry.get("name") != "alloy-data"]
+                    if not settings["extra"]:
+                        settings.pop("extra")
+                if not settings:
+                    parent.pop(path[1], None)
+                if not parent:
+                    node.pop(path[0], None)
+            return documents
+
         with tempfile.TemporaryDirectory() as directory:
             chart = Path(directory) / "chart"
             shutil.copytree(CHART, chart)
@@ -104,11 +121,11 @@ class LogRetentionLevelsTest(unittest.TestCase):
             for isolation in (True, False):
                 config = values()
                 config["tenantIsolation"]["enabled"] = isolation
-                expected = render(config, chart)
-                self.assertEqual(render(config), expected)
+                expected = without_positions(render(config, chart))
+                self.assertEqual(without_positions(render(config)), expected)
                 config.update(logRetention={"environments": {}},
                               podLogs={"dropLevels": [], "keepPatterns": []})
-                self.assertEqual(render(config), expected)
+                self.assertEqual(without_positions(render(config)), expected)
 
     def test_environment_defaults_and_escaping(self):
         config = values()
