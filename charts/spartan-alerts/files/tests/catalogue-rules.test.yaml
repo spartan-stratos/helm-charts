@@ -287,6 +287,7 @@ tests:
         catalogue_id: http-p95-slow
       exp_annotations:
         explore_expr: "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\"}[5m]))) > 1"
+        trace_query: '{resource.service.name="catalogue-test" && (resource.k8s.namespace.name="default" || resource.service.namespace="default") && kind=server && duration > 1s}'
         summary: Test HTTP p95 above 1 seconds
         description: Service-wide HTTP p95 stayed above 1 seconds for 5 minutes. Check slow requests and downstream dependency
           latency.

@@ -134,19 +134,18 @@ tests:
       path: spec.groups[0].rules[0].expr
       pattern: 'http_route=~"/files/\.\*\\\\\.csv\|/a\\"b"\}'
 - it: changing only one threshold keeps the routes of that tier
+  values:
+  - ../files/tests/latency-tiers-values.yaml
   set:
-    httpLatency.tiers:
-      SlowReports: {routes: ['/reports/.*'], threshold: 5}
     httpLatency.tiers.SlowReports.threshold: 8
   asserts:
   - equal:
-      path: spec.groups[0].rules[0].expr
+      path: spec.groups[0].rules[1].expr
       value: 'histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{namespace="alerts-test",service_name="example-api",http_route=~"/reports/.*"}[5m]))) > 8'
 - it: a tier set to null returns its routes to the remainder
+  values:
+  - ../files/tests/latency-tiers-values.yaml
   set:
-    httpLatency.tiers:
-      DefaultRoutes: {routes: ['.*'], remainder: true, threshold: 1}
-      SlowReports: {routes: ['/reports/.*'], threshold: 5}
     httpLatency.tiers.SlowReports: null
   asserts:
   - lengthEqual:
@@ -158,8 +157,7 @@ tests:
 - it: renders nothing when every tier is null
   set:
     httpLatency.tiers:
-      SlowReports: {routes: ['/reports/.*'], threshold: 5}
-    httpLatency.tiers.SlowReports: null
+      SlowReports: null
   asserts:
   - hasDocuments:
       count: 0

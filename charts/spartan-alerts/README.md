@@ -175,6 +175,8 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `logCatalogue.selector` | `{service_name=~".+"}` | LogQL stream selector. Supports group tokens; every query also filters structured `k8s_namespace_name` to the release namespace. |
 | `logCatalogue.oomPattern` | `OutOfMemoryError\|StackOverflowError` | Memory exhaustion line regex. |
 | `logCatalogue.errorPattern` | `(?i)(\bERROR\b\|\bFATAL\b\|Exception)` | Error line regex. |
+| `logCatalogue.errorMatch` | `text` | `text` counts lines that match `errorPattern`. `level` counts lines whose `detected_level` matches `errorLevels`, so a handled error logged as a warning does not count. |
+| `logCatalogue.errorLevels` | `error\|fatal\|critical` | Level regex used when `errorMatch` is `level`. |
 | `logCatalogue.errorBurstThreshold` | `200` | Error lines per 10m, sustained for 10m. |
 | `logCatalogue.volume.warnBytes` | `100000000` | Hourly bytes warning, sustained for 15m. Decimal MB. |
 | `logCatalogue.volume.critBytes` | `500000000` | Hourly bytes critical, sustained for 15m. Must exceed warnBytes. |
@@ -183,7 +185,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `logCatalogue.overrides` | `{}` | Base names LogOutOfMemory, LogErrorBurst, LogVolumeHigh, LogVolumeSpike accept enabled and tier P1/P2/P3. LogVolumeHigh controls both severities. |
 
 The log catalogue uses `catalogue.alertPrefix` and `catalogue.runbookUrl`. Its group is `<alertPrefix>-log-<env>`.
-Log alerts that match a pattern carry `explore_log_filter`, and their Logs link filters on it.
+Log alerts that match a pattern carry `explore_log_filter`, and their Logs link filters on it. With `errorMatch: level` the error burst carries `explore_log_level` instead.
 The default stream selector relies on Loki tenant isolation through `X-Scope-OrgID`; it does not pin tenant-specific service names.
 Only logs carrying the release namespace as structured `k8s_namespace_name` match. Missing metadata leaves these rules silent.
 The platform must watch the release namespace and load the ConfigMap into the correct tenant.

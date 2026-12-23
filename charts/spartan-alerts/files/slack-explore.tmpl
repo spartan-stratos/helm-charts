@@ -12,6 +12,7 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 {{- end -}}
 {{- end -}}
 {{- if .Annotations.explore_log_filter -}}{{- $query = printf "%s |~ %q" $query .Annotations.explore_log_filter -}}{{- end -}}
+{{- if .Annotations.explore_log_level -}}{{- $query = printf "%s | detected_level=~%q" $query .Annotations.explore_log_level -}}{{- end -}}
 {{- $from := printf "%d" (.StartsAt.Add -900000000000).UnixMilli -}}
 {{- $to := "now" -}}
 {{- if eq .Status "resolved" -}}{{- $to = printf "%d" .EndsAt.UnixMilli -}}{{- end -}}

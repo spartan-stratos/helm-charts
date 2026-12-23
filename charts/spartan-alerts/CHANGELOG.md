@@ -2,6 +2,18 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.16.0 (2026-12-24)
+
+### Features
+
+* `httpLatency.tiers` renders p95 alerts per route group. One tier can take the remaining routes, and an environment file can override one field of one tier. Slack opens slow traces and the latency graph for the route that fired.
+* `logCatalogue.errorMatch: level` counts error bursts by detected log level, and the Slack Logs link shows only those lines. The default stays `text`.
+
+### Bug Fixes
+
+* Alerts under `groups` link to their own metric in Slack. Before, the Metrics link only showed that the alert fired. Expressions over 1000 characters keep the old link.
+* The Traces link of `HttpP95Slow` opens slow requests, not failed ones.
+
 ## 0.15.6 (2026-12-23)
 
 ### Bug Fixes
