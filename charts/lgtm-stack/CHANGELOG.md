@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.2 (2026-12-23)
+
+### Bug Fixes
+
+* Persist node collector log read positions across pod replacement.
+
+### Upgrade Notes
+
+* DaemonSet pods are replaced; the first rollout still re-reads logs once, and each node gets the directory `/var/lib/alloy/data`.
+
 ## 0.54.1 (2026-12-23)
 
 ### Bug Fixes

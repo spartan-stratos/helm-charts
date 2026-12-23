@@ -16,6 +16,8 @@ component `retention_stream` overrides cannot be combined with this setting.
 
 ## Node collector log level filtering
 
+The node collector stores log read positions in the writable host directory `/var/lib/alloy/data` so they survive pod replacement on the same node.
+
 | Scope | Values example | Effect |
 |---|---|---|
 | One environment | `receiverDefaults.prod.logDropLevels: [info, debug, trace]` | Shared gateway level filter for receivers named `prod` |
