@@ -269,7 +269,7 @@ python3 - "$tmp/results/result.json" <<'PY'
 import json, pathlib, sys
 result = json.loads(pathlib.Path(sys.argv[1]).read_text())
 assert result['status'] == 'passed' and result['drained'] is True
-assert result['log_level_cases'] == 75
+assert result['log_level_cases'] == 114
 print('ECS receiver runtime: ' + json.dumps(result, sort_keys=True))
 PY
 stage=complete
