@@ -36,6 +36,21 @@ tests:
       - matchRegex:
           path: spec.source.helm.valuesObject.alloy.configMap.content
           pattern: '(?s)logs = \[otelcol.processor.filter.log_drop_0.input\].*otelcol.processor.filter "log_drop_0".*OutOfMemoryError\|StackOverflowError.*logs = \[otelcol.processor.attributes.tenant_0.input\]'
+  - it: keeps unselected body levels
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          logDropLevels: [info]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'trace\|debug\|warn\|warning\|error\|err\|fatal\|critical\|panic'
   - it: rejects unknown levels
     set:
       tenants:

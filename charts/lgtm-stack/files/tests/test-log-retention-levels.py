@@ -141,6 +141,28 @@ class LogRetentionLevelsTest(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 render(config)
 
+    def test_selected_aliases_share_the_body_guard(self):
+        for selected, aliases in (("warn", ("warn", "warning")),
+                                  ("error", ("error", "err")),
+                                  ("fatal", ("fatal", "critical", "panic"))):
+            config = values()
+            config["podLogs"] = {"dropLevels": [selected], "allowDropErrorLevels": True}
+            config["tenants"][0]["receivers"][0].update(
+                logDropLevels=[selected], allowDropErrorLevels=True)
+            documents = render(config)
+            node = component(documents, "alloy")["alloy"]["configMap"]["content"]
+            selector = next(json.loads(line.split("=", 1)[1].strip())
+                            for line in node.splitlines() if line.strip().startswith("selector ="))
+            guard = json.loads(re.findall(r'!~\s*("(?:\\.|[^"\\])*")', selector)[-1])
+            gateway = component(documents, "alloy-gateway")["alloy"]["configMap"]["content"]
+            expression = next(json.loads(line.split("log_record = [", 1)[1][:-1])
+                              for line in gateway.splitlines() if "severity_text" in line)
+            self.assertIn("and not IsMatch(body, " + json.dumps(guard) + ")", expression)
+            for alias in aliases:
+                self.assertIsNone(re.search(guard, '{"level":"%s"}' % alias))
+                self.assertIsNone(re.search(guard, 'level="%s"' % alias))
+            self.assertIsNotNone(re.search(guard, '{"level":"info"}'))
+
     def test_rendered_node_filters(self):
         config = values()
         config["podLogs"] = {"dropLevels": ["INFO", "debug", "trace"],
@@ -166,6 +188,10 @@ class LogRetentionLevelsTest(unittest.TestCase):
                 ('I1223 level=warn', False), ('{"level":"warn"} level=info', False),
                 ('{"level":"info"} keep"\\marker', False), ('level=information', False)):
             with self.subTest(line=line):
+                self.assertEqual(drops(line), expected)
+        for line, expected in F["NESTED_CASES"]:
+            with self.subTest(line=line):
+                self.assertEqual(F["drops"](line), expected)
                 self.assertEqual(drops(line), expected)
         config["podLogs"] = {"dropLevels": ["ERROR", "fatal"], "allowDropErrorLevels": True}
         self.assertIn('action = "drop"', component(render(config), "alloy")["alloy"]["configMap"]["content"])

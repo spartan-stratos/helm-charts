@@ -1,3 +1,12 @@
+{{- define "lgtm-stack.logKeptLevels" -}}
+{{- $kept := list -}}
+{{- range $level := list "trace" "debug" "info" "warn" "warning" "error" "err" "fatal" "critical" "panic" -}}
+{{- $canonical := get (dict "warning" "warn" "err" "error" "critical" "fatal" "panic" "fatal") $level | default $level -}}
+{{- if not (has $canonical $) -}}{{- $kept = append $kept $level -}}{{- end -}}
+{{- end -}}
+{{- join "|" $kept -}}
+{{- end -}}
+
 {{- define "lgtm-stack.podLogFilter" -}}
 {{- $podLogs := .Values.podLogs -}}
 {{- $overrides := dict -}}
@@ -49,6 +58,10 @@
 {{- end -}}
 {{- range $selectors -}}
 {{- $selector := . -}}
+{{- $kept := include "lgtm-stack.logKeptLevels" $levels -}}
+{{- if $kept -}}
+{{- $selector = printf `%s !~ %s` $selector ((printf `(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$))` $kept $kept) | toJson) -}}
+{{- end -}}
 {{- range $root.settings.keepPatterns -}}{{- $selector = printf "%s !~ %s" $selector (. | toJson) -}}{{- end }}
         stage.match {
           selector = {{ $selector | quote }}

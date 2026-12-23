@@ -79,6 +79,16 @@ tests:
       - matchRegex:
           path: spec.source.helm.valuesObject.alloy.configMap.content
           pattern: 'action = "drop"'
+  - it: keeps unselected node body levels
+    set:
+      podLogs.dropLevels: [info]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'trace\|debug\|warn\|warning\|error\|err\|fatal\|critical\|panic'
   - it: protects node error levels
     set:
       podLogs.dropLevels: [ERROR]

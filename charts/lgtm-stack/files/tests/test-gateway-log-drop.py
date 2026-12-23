@@ -17,13 +17,33 @@ SEVERITY = r"(?i)^(info)$"
 JSON_DROP = r'(?i)"level"\s*:\s*"(info)"'
 JSON_PRESENT = r'(?i)"level"\s*:\s*"[^"]*"'
 LOGFMT = r"(?i)(^|\s)level=(info)(\s|$)"
+KEPT = "trace|debug|warn|warning|error|err|fatal|critical|panic"
+BODY_KEEP = (r'(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$))'
+             % (KEPT, KEPT))
+NESTED_CASES = [
+    (body, False)
+    for level in ("error", "warn", "warning", "err", "fatal", "critical", "panic")
+    for body in (
+        '{"level":"%s","payload":{"level":"info"}}' % level,
+        '{"payload":{"level":"info"},"level":"%s"}' % level,
+        'level=%s msg="changed level=info now"' % level,
+        'msg="changed level=info now" level=%s' % level,
+        'level="%s" msg="changed level=info now"' % level,
+        'msg="changed level=info now" level="%s"' % level,
+        '{"level":"info"} level="%s"' % level,
+        'level="%s" {"level":"info"}' % level,
+    )
+] + [('{"level":"info"}', True),
+     ('{"level":"info","payload":{"level":"info"}}', True),
+     ('{"payload":{"level":"info"},"level":"info"}', True),
+     ('level=info msg="changed level=info now"', True)]
 KEEP = "OutOfMemoryError|StackOverflowError"
 
 
 def condition():
-    patterns = [json.dumps(p) for p in (SEVERITY, JSON_DROP, JSON_PRESENT, LOGFMT)]
+    patterns = [json.dumps(p) for p in (SEVERITY, BODY_KEEP, JSON_DROP, JSON_PRESENT, LOGFMT)]
     return ('(IsMatch(severity_text, %s) or ((severity_text == nil or severity_text == "") '
-            'and IsString(body) and (IsMatch(body, %s) or (not IsMatch(body, %s) '
+            'and IsString(body) and not IsMatch(body, %s) and (IsMatch(body, %s) or (not IsMatch(body, %s) '
             'and IsMatch(body, %s)))))' % tuple(patterns)
             + " and not (IsString(body) and IsMatch(body, " + json.dumps(KEEP) + "))")
 
@@ -34,6 +54,8 @@ def drops(body, severity=""):
     if severity:
         return bool(re.search(SEVERITY, severity))
     if not isinstance(body, str):
+        return False
+    if re.search(BODY_KEEP, body):
         return False
     if re.search(JSON_PRESENT, body):
         return bool(re.search(JSON_DROP, body))
@@ -95,6 +117,15 @@ class LogDropTest(unittest.TestCase):
                           for line in after.splitlines() if "log_record = [" in line
                           and "severity_text" in line)
         self.assertEqual(json.loads(expression), condition())
+        for body, expected in NESTED_CASES:
+            with self.subTest(body=body):
+                self.assertEqual(drops(body), expected)
+                self.assertEqual(eval(json.loads(expression).replace("nil", "None"),
+                                      {"__builtins__": {}},
+                                      {"body": body, "severity_text": "",
+                                       "IsString": lambda value: isinstance(value, str),
+                                       "IsMatch": lambda value, pattern: bool(re.search(pattern, value))}),
+                                 expected)
         self.assertIn("logs = [otelcol.processor.filter.log_drop_0.input]", after)
         self.assertNotIn("log_drop_1", after)
         self.assertEqual(before[before.index('otelcol.auth.basic "tenant_1"'):],

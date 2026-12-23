@@ -33,6 +33,7 @@ Levels are case-insensitive exact names: `trace`, `debug`, `info`, `warn`, `erro
 `fatal`. Dropping error or fatal requires `podLogs.allowDropErrorLevels: true`.
 After CRI decoding, JSON `"level":"x"` takes precedence over logfmt `level=x`,
 then klog `I`, `W`, `E`, `F` prefixes followed by four digits and a space.
+Body filtering keeps lines containing any unselected JSON or logfmt level, including nested fields and quoted logfmt values.
 Unknown or missing levels are kept. RE2 keep patterns always retain matching lines.
 The default error protection preserves the Loki error lines used by `LokiRuleListFailing`.
 Dropped lines cannot trigger log alerts; configure retention separately from filtering.
@@ -101,6 +102,7 @@ Dropped records cannot trigger Loki alerts.
 
 The gateway checks OTLP `severity_text` first when non-empty, then a JSON body
 `"level"` string (allowing spaces around the colon), then logfmt `level=value`.
+With empty severity, body filtering keeps lines containing any unselected JSON or logfmt level, including nested fields and quoted logfmt values.
 Unknown or empty levels and plain text are kept. A present JSON level prevents logfmt fallback.
 Body keep regexes use RE2 syntax and override every drop, including INFO OOM or stack overflow lines.
 Filtering runs after namespace admission and before attribute stamping. It affects only that lane's logs;
