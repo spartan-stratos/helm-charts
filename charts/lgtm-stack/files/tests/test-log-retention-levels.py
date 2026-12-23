@@ -22,12 +22,15 @@ def render(config, chart=CHART):
         raise ValueError(result.stderr)
     documents = {d["metadata"]["name"]: d for d in yaml.safe_load_all(result.stdout) if d}
     gateway = component(documents, "alloy-gateway")["alloy"]["configMap"]
-    gateway["content"] = F["without_comments"](gateway["content"])
+    content = F["gateway_config"](chart, documents["lgtm-alloy-gateway"])
+    gateway["content"] = F["without_comments"](content)
     return documents
 
 
 def component(documents, name):
-    return documents["lgtm-" + name]["spec"]["source"]["helm"]["valuesObject"]
+    spec = documents["lgtm-" + name]["spec"]
+    source = spec["sources"][0] if "sources" in spec else spec["source"]
+    return source["helm"]["valuesObject"]
 
 
 class LogRetentionLevelsTest(unittest.TestCase):
@@ -79,6 +82,9 @@ class LogRetentionLevelsTest(unittest.TestCase):
                          "templates/_helpers.tpl", "presets/alloy.yaml", "presets/loki.yaml"):
                 result = subprocess.run(["git", "show", "origin/master:charts/lgtm-stack/" + name],
                                         cwd=REPO, text=True, capture_output=True, check=True)
+                # Helpers without this addon cannot render the second source of the current Application.
+                if name == "templates/_helpers.tpl" and "gatewayConfig:" not in result.stdout:
+                    continue
                 (chart / name).write_text(result.stdout)
             for isolation in (True, False):
                 config = values()

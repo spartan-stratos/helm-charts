@@ -1,6 +1,7 @@
 suite: Log environment retention and node levels
 templates:
   - templates/applications.yaml
+  - templates/gateway-config.yaml
 set:
   argocd.project: example
   argocd.destination.name: example-cluster
@@ -26,24 +27,28 @@ tests:
             - {selector: '{deployment_environment_name="dev"}', period: 72h, priority: 1}
             - {selector: '{deployment_environment="dev"}', period: 72h, priority: 1}
   - it: rejects short retention
+    template: templates/applications.yaml
     set:
       logRetention.environments: {dev: 23h}
     asserts:
       - failedTemplate:
           errorMessage: logRetention period must be a duration of at least 24h
   - it: rejects malformed duration
+    template: templates/applications.yaml
     set:
       logRetention.environments: {dev: tomorrow}
     asserts:
       - failedTemplate:
           errorMessage: logRetention period must be a duration of at least 24h
   - it: rejects selector injection
+    template: templates/applications.yaml
     set:
       logRetention.environments: {'dev"': 72h}
     asserts:
       - failedTemplate:
           errorMessage: logRetention environment names must match ^[a-z0-9-]+$
   - it: requires compactor retention
+    template: templates/applications.yaml
     set:
       logRetention.environments: {dev: 72h}
       components.loki.values.loki.compactor.retention_enabled: false
@@ -51,6 +56,7 @@ tests:
       - failedTemplate:
           errorMessage: logRetention.environments requires compactor retention_enabled
   - it: rejects component retention rules even when empty
+    template: templates/applications.yaml
     set:
       logRetention.environments: {dev: 72h}
       components.loki.values.loki.limits_config.retention_stream: []
@@ -90,6 +96,7 @@ tests:
           path: spec.source.helm.valuesObject.alloy.configMap.content
           pattern: 'trace\|debug\|warn\|warning\|error\|err\|fatal\|critical\|panic'
   - it: protects node error levels
+    template: templates/applications.yaml
     set:
       podLogs.dropLevels: [ERROR]
     asserts:
@@ -107,13 +114,17 @@ tests:
           path: spec.source.helm.valuesObject.alloy.configMap.content
           pattern: 'action = "drop"'
   - it: rejects unknown node levels
+    template: templates/applications.yaml
     set:
       podLogs.dropLevels: [verbose]
     asserts:
       - failedTemplate:
           errorMessage: 'unknown logDropLevels level: verbose'
   - it: stamps a default log environment
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenantIsolation.enabled: true
       receiverDefaults: {dev: {logEnvironment: dev}}
       tenants:
@@ -124,14 +135,12 @@ tests:
               port: 4320
               namespaces: [example-dev]
               htpasswdSecret: {name: example-otlp, key: htpasswd}
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'deployment.environment.name'
   - it: validates environment type
+    template: templates/applications.yaml
     set:
       tenants:
         - id: example
