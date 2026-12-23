@@ -33,6 +33,8 @@ TENANT_ORG = re.compile(r'eq\s+\.Labels\.tenant\s+"([^"]+)"\s*-?\}\}\s*\{\{-?\s*
 PLATFORM_ORG = "1"
 RECENT_SECONDS = 6 * 3600
 QUERY_TIMEOUT = 20
+# History is sampled every 60s, so a longer silence means the alert stopped and fired again.
+FIRING_GAP_SECONDS = 90
 WORKERS = 8
 
 
@@ -233,7 +235,11 @@ def collect(active, historical, groups, now):
             if matches(rule, labels):
                 annotations = rule.get("annotations", {})
                 break
-        add(labels, annotations, values[0][0], values[-1][0], False)
+        start = values[0][0]
+        for (previous, _), (current, _) in zip(values, values[1:]):
+            if current - previous > FIRING_GAP_SECONDS:
+                start = current
+        add(labels, annotations, start, values[-1][0], False)
     for rule in rules:
         if any(matches(rule, dict(labels)) for labels in seen):
             continue

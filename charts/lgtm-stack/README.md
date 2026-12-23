@@ -1184,7 +1184,9 @@ Grafana's database: UNPROVEN, `dashboard-not-in-config`, with the UID in `dashbo
 exits 2. Silence, alert-list and external documentation links are excluded.
 History covers alerts that fired, not pending ones. Link annotations of historical and synthetic
 samples are expanded from the rule with Go templates; a failed expansion is FAIL
-`annotation-template`. Historical samples retain labels and use matching loaded-rule annotations; historical
+`annotation-template`. Functions needing a query engine or external URL (`query`, `first`, `value`,
+`label`, `pathPrefix`, `externalURL`) are unsupported and give the same reason. A historical window
+covers only the latest contiguous firing. Historical samples retain labels and use matching loaded-rule annotations; historical
 annotations and rule revisions are not stored in the `ALERTS` series.
 Offline tests: `python3 -m unittest discover -s charts/lgtm-stack/files/tests -p 'test_live_link_check.py'`.
 

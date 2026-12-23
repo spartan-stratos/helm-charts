@@ -269,6 +269,12 @@ class LiveLinkCheckTest(unittest.TestCase):
         pending = [{"metric": {"alertname": "LatencyHigh", "alertstate": "pending"}, "values": [[100, "1"]]}]
         self.assertEqual([s["synthetic"] for s in CHECK.collect([], pending, FIXTURE["ruleGroups"], 200)], [True])
 
+    def test_history_window_starts_at_the_latest_firing(self):
+        series = [{"metric": {"alertname": "LatencyHigh"}, "values": [[100, "1"], [160, "1"], [400, "1"], [490, "1"]]}]
+        sample = CHECK.collect([], series, [], 1000)[0]
+        self.assertEqual(sample["data"]["alerts"][0]["startsAt"], CHECK.iso(400))
+        self.assertEqual(sample["data"]["alerts"][0]["endsAt"], CHECK.iso(490))
+
     def test_only_rule_annotations_are_marked_for_expansion(self):
         active = [{"labels": {"alertname": "Other"}, "startsAt": CHECK.iso(100), "endsAt": CHECK.iso(300)}]
         samples = CHECK.collect(active, [], FIXTURE["ruleGroups"], 200)
@@ -293,7 +299,10 @@ class LiveLinkCheckTest(unittest.TestCase):
                    sample({"trace_query": trace}),
                    sample({"log_filter": "{{ $labels.absent }}|{{ $value | humanizeDuration }}"}),
                    sample({"trace_query": "{{ unknownFunction }}"}),
-                   sample({"trace_query": "{{ $labels.service }}"}, expand=False, service="api")]
+                   sample({"trace_query": "{{ $labels.service }}"}, expand=False, service="api"),
+                   sample({"trace_query": '{{ $labels.service | toLower }}{{ if match "^A" $labels.service }}-{{ toUpper "b" }}{{ title "c d" }}{{ end }}'}, service="API"),
+                   sample({"log_filter": '{{ reReplaceAll "^keda-hpa-(.*)" "$1" $labels.horizontalpodautoscaler }}'}, horizontalpodautoscaler="keda-hpa-api"),
+                   sample({"log_filter": '{{ reReplaceAll "(" "" "x" }}'})]
         config = {"route": {"receiver": "a"}, "receivers": [{"name": "a", "slack_configs": [
             {"text": "{{ .CommonAnnotations.trace_query }}{{ .CommonAnnotations.log_filter }}"}]}]}
         payload = json.dumps({"config": json.dumps(config), "samples": samples})
@@ -304,8 +313,9 @@ class LiveLinkCheckTest(unittest.TestCase):
             '{resource.service.name="api" && (resource.k8s.namespace.name="example" || resource.service.namespace="example") && kind=server && duration>3s}',
             '{resource.service.name="api" && kind=server && duration>3s}',
             '{resource.service.name="" && kind=server && duration>3s}',
-            "|", "{{ unknownFunction }}", "{{ $labels.service }}"])
-        self.assertEqual(output["templateErrors"], [4])
+            "|", "{{ unknownFunction }}", "{{ $labels.service }}",
+            "api-BC D", "api", '{{ reReplaceAll "(" "" "x" }}'])
+        self.assertEqual(output["templateErrors"], [4, 8])
 
 
 if __name__ == "__main__":

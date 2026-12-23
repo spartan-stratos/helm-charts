@@ -13,6 +13,8 @@ import (
 
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/alertmanager/template"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 	"gopkg.in/yaml.v2"
 )
 
@@ -217,7 +219,19 @@ func expandSample(data *template.Data) bool {
 func expandAnnotation(source string, values template.KV) (string, error) {
 	// The values themselves are unknown offline and none of them belongs in a link.
 	stub := func(...interface{}) string { return "" }
-	funcs := text.FuncMap{}
+	funcs := text.FuncMap{
+		"toUpper": strings.ToUpper,
+		"toLower": strings.ToLower,
+		"title":   cases.Title(language.AmericanEnglish, cases.NoLower).String,
+		"match":   regexp.MatchString,
+		"reReplaceAll": func(pattern, replacement, source string) (string, error) {
+			compiled, err := regexp.Compile(pattern)
+			if err != nil {
+				return "", err
+			}
+			return compiled.ReplaceAllString(source, replacement), nil
+		},
+	}
 	for _, name := range []string{"humanize", "humanize1024", "humanizeDuration", "humanizePercentage", "humanizeTimestamp"} {
 		funcs[name] = stub
 	}
