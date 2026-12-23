@@ -1,4 +1,12 @@
 fullnameOverride: alloy-gateway
+{{- $scrape := false }}
+{{- range $lane := (include "lgtm-stack.gatewayLanes" . | fromYamlArray) }}
+{{- if ne (get $lane "mode" | toString) "ecs" }}{{- $scrape = true }}{{- end }}
+{{- end }}
+{{- if $scrape }}
+serviceMonitor:
+  enabled: true
+{{- end }}
 controller:
   type: deployment
   replicas: 2
