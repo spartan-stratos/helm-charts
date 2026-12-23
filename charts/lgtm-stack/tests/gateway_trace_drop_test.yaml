@@ -1,6 +1,7 @@
 suite: Gateway root database span filtering
 templates:
   - templates/applications.yaml
+  - templates/gateway-config.yaml
 set:
   argocd.project: example
   argocd.destination.name: example-cluster
@@ -13,28 +14,37 @@ set:
       htpasswdSecret: {name: example-otlp, key: htpasswd}
 tests:
   - it: preserves traces by default
-    documentSelector: &gateway
-      path: metadata.name
-      value: lgtm-alloy-gateway
+    template: templates/gateway-config.yaml
+    set:
+      mode: addon
+      addon: gatewayConfig
     asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: otelcol.receiver.otlp
       - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: trace_drop_
   - it: filters legacy traces after admission and before attributes
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenants:
         - id: example
           namespaces: [example-prod]
           port: 4320
           htpasswdSecret: {name: example-otlp, key: htpasswd}
           traceDropRootDbSpans: true
-    documentSelector: *gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)otelcol.processor.filter "tenant_0".*traces = \[otelcol.processor.filter.trace_drop_0.input\].*otelcol.processor.filter "trace_drop_0".*IsRootSpan\(\).*traces = \[otelcol.processor.attributes.tenant_0.input\]'
   - it: supports log and trace filters together on a receiver
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenants:
         - id: example
           namespaces: [example-prod]
@@ -45,15 +55,15 @@ tests:
               htpasswdSecret: {name: example-otlp, key: htpasswd}
               traceDropRootDbSpans: true
               logDropLevels: [info]
-    documentSelector: *gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'logs = \[otelcol.processor.filter.log_drop_0.input\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)traces = \[otelcol.processor.filter.trace_drop_0.input\].*otelcol.processor.filter "trace_drop_0".*traces = \[otelcol.processor.attributes.tenant_0.input\]'
   - it: rejects a non boolean legacy value
+    template: templates/applications.yaml
     set:
       tenants:
         - id: example
@@ -65,6 +75,7 @@ tests:
       - failedTemplate:
           errorMessage: traceDropRootDbSpans must be a boolean
   - it: rejects a non boolean receiver value
+    template: templates/applications.yaml
     set:
       tenants:
         - id: example
@@ -79,6 +90,7 @@ tests:
       - failedTemplate:
           errorMessage: traceDropRootDbSpans must be a boolean
   - it: rejects even a false value on an ECS receiver
+    template: templates/applications.yaml
     set:
       tenants:
         - id: example
@@ -97,7 +109,10 @@ tests:
       - failedTemplate:
           errorMessage: ECS receivers must not set traceDropRootDbSpans
   - it: does not create a trace filter without isolation
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenantIsolation.enabled: false
       tenants:
         - id: example
@@ -105,8 +120,10 @@ tests:
           port: 4320
           htpasswdSecret: {name: example-otlp, key: htpasswd}
           traceDropRootDbSpans: true
-    documentSelector: *gateway
     asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: otelcol.receiver.otlp
       - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: trace_drop_

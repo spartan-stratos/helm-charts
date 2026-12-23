@@ -21,12 +21,12 @@ tests:
       value: lgtm-alloy-gateway
     asserts:
       - equal:
-          path: spec.source.helm.valuesObject.controller.nodeSelector
+          path: spec.sources[0].helm.valuesObject.controller.nodeSelector
           value: { workload: lgtm }
       - notExists:
-          path: spec.source.helm.valuesObject.controller.podDisruptionBudget
+          path: spec.sources[0].helm.valuesObject.controller.podDisruptionBudget
       - notExists:
-          path: spec.source.helm.valuesObject.controller.topologySpreadConstraints
+          path: spec.sources[0].helm.valuesObject.controller.topologySpreadConstraints
   - it: unset edgePlacement keeps the operator and label proxy on placement
     template: templates/applications.yaml
     documentSelector:
@@ -83,16 +83,16 @@ tests:
         tolerations: [{ key: workload, operator: Equal, value: edge, effect: NoSchedule }]
     asserts:
       - equal:
-          path: spec.source.helm.valuesObject.controller.nodeSelector
+          path: spec.sources[0].helm.valuesObject.controller.nodeSelector
           value: { workload: edge }
       - equal:
-          path: spec.source.helm.valuesObject.controller.podDisruptionBudget
+          path: spec.sources[0].helm.valuesObject.controller.podDisruptionBudget
           value: { enabled: true, maxUnavailable: 1 }
       - equal:
-          path: spec.source.helm.valuesObject.controller.topologySpreadConstraints[0].topologyKey
+          path: spec.sources[0].helm.valuesObject.controller.topologySpreadConstraints[0].topologyKey
           value: topology.kubernetes.io/zone
       - equal:
-          path: spec.source.helm.valuesObject.controller.topologySpreadConstraints[0].whenUnsatisfiable
+          path: spec.sources[0].helm.valuesObject.controller.topologySpreadConstraints[0].whenUnsatisfiable
           value: ScheduleAnyway
   - it: edgePlacement moves the OpenTelemetry operator and the per-tenant label proxy
     template: templates/applications.yaml
