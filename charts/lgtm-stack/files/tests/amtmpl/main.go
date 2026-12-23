@@ -45,6 +45,10 @@ func firstDiff(a, b string) int {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--live-links" {
+		liveLinks()
+		return
+	}
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: amtmpl <fixtures.json>")
 		os.Exit(2)

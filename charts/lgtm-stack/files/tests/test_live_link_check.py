@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Offline contracts for the read-only live link checker."""
+
+import contextlib
+import copy
+import importlib.util
+import io
+import json
+import pathlib
+import unittest
+import urllib.parse
+from unittest import mock
+
+
+HERE = pathlib.Path(__file__).parent
+SPEC = importlib.util.spec_from_file_location("live_link_check", HERE / "live-link-check.py")
+CHECK = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CHECK)
+FIXTURE = json.loads((HERE / "live-link-fixtures.json").read_text())
+
+
+class LiveLinkCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.sample = copy.deepcopy(FIXTURE["sample"])
+        self.url = "https://grafana.example.com/explore?" + urllib.parse.urlencode({"orgId": "9", "panes": json.dumps(FIXTURE["tracePane"])})
+        self.rows = [{"sample": 0, "title": "Latency", "titleLink": self.url, "text": "<" + self.url + "|Traces>"}]
+        self.output = []
+
+    def evaluate(self, query, dashboards=()):
+        return CHECK.evaluate([self.sample], self.rows, dashboards, query, 1700001000, self.output.append)
+
+    def test_real_trace_without_namespace_data_fails(self):
+        calls = []
+        def query(org, uid, item, start, end):
+            calls.append((org, uid, item["query"], start, end))
+            return CHECK.nonempty({"traces": []}, "tempo")
+        self.assertEqual(self.evaluate(query), 1)
+        self.assertEqual(calls[0], ("9", "tempo", '{ resource.k8s.namespace.name = "empty" }', 1700000000, 1700000900))
+        self.assertTrue(all(json.loads(row)["verdict"] == "FAIL" for row in self.output))
+
+    def test_empty_synthetic_is_unproven(self):
+        self.sample["synthetic"] = True
+        self.assertEqual(self.evaluate(lambda *args: False), 0)
+        self.assertEqual(json.loads(self.output[0])["verdict"], "UNPROVEN")
+
+    def test_query_error_is_fail_even_for_synthetic(self):
+        self.sample["synthetic"] = True
+        def query(*args):
+            raise ValueError("query rejected")
+        self.assertEqual(self.evaluate(query), 1)
+
+    def test_nonempty_trace_passes(self):
+        self.assertEqual(self.evaluate(lambda *args: CHECK.nonempty({"traces": [{"traceID": "123"}]}, "tempo")), 0)
+
+    def test_zero_links_is_exit_two(self):
+        self.rows = []
+        self.assertEqual(self.evaluate(lambda *args: True), 2)
+
+    def test_nonquery_links_do_not_pass_vacuously(self):
+        self.rows[0]["titleLink"] = "https://grafana.example.com/alerting/list"
+        self.rows[0]["text"] = "<https://grafana.example.com/alerting/silence/new|Silence>"
+        self.assertEqual(self.evaluate(lambda *args: True), 2)
+
+    def test_dashboard_uid_must_exist(self):
+        self.rows[0].update(titleLink="https://grafana.example.com/d/example/view", text="")
+        self.assertEqual(self.evaluate(lambda *args: True), 1)
+        self.assertEqual(self.evaluate(lambda *args: True, {"example"}), 0)
+
+    def test_empty_panes_fail(self):
+        self.rows[0].update(titleLink="https://grafana.example.com/explore?orgId=9&panes=%7B%7D", text="")
+        self.assertEqual(self.evaluate(lambda *args: True), 1)
+
+    def test_error_in_secondary_query_cannot_hide_behind_data(self):
+        pane = copy.deepcopy(FIXTURE["tracePane"])
+        pane["a"]["queries"].append({"datasource": {"uid": "broken"}, "query": "{}"})
+        self.rows[0].update(titleLink="https://grafana.example.com/explore?" + urllib.parse.urlencode({"orgId": "9", "panes": json.dumps(pane)}), text="")
+        def query(org, uid, *args):
+            if uid == "broken":
+                raise ValueError("error")
+            return True
+        self.assertEqual(self.evaluate(query), 1)
+
+    def test_history_and_missing_rule_sample(self):
+        history = [{"metric": {"__name__": "ALERTS", "alertstate": "firing", "alertname": "LatencyHigh", "severity": "warning", "namespace": "example"}, "values": [[100, "1"], [160, "1"]]}]
+        samples = CHECK.collect([], history, FIXTURE["ruleGroups"], 200)
+        self.assertEqual(len(samples), 1)
+        self.assertFalse(samples[0]["synthetic"])
+        self.assertEqual(samples[0]["data"]["alerts"][0]["annotations"], {"trace_query": "{ }"})
+        self.assertNotIn("__name__", samples[0]["data"]["commonLabels"])
+        synthetic = CHECK.collect([], [], FIXTURE["ruleGroups"], 200)
+        self.assertEqual(len(synthetic), 1)
+        self.assertTrue(synthetic[0]["synthetic"])
+
+    def test_relative_time_and_backend_shapes(self):
+        self.assertEqual(CHECK.timestamp("now-1h", 7200), 3600)
+        self.assertTrue(CHECK.nonempty({"data": {"result": [{"values": [[1, "0"]]}]}}, "prometheus"))
+        self.assertFalse(CHECK.nonempty({"data": {"result": []}}, "loki"))
+
+    def test_org_tenant_lookup_ignores_namespace_and_conflicting_orgs(self):
+        lookup = ('{{ $nsOrg := "" }}{{ if eq .Labels.namespace "example" }}{{ $nsOrg = "7" }}{{ end }}'
+                  '{{ if eq .Labels.tenant "example" }}{{ $org = "9" }}{{ end }}'
+                  '{{ if eq .Labels.tenant "one" }}{{ $org = "8" }}{{ end }}{{ if eq .Labels.tenant "two" }}{{ $org = "8" }}{{ end }}')
+        self.assertEqual(CHECK.org_tenants([lookup]), {"9": "example"})
+
+    def test_resolve_platform_and_tenant_backends(self):
+        datasources, services = FIXTURE["datasources"], {("monitoring", "tempo"), ("monitoring", "prometheus"), ("monitoring", "prom-label-proxy-example")}
+        def resolve(org, uid):
+            return CHECK.resolve(org, uid, datasources, {"9": "example"}, services)
+        self.assertEqual(resolve("1", "tempo"), ("tempo", ("monitoring", "tempo", 3200), "", {"X-Scope-OrgID": "platform"}))
+        self.assertEqual(resolve("9", "tempo")[3], {"X-Scope-OrgID": "example"})
+        self.assertEqual(resolve("9", "prometheus")[1], ("monitoring", "prom-label-proxy-example", 8080))
+        for org, uid, reason in (("5", "tempo", "unknown-org-tenant"), ("9", "other", "unknown-datasource")):
+            with self.assertRaisesRegex(CHECK.LinkError, reason):
+                resolve(org, uid)
+
+    def test_unknown_org_fails_with_reason_even_for_synthetic(self):
+        self.sample["synthetic"] = True
+        def query(org, uid, *args):
+            return CHECK.resolve(org, uid, FIXTURE["datasources"], {}, set())
+        self.assertEqual(self.evaluate(query), 1)
+        self.assertEqual(json.loads(self.output[0])["reason"], "unknown-org-tenant")
+
+    def run_main(self, rows, options=(), search=None):
+        calls, requests, self.params = [], [], []
+        def service(name, port):
+            return {"metadata": {"namespace": "monitoring", "name": name}, "spec": {"ports": [{"port": port}]}}
+        kube = {
+            "services": [service("alertmanager", 9093), service("prometheus", 9090), service("tempo", 3200)],
+            "configmaps": [{"metadata": {"namespace": "monitoring", "labels": {"grafana_datasource": "1"}}, "data": {"tempo.yaml": "datasources: []"}}],
+        }
+        def command(args, payload=None, cwd=None):
+            calls.append(args)
+            if args[0] == "kubectl":
+                return json.dumps({"items": kube[args[args.index("get") + 1]]})
+            return json.dumps({"rendered": rows, "datasources": FIXTURE["datasources"],
+                               "templates": ['{{ if eq .Labels.tenant "example" }}{{ $org = "9" }}{{ end }}']})
+        def popen(args, **kwargs):
+            calls.append(args)
+            return mock.Mock(**{"poll.return_value": None})
+        def request(base, path, params=None, headers=None, timeout=60):
+            requests.append((path, headers))
+            self.params.append((path, params))
+            if path == "/api/search" and search:
+                return search(params)
+            return {"/api/v2/alerts": [], "/api/v2/status": {"config": {"original": ""}},
+                    "/api/v1/query_range": {"data": {"result": []}}, "/api/v1/rules": {"data": {"groups": FIXTURE["ruleGroups"]}},
+                    "/api/search": {"traces": [{"traceID": "1"}]}}[path]
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(CHECK, "command", command), mock.patch.object(CHECK, "request", request), \
+                mock.patch.object(CHECK.subprocess, "Popen", popen), mock.patch.object(CHECK.socket, "create_connection"), \
+                mock.patch.object(CHECK.socket, "socket") as sock, \
+                mock.patch.object(CHECK.sys, "argv", ["check", "example", *options]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 4000)
+            status = CHECK.main()
+        self.stdout = out.getvalue()
+        return status, calls, requests, err.getvalue()
+
+    def test_no_kubectl_call_asks_for_a_secret(self):
+        status, calls, requests, _ = self.run_main(self.rows)
+        self.assertEqual(status, 0)
+        kubectl = [args for args in calls if args[0] == "kubectl"]
+        self.assertTrue(any("port-forward" in args and "service/tempo" in args for args in kubectl))
+        self.assertFalse([args for args in kubectl if any("secret" in str(arg).lower() for arg in args)])
+        self.assertIn(("/api/search", {"X-Scope-OrgID": "example"}), requests)
+        self.assertFalse([h for _, h in requests if h and "Authorization" in h])
+
+    def test_exit_two_names_stage_and_exception_class_only(self):
+        status, _, _, err = self.run_main([])
+        self.assertEqual((status, err.splitlines()[-1]), (2, "UNREADABLE: stage=links error=NoLinksChecked"))
+        with mock.patch.object(CHECK, "command", side_effect=ValueError("private body")), \
+                mock.patch.object(CHECK.sys, "argv", ["check", "example"]), \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(CHECK.main(), 2)
+        self.assertEqual(stderr.getvalue().splitlines()[-1], "UNREADABLE: stage=services error=ValueError")
+        self.assertNotIn("private body", stderr.getvalue())
+
+    def test_exact_kubectl_argv(self):
+        _, calls, _, _ = self.run_main(self.rows)
+        kubectl = ["kubectl", "--context", "example"]
+        def forward(name, port):
+            return kubectl + ["-n", "monitoring", "port-forward", "service/" + name, f"4000:{port}", "--address", "127.0.0.1"]
+        self.assertEqual([args for args in calls if args[0] == "kubectl"], [
+            kubectl + ["get", "services", "-A", "-o", "json"], forward("alertmanager", 9093), forward("prometheus", 9090),
+            kubectl + ["get", "configmaps", "-A", "-o", "json"], forward("tempo", 3200)])
+        with mock.patch.object(CHECK, "command", return_value="{}") as command:
+            CHECK.Cluster("example").get("configmaps", "monitoring")
+        command.assert_called_once_with(kubectl + ["get", "configmaps", "-n", "monitoring", "-o", "json"])
+
+    def test_history_window_flag(self):
+        for options, days in (((), 1), (("--days", "3"), 3)):
+            _, _, _, err = self.run_main(self.rows, options)
+            params = dict(self.params)["/api/v1/query_range"]
+            self.assertAlmostEqual(params["end"] - params["start"], days * 86400, places=2)
+            self.assertIn("samples found=0 kept=0 synthetic=1", err)
+            self.assertIn("stage=queries elapsed=", err)
+        with mock.patch.object(CHECK.sys, "argv", ["check", "example", "--days", "8"]), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit_:
+            CHECK.main()
+        self.assertEqual(exit_.exception.code, 2)
+
+    def test_identical_queries_run_once(self):
+        status, _, requests, _ = self.run_main(self.rows * 3)
+        self.assertEqual(status, 0)
+        self.assertEqual([path for path, _ in requests].count("/api/search"), 1)
+
+    def test_newest_real_sample_per_alert_shape(self):
+        def sample(end, synthetic=False, **labels):
+            alert = {"startsAt": CHECK.iso(1), "endsAt": CHECK.iso(end)}
+            return {"synthetic": synthetic, "data": {"alerts": [alert], "commonLabels": dict({"alertname": "a"}, **labels)}}
+        old, new = sample(10, pod="one"), sample(20, pod="two")
+        other_names, service, synthetic = sample(5), sample(5, pod="x", service="s"), sample(1, True)
+        self.assertEqual(CHECK.newest([old, new, other_names, service, synthetic, old]), [new, other_names, service, synthetic])
+
+    def test_long_window_tries_newest_six_hours_first(self):
+        for recent, windows in ((True, [21600]), (False, [21600, 86400])):
+            seen = []
+            def request(base, path, params=None, headers=None, timeout=60):
+                self.assertEqual(timeout, 20)
+                seen.append(params["end"] - params["start"])
+                return {"traces": [1] if recent else []}
+            with mock.patch.object(CHECK, "request", request):
+                self.assertEqual(CHECK.probe("", "tempo", "", {}, "{}", 0, 86400), recent)
+            self.assertEqual(seen, windows)
+
+    def test_timeout_is_its_own_failure_and_fail_names_the_query(self):
+        for error in (TimeoutError(), CHECK.urllib.request.URLError(TimeoutError())):
+            def search(params):
+                raise error
+            status, _, _, _ = self.run_main(self.rows, search=search)
+            row = json.loads(self.stdout.splitlines()[0])
+            self.assertEqual((status, row["verdict"], row["reason"]), (1, "FAIL", "query-timeout"))
+            self.assertEqual(row["query"], FIXTURE["tracePane"]["a"]["queries"][0]["query"])
+
+    def test_lost_port_forward_is_unreadable_not_a_link_failure(self):
+        def search(params):
+            raise CHECK.urllib.request.URLError(ConnectionRefusedError())
+        status, _, _, err = self.run_main(self.rows, search=search)
+        self.assertEqual((status, self.stdout), (2, ""))
+        self.assertEqual(err.splitlines()[-1], "UNREADABLE: stage=queries error=SourceError")
+
+
+if __name__ == "__main__":
+    unittest.main()
