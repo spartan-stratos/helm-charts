@@ -1,3 +1,7 @@
+{{- define "lgtm-stack.logPlainPrefix" -}}
+{{- printf `^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}([,.]\d+)?(Z|[+-]\d{2}:?\d{2})?\s+\[?(%s)\]?(\s|$)` . -}}
+{{- end -}}
+
 {{- define "lgtm-stack.logKeptLevels" -}}
 {{- $kept := list -}}
 {{- range $level := list "trace" "debug" "info" "warn" "warning" "error" "err" "fatal" "critical" "panic" -}}
@@ -48,7 +52,7 @@
 {{- $selected := join "|" $levels -}}
 {{- $jsonPresent := `(?i)"level"\s*:\s*"[^"]*"` -}}
 {{- $logfmtPresent := `(?i)(^|\s)level=\S+` -}}
-{{- $selectors := list (printf `%s |~ %s` $selectorLabels ((printf `(?i)"level"\s*:\s*"(%s)"` $selected) | toJson)) (printf `%s !~ %s |~ %s` $selectorLabels ($jsonPresent | toJson) ((printf `(?i)(^|\s)level=(%s)(\s|$)` $selected) | toJson)) -}}
+{{- $selectors := list (printf `%s |~ %s` $selectorLabels ((printf `(?i)"level"\s*:\s*"(%s)"` $selected) | toJson)) (printf `%s !~ %s |~ %s` $selectorLabels ($jsonPresent | toJson) ((printf `(?i)((^|\s)level=(%s)(\s|$)|%s)` $selected (include "lgtm-stack.logPlainPrefix" $selected)) | toJson)) -}}
 {{- $prefixes := "" -}}
 {{- range $level, $prefix := dict "info" "I" "warn" "W" "error" "E" "fatal" "F" -}}
 {{- if has $level $levels -}}{{- $prefixes = printf "%s%s" $prefixes $prefix -}}{{- end -}}
@@ -60,7 +64,7 @@
 {{- $selector := . -}}
 {{- $kept := include "lgtm-stack.logKeptLevels" $levels -}}
 {{- if $kept -}}
-{{- $selector = printf `%s !~ %s` $selector ((printf `(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$))` $kept $kept) | toJson) -}}
+{{- $selector = printf `%s !~ %s` $selector ((printf `(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$)|%s)` $kept $kept (include "lgtm-stack.logPlainPrefix" $kept)) | toJson) -}}
 {{- end -}}
 {{- range $root.settings.keepPatterns -}}{{- $selector = printf "%s !~ %s" $selector (. | toJson) -}}{{- end }}
         stage.match {

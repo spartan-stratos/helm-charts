@@ -95,6 +95,9 @@ tests:
       - matchRegex:
           path: spec.source.helm.valuesObject.alloy.configMap.content
           pattern: 'trace\|debug\|warn\|warning\|error\|err\|fatal\|critical\|panic'
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: '\[ T\]'
   - it: protects node error levels
     template: templates/applications.yaml
     set:

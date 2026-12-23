@@ -12,6 +12,22 @@ import urllib.request
 
 F = runpy.run_path(str(pathlib.Path(__file__).with_name('ecs-receiver-fixtures.py')))
 SIGNALS = ('metrics', 'logs', 'traces')
+PLAIN_CASES = [
+    (f'2026-01-02{separator}05:39:58{suffix} {level} a.b :: message',
+     level not in ('DEBUG', 'INFO'))
+    for separator, suffix in ((' ', ',123'), (' ', '.123'), (' ', ''),
+                              ('T', 'Z'), ('T', '+07:00'))
+    for level in ('DEBUG', 'INFO', 'WARN', 'WARNING', 'ERROR', 'FATAL')
+] + [
+    ('2026-01-02 05:39:58,123 [DEBUG] a.b :: message', False),
+    ('2026-01-02 05:39:58,123 ERROR a.b :: changed level=info', True),
+    ('2026-01-02 05:39:58,123 INFO a.b :: level=error', True),
+    ('2026-01-02 05:39:58,123 WARN a.b :: DEBUG mode on', True),
+    ('request at 2026-01-02 05:39:58 DEBUG', True),
+    ('    at example.logger.method(Logger.java:42)', True),
+    ('2026-01-02 05:39:58 DEBUGGER a.b :: message', True),
+    ('2026-01-02 05:39:58 DEBUG {"level":"unknown"}', True),
+]
 NESTED_CASES = [
     (body, True)
     for level in ('error', 'warn', 'warning', 'err', 'fatal', 'critical', 'panic')
@@ -168,7 +184,7 @@ def run(results):
             ('{"level":"unknown"} level=info', True), ('continuation', True),
             ('{"level":"info","msg":"OutOfMemoryError"}', True),
             ('level=info StackOverflowError', True), ('I1223 OutOfMemoryError', True))
-            + tuple(NESTED_CASES)):
+            + tuple(NESTED_CASES) + tuple(PLAIN_CASES)):
         marker = f'node-fixture-{index}'
         node_expected[marker] = keep
         line = f'2026-12-23T00:00:00Z stdout F {body} {marker}'
@@ -178,17 +194,19 @@ def run(results):
                           {'Content-Type': 'application/json'})
         assert code in (200, 204), ('node ingestion failed', code)
     for namespace in ('example-default', 'example-override'):
-        for level in ('info', 'debug', 'trace'):
-            marker = f'node-fixture-{namespace}-{level}'
+        for level, body in [(level, f'level={level}') for level in ('info', 'debug', 'trace')] + [
+                (level, f'2026-01-02 05:39:58,123 {level.upper()} a.b :: message')
+                for level in ('info', 'debug', 'trace')]:
+            marker = f'node-fixture-{namespace}-{level}-{len(node_expected)}'
             node_expected[marker] = namespace == 'example-override' and level == 'info'
-            line = f'2026-12-23T00:00:00Z stdout F level={level} {marker}'
+            line = f'2026-12-23T00:00:00Z stdout F {body} {marker}'
             code, _ = request('http://127.0.0.1:18082/loki/api/v1/push',
                               {'streams': [{'stream': {'container': 'loki', 'pod': 'fixture',
                                                        'namespace': namespace},
                                             'values': [[str(time.time_ns()), line]]}]},
                               {'Content-Type': 'application/json'})
             assert code in (200, 204), ('namespace node ingestion failed', namespace, code)
-    assert len(node_expected) == 83, ('missing node level cases', len(node_expected))
+    assert len(node_expected) == 127, ('missing node level cases', len(node_expected))
     log_level_cases = 0
     for severity, body, keep in (
             ('INFO', 'ordinary message', False),
@@ -205,14 +223,16 @@ def run(results):
             ('', '{"level":"WARN"} level=info', True),
             ('INFO', 'NullPointerException', True),
             ('INFO', 'OutOfMemoryError', True),
-            ('INFO', 'an ERROR occurred', True)) + tuple(('', body, keep) for body, keep in NESTED_CASES):
+            ('INFO', 'an ERROR occurred', True),
+            ('WARN', '2026-01-02 05:39:58 DEBUG a.b :: message', True)
+            ) + tuple(('', body, keep) for body, keep in NESTED_CASES + PLAIN_CASES):
         serial += 1
         payload = F['make_payload']('logs', lane='legacy', serial=serial)
         record = payload['resourceLogs'][0]['scopeLogs'][0]['logRecords'][0]
         record.update(severityText=severity, body={'stringValue': f'{body} public-fixture-{serial}'})
         send('logs', 'legacy', payload, serial, keep)
         log_level_cases += 1
-    assert log_level_cases == 75, ('missing log level cases', log_level_cases)
+    assert log_level_cases == 114, ('missing log level cases', log_level_cases)
     trace_drop_cases = 0
     for db_key in ('db.system', 'db.system.name'):
         for case, kind, parent, status, database, keep in (
