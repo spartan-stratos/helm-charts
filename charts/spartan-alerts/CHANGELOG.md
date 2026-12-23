@@ -6,7 +6,7 @@ All notable changes to this chart will be documented in this file.
 
 ### Bug Fixes
 
-* Honor annotated trace queries and dashboard links in Slack. Route-based trace links include successful server spans, and dashboard links open in the configured Grafana organization.
+* Honor annotated trace queries and dashboard links in Slack. Route-based trace links include successful server spans, and dashboard links open in the configured Grafana organization. Trace links in service alerts match the Kubernetes namespace too.
 
 ## 0.15.5 (2026-12-21)
 

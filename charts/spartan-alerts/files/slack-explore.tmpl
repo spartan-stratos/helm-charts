@@ -19,11 +19,11 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 {{- end }}
 {{- define "explore.traces" -}}
 {{- $service := or .Labels.service "${SERVICE_NAME}" -}}
-{{- $query := printf "{resource.service.name=%q && resource.service.namespace=%q && kind=server && status=error}" $service "${NAMESPACE}" -}}
+{{- $query := printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && status=error}" $service "${NAMESPACE}" "${NAMESPACE}" -}}
 {{- if .Annotations.trace_query -}}
 {{- $query = .Annotations.trace_query -}}
 {{- else if .Labels.http_route -}}
-{{- $query = printf "{resource.service.name=%q && resource.service.namespace=%q && kind=server && span.http.route=%q}" $service "${NAMESPACE}" .Labels.http_route -}}
+{{- $query = printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && span.http.route=%q}" $service "${NAMESPACE}" "${NAMESPACE}" .Labels.http_route -}}
 {{- end -}}
 {{- $from := printf "%d" (.StartsAt.Add -900000000000).UnixMilli -}}
 {{- $to := "now" -}}

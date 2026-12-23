@@ -187,7 +187,7 @@ log_statements {
 {{- if .isolation }}
 log_statements {
   context = "resource"
-  statements = [{{ printf "set(attributes[\"k8s.namespace.name\"], %s)" ($lane.stampNamespace | toJson) | quote }}, {{ printf "set(attributes[\"service.namespace\"], %s)" ($lane.stampNamespace | toJson) | quote }}]
+  statements = [{{ printf "set(attributes[\"k8s.namespace.name\"], %s)" ($lane.stampNamespace | toJson) | quote }}]
 }
 {{/* Only where the sender set a record-level namespace: adding one to every line or span would create a new field. */}}
 log_statements {
@@ -206,7 +206,7 @@ metric_statements {
 {{- if .isolation }}
 trace_statements {
   context = "resource"
-  statements = [{{ printf "set(attributes[\"k8s.namespace.name\"], %s)" ($lane.stampNamespace | toJson) | quote }}, {{ printf "set(attributes[\"service.namespace\"], %s)" ($lane.stampNamespace | toJson) | quote }}]
+  statements = [{{ printf "set(attributes[\"k8s.namespace.name\"], %s)" ($lane.stampNamespace | toJson) | quote }}]
 }
 trace_statements {
   context = "span"

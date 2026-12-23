@@ -109,11 +109,11 @@ func link(raw string, a Alert, kind string) {
 		service = "service-example"
 	}
 	if kind == "tempo" {
-		expected := fmt.Sprintf("{resource.service.name=%q && resource.service.namespace=%q && kind=server && status=error}", service, "acme")
+		expected := fmt.Sprintf("{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && status=error}", service, "acme", "acme")
 		if a.Annotations["trace_query"] != "" {
 			expected = a.Annotations["trace_query"]
 		} else if a.Labels["http_route"] != "" {
-			expected = fmt.Sprintf("{resource.service.name=%q && resource.service.namespace=%q && kind=server && span.http.route=%q}", service, "acme", a.Labels["http_route"])
+			expected = fmt.Sprintf("{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && span.http.route=%q}", service, "acme", "acme", a.Labels["http_route"])
 		}
 		check(query.QueryType == "traceql" && query.Query == expected, "trace query")
 	} else {
