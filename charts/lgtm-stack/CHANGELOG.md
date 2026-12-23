@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.52.0 (2026-12-23)
+
+### Features
+
+* Add stack-wide `receiverDefaults` by receiver name for Kubernetes gateway log and trace filters, with per-receiver overrides.
+
 ## 0.51.0 (2026-12-23)
 
 ### Features

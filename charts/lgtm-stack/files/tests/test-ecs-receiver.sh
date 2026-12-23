@@ -137,6 +137,15 @@ for label, path, value in mutations:
 print(f'Prometheus rendered preflight passed; {len(mutations)} mismatch controls rejected')
 gateway, = [d for d in documents if d and d.get('metadata', {}).get('name') == 'lgtm-alloy-gateway']
 original = gateway['spec']['source']['helm']['valuesObject']['alloy']['configMap']['content']
+for index in (0, 1):
+    assert f'otelcol.processor.filter "log_drop_{index}"' not in original
+    assert f'otelcol.processor.filter "trace_drop_{index}"' not in original
+log_filter, = re.findall(r'(?ms)^otelcol\.processor\.filter "log_drop_2" \{.*?^\}', original)
+assert 'info|debug|trace' in log_filter and 'OutOfMemoryError|StackOverflowError' in log_filter
+assert 'Exception' in log_filter and 'severity_text' in log_filter
+assert 'logs = [otelcol.processor.filter.log_drop_2.input]' in original
+assert 'traces = [otelcol.processor.filter.trace_drop_2.input]' in original
+assert 'otelcol.processor.filter "trace_drop_2"' in original
 text = original
 def replace(old, new, count):
     global text
@@ -234,6 +243,7 @@ python3 - "$tmp/results/result.json" <<'PY'
 import json, pathlib, sys
 result = json.loads(pathlib.Path(sys.argv[1]).read_text())
 assert result['status'] == 'passed' and result['drained'] is True
+assert result['log_level_cases'] == 15
 print('ECS receiver runtime: ' + json.dumps(result, sort_keys=True))
 PY
 stage=complete

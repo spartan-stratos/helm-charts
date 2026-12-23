@@ -131,6 +131,30 @@ def run(results):
     for signal in SIGNALS:
         serial += 1
         send(signal, 'legacy', F['make_payload'](signal, lane='legacy', serial=serial), serial, True)
+    log_level_cases = 0
+    for severity, body, keep in (
+            ('INFO', 'ordinary message', False),
+            ('debug', 'ordinary message', False),
+            ('', '{"level":"INFO"}', False),
+            ('', '{"level" : "trace"}', False),
+            ('', 'level=info', False),
+            ('WARN', 'ordinary message', True),
+            ('ERROR', 'ordinary message', True),
+            ('FATAL', 'ordinary message', True),
+            ('', '{"level":"WARN"}', True),
+            ('', 'plain text', True),
+            ('WARN', '{"level":"INFO"}', True),
+            ('', '{"level":"WARN"} level=info', True),
+            ('INFO', 'NullPointerException', True),
+            ('INFO', 'OutOfMemoryError', True),
+            ('INFO', 'an ERROR occurred', True)):
+        serial += 1
+        payload = F['make_payload']('logs', lane='legacy', serial=serial)
+        record = payload['resourceLogs'][0]['scopeLogs'][0]['logRecords'][0]
+        record.update(severityText=severity, body={'stringValue': f'{body} public-fixture-{serial}'})
+        send('logs', 'legacy', payload, serial, keep)
+        log_level_cases += 1
+    assert log_level_cases == 15, ('missing log level cases', log_level_cases)
     trace_drop_cases = 0
     for db_key in ('db.system', 'db.system.name'):
         for case, kind, parent, status, database, keep in (
@@ -226,7 +250,7 @@ def run(results):
             assert not FORBIDDEN.intersection(labels) and 'forged' not in labels.values() and 'other' not in labels.values()
     sink.shutdown()
     proxy.shutdown()
-    return {'status': 'passed', 'requests': counter, 'required_positive_ids': len(required), 'seen_ids': len(seen), 'negative_ids': len(negative), 'drained': True, 'trace_paths_preserved': True, 'root_db_span_cases': trace_drop_cases, 'tempo_red_wiring_tested': False, 'prometheus_proxy': feedback}
+    return {'status': 'passed', 'requests': counter, 'required_positive_ids': len(required), 'seen_ids': len(seen), 'negative_ids': len(negative), 'drained': True, 'trace_paths_preserved': True, 'root_db_span_cases': trace_drop_cases, 'log_level_cases': log_level_cases, 'tempo_red_wiring_tested': False, 'prometheus_proxy': feedback}
 
 if __name__ == '__main__':
     directory = pathlib.Path('/results')
