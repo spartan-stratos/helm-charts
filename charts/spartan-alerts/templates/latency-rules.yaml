@@ -30,12 +30,9 @@
 {{- if eq .Values.nameSuffix "latency" -}}{{- fail "nameSuffix must not be latency" -}}{{- end -}}
 {{- $namespace := .Release.Namespace -}}
 {{- $service := .Values.service.name -}}
-{{- if .Values.catalogue.serviceName -}}
-{{- $service = include "spartan-alerts.expandFixed" (dict "root" . "field" "serviceName" "text" .Values.catalogue.serviceName) -}}
-{{- end -}}
-{{- $selector := printf "namespace=%s,service_name=%s" ($namespace | quote) (.Values.service.name | quote) -}}
+{{- $selector := printf "namespace=%s,service_name=%s" ($namespace | quote) ($service | quote) -}}
 {{- if $cfg.selector -}}
-{{- $fixed := dict "${NAMESPACE}" $namespace "${SERVICE_NAME}" .Values.service.name "${ENV}" .Values.env -}}
+{{- $fixed := dict "${NAMESPACE}" $namespace "${SERVICE_NAME}" $service "${ENV}" .Values.env -}}
 {{- $selector = include "spartan-alerts.expand" (dict "field" "httpLatency.selector" "text" $cfg.selector "tokens" $fixed) -}}
 {{- else if .Values.catalogue.httpSelector -}}
 {{- $selector = include "spartan-alerts.expandFixed" (dict "root" . "field" "httpSelector" "text" .Values.catalogue.httpSelector) -}}
@@ -66,7 +63,7 @@
 {{- $explore := printf $query (printf "%s,%s" $selector `http_route="{{ $labels.http_route }}"`) $tier.window -}}
 {{- $trace := printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && span.http.route=%s && duration > %ss}" $service $namespace $namespace `"{{ $labels.http_route }}"` $threshold -}}
 {{- $annotations := dict "summary" $summary "description" $description "explore_expr" $explore "trace_query" $trace -}}
-{{- if $.Values.catalogue.runbookUrl -}}{{- $_ := set $annotations "runbook_url" $.Values.catalogue.runbookUrl -}}{{- end -}}
+{{- if $.Values.catalogue.runbookUrl -}}{{- $_ := set $annotations "runbook_url" (include "spartan-alerts.expand" (dict "field" "catalogue.runbookUrl" "text" $.Values.catalogue.runbookUrl "tokens" $tokens)) -}}{{- end -}}
 {{- $labels := dict "namespace" $namespace "severity" $tier.severity "tier" $tier.tier -}}
 {{- $expr := printf "%s > %s" (printf $query $matchers $tier.window) $threshold -}}
 {{- $rules = append $rules (dict "alert" $name "expr" $expr "for" $tier.for "labels" $labels "annotations" $annotations) -}}

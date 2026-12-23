@@ -16,14 +16,14 @@ tests:
       value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 1s}'
   - notExists:
       path: spec.groups[0].rules[?(@.alert != "HttpP95Slow")].annotations.trace_query
-- it: slow traces use the expanded catalogue service and overridden threshold
+- it: slow traces use the HTTP metric service and the overridden threshold
   set:
     catalogue.serviceName: '${NAMESPACE}-telemetry'
     catalogue.overrides.HttpP95Slow.threshold: 2.5
   asserts:
   - equal:
       path: spec.groups[0].rules[8].annotations.trace_query
-      value: '{resource.service.name="alerts-test-telemetry" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 2.5s}'
+      value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 2.5s}'
   - equal:
       path: spec.groups[0].rules[8].alert
       value: HttpP95Slow

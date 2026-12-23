@@ -70,7 +70,7 @@ tests:
 - it: applies explicit tier fields and expands tokens in texts
   set:
     env: dev
-    catalogue.runbookUrl: https://runbooks.example.com/latency
+    catalogue.runbookUrl: 'https://runbooks.example.com/${ENV}'
     httpLatency.tiers:
       SlowReports:
         routes: ['/reports/.*']
@@ -80,7 +80,7 @@ tests:
         severity: critical
         tier: P4
         summary: '${SERVICE_NAME} ${ENV} {{ $labels.http_route }} is slow'
-        description: 'See ${RUNBOOK_URL} for {{ $value }}'
+        description: 'Check {{ $value }} in ${NAMESPACE}'
   asserts:
   - matchRegex:
       path: spec.groups[0].rules[0].expr
@@ -99,10 +99,10 @@ tests:
       value: 'example-api dev {{ $labels.http_route }} is slow'
   - equal:
       path: spec.groups[0].rules[0].annotations.description
-      value: 'See https://runbooks.example.com/latency for {{ $value }}'
+      value: 'Check {{ $value }} in alerts-test'
   - equal:
       path: spec.groups[0].rules[0].annotations.runbook_url
-      value: https://runbooks.example.com/latency
+      value: https://runbooks.example.com/dev
 - it: excludes other tiers and excludeRoutes from the remainder tier
   set:
     httpLatency.excludeRoutes: ['/metrics', '/health']
@@ -184,7 +184,7 @@ tests:
   - equal:
       path: spec.groups[0].rules[0].annotations.trace_query
       value: '{resource.service.name="example-api" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && span.http.route="{{ $labels.http_route }}" && duration > 1.5s}'
-- it: trace query uses the expanded catalogue service name
+- it: trace query names the service of the HTTP metric, not the durable override
   set:
     catalogue.serviceName: '${NAMESPACE}-telemetry'
     httpLatency.tiers:
@@ -192,7 +192,7 @@ tests:
   asserts:
   - matchRegex:
       path: spec.groups[0].rules[0].annotations.trace_query
-      pattern: '^\{resource\.service\.name="alerts-test-telemetry" '
+      pattern: '^\{resource\.service\.name="example-api" '
 - it: falls back to catalogue.httpSelector with expanded tokens
   set:
     catalogue.httpSelector: 'job="${SERVICE_NAME}"'
