@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.6 (2026-12-23)
+
+### Bug Fixes
+
+* Workload alerts keep the `tenant` label of their source metrics, so their links query the right tenant.
+
+### Upgrade Notes
+
+* Alertmanager routes that match on `tenant` now also receive these four alerts.
+
 ## 0.54.5 (2026-12-23)
 
 ### Features

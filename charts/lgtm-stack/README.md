@@ -1106,7 +1106,8 @@ route, and the logs linked from the trace.
 | `PodMissingInstrumentation` | a Running pod is annotated `instrumentation.opentelemetry.io/inject-*` but has no agent for 5m (it started while the OTel Operator was down; restart it) |
 
 All are `warning`. Crash loops, failed Jobs and not-ready pods come from the defaults (`KubePodCrashLooping`,
-`KubeJobFailed`, `KubePodNotReady`). These four alerts keep the `tenant` label when the source metrics carry one.
+`KubeJobFailed`, `KubePodNotReady`). The alerts in the table keep the
+`tenant` label when their source metrics carry one.
 
 ### Stack alerts
 
