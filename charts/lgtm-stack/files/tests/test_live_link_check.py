@@ -61,10 +61,32 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.rows[0]["text"] = "<https://grafana.example.com/alerting/silence/new|Silence>"
         self.assertEqual(self.evaluate(lambda *args: True), 2)
 
-    def test_dashboard_uid_must_exist(self):
+    def test_dashboard_absent_from_config_is_unproven(self):
         self.rows[0].update(titleLink="https://grafana.example.com/d/example/view", text="")
-        self.assertEqual(self.evaluate(lambda *args: True), 1)
+        self.assertEqual(self.evaluate(lambda *args: True), 0)
+        row = json.loads(self.output[-1])
+        self.assertEqual((row["verdict"], row["reason"], row["dashboard"]), ("UNPROVEN", "dashboard-not-in-config", "example"))
         self.assertEqual(self.evaluate(lambda *args: True, {"example"}), 0)
+        self.assertEqual(json.loads(self.output[-1])["verdict"], "PASS")
+
+    def test_prometheus_without_datasource_config_uses_discovered_service(self):
+        services = {("metrics", "prom"), ("metrics", "prom-label-proxy-example")}
+        def resolve(org, tenants, known=services):
+            return CHECK.resolve(org, "prometheus", [], tenants, known, ("metrics", "prom"))
+        self.assertEqual(resolve("1", {}), ("prometheus", ("metrics", "prom", 9090), "", {}))
+        self.assertEqual(resolve("9", {"9": "example"}), ("prometheus", ("metrics", "prom-label-proxy-example", 8080), "", {}))
+        with self.assertRaisesRegex(CHECK.LinkError, "unknown-datasource-backend"):
+            resolve("9", {"9": "example"}, {("metrics", "prom")})
+        with self.assertRaisesRegex(CHECK.LinkError, "unknown-org-tenant"):
+            resolve("5", {})
+
+    def test_query_error_reports_http_status_without_body(self):
+        def search(params):
+            raise CHECK.urllib.error.HTTPError("http://127.0.0.1", 422, "private body", {}, io.BytesIO(b"private body"))
+        status, _, _, err = self.run_main(self.rows, search=search)
+        row = json.loads(self.stdout.splitlines()[0])
+        self.assertEqual((status, row["reason"], row["status"]), (1, "query-error", 422))
+        self.assertNotIn("private body", self.stdout + err)
 
     def test_empty_panes_fail(self):
         self.rows[0].update(titleLink="https://grafana.example.com/explore?orgId=9&panes=%7B%7D", text="")

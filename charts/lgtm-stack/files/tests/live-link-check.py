@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -43,7 +44,7 @@ def org_tenants(templates):
     return {org: tenants.pop() for org, tenants in found.items() if len(tenants) == 1}
 
 
-def resolve(org, uid, datasources, tenants, services):
+def resolve(org, uid, datasources, tenants, services, prometheus=None):
     """Return (type, (namespace, service, port), path prefix, headers) for one datasource."""
     def lookup(wanted):
         matches = [ds for ds in datasources if ds["org"] == wanted and ds["uid"] == uid]
@@ -59,6 +60,13 @@ def resolve(org, uid, datasources, tenants, services):
             raise LinkError("unknown-org-tenant")
         # Tenant orgs are provisioned through the API, so only the platform org has a datasource ConfigMap.
         ds = lookup(PLATFORM_ORG) if uid in ("loki", "tempo", "prometheus") else None
+    if ds is None and uid == "prometheus" and prometheus:
+        # Its datasource may be provisioned outside ConfigMaps, so fall back to the discovered service.
+        namespace, name = prometheus
+        target = (namespace, "prom-label-proxy-" + tenant, 8080) if tenant else (namespace, name, 9090)
+        if (org != PLATFORM_ORG and not tenant) or target[:2] not in services:
+            raise LinkError("unknown-datasource-backend")
+        return "prometheus", target, "", {}
     if ds is None:
         raise LinkError("unknown-datasource")
     kind = ds["type"]
@@ -121,7 +129,9 @@ def nonempty(doc, kind):
 def check_link(url, sample, dashboards, query, now):
     parsed = urllib.parse.urlparse(url)
     if parsed.path.startswith("/d/"):
-        return ("PASS", "", "") if parsed.path.split("/")[2] in dashboards else ("FAIL", "unknown-dashboard", "")
+        uid = parsed.path.split("/")[2]
+        # Grafana's database can hold dashboards no ConfigMap declares, so absence proves nothing.
+        return ("PASS", "", {}) if uid in dashboards else ("UNPROVEN", "dashboard-not-in-config", {"dashboard": uid})
     if parsed.path != "/explore":
         return None
     current, expressions = "", []
@@ -148,14 +158,15 @@ def check_link(url, sample, dashboards, query, now):
         if not results:
             raise LinkError("invalid-link")
         if any(results):
-            return "PASS", "", ""
-        return ("UNPROVEN" if sample["synthetic"] else "FAIL"), "empty-result", "\n".join(dict.fromkeys(expressions))
+            return "PASS", "", {}
+        return ("UNPROVEN" if sample["synthetic"] else "FAIL"), "empty-result", {"query": "\n".join(dict.fromkeys(expressions))}
     except SourceError:
         raise
     except LinkError as error:
-        return "FAIL", str(error), current
-    except Exception:
-        return "FAIL", "query-error", current
+        return "FAIL", str(error), {"query": current}
+    except Exception as error:
+        status = {"status": error.code} if isinstance(error, urllib.error.HTTPError) else {}
+        return "FAIL", "query-error", {"query": current, **status}
 
 
 def evaluate(samples, rendered, dashboards, query, now, emit=print):
@@ -173,12 +184,12 @@ def evaluate(samples, rendered, dashboards, query, now, emit=print):
             key = (labels.get("alertname", ""), labels.get("namespace", labels.get("exported_namespace", "")), kind)
             if key not in verdicts or rank[checked[0]] > rank[verdicts[key][0]]:
                 verdicts[key] = checked
-    for key, (verdict, reason, expression) in sorted(verdicts.items()):
+    for key, (verdict, reason, extra) in sorted(verdicts.items()):
         row = {"alertname": key[0], "namespace": key[1], "kind": key[2], "verdict": verdict}
         if reason:
             row["reason"] = reason
-        if verdict == "FAIL" and expression:
-            row["query"] = expression
+        if verdict != "UNPROVEN" or "dashboard" in extra:
+            row.update((name, value) for name, value in extra.items() if value)
         emit(json.dumps(row))
     if not verdicts:
         return 2
@@ -326,11 +337,12 @@ def run(cluster, days):
             candidates = [s for s in candidates if s["spec"].get("clusterIP") != "None"]
             if len(candidates) != 1:
                 raise SourceError("service discovery is ambiguous or empty: " + component)
-            return cluster.forward(candidates[0]["metadata"]["namespace"], candidates[0]["metadata"]["name"], port)
+            found = candidates[0]["metadata"]["namespace"], candidates[0]["metadata"]["name"]
+            return found, cluster.forward(*found, port)
         cluster.begin("alertmanager-forward")
-        am = source("alertmanager", 9093)
+        _, am = source("alertmanager", 9093)
         cluster.begin("prometheus-forward")
-        prom = source("prometheus", 9090)
+        prometheus, prom = source("prometheus", 9090)
         cluster.begin("configmaps")
         configmaps = cluster.get("configmaps")["items"]
         dashboards, sources, provisioned = set(), {}, []
@@ -375,13 +387,13 @@ def run(cluster, days):
         evaluate(samples, output["rendered"], dashboards, record, now, lambda row: None)
 
         cluster.begin("query-forwards")
-        forwards, jobs, results = {}, {}, {}
+        forwards, jobs, results = {(*prometheus, 9090): prom}, {}, {}
         for key in pending:
             org, uid, expression, start, end = key
             try:
                 if not expression:
                     raise LinkError("invalid-link")
-                kind, target, prefix, headers = resolve(org, uid, output["datasources"], tenants, names)
+                kind, target, prefix, headers = resolve(org, uid, output["datasources"], tenants, names, prometheus)
             except Exception as error:
                 results[key] = error
                 continue

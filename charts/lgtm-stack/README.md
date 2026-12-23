@@ -1165,7 +1165,8 @@ loopback port-forwards. It reads no Secret and does not authenticate to Grafana.
 
 The backend and `X-Scope-OrgID` header of organization 1 come from the `grafana_datasource`
 ConfigMaps. A tenant organization maps to its tenant ID through the lookup in the live Slack
-templates; its Prometheus queries go to `prom-label-proxy-<tenant>`. A link without a known
+templates; its Prometheus queries go to `prom-label-proxy-<tenant>`. Without a ConfigMap for
+the `prometheus` datasource, organization 1 uses the discovered Prometheus service. A link without a known
 mapping is a FAIL with a `reason`. Discovery of Alertmanager and Prometheus requires one
 non-headless service each on port 9093 and 9090. Unavailable sources exit 2 and print the
 failing stage and exception class.
@@ -1175,9 +1176,11 @@ Identical queries run once, eight at a time, with a 20 second timeout (`query-ti
 FAIL). A window over 6 hours is queried for its newest 6 hours first. Progress goes to stderr;
 stdout holds the verdicts, and a FAIL carries the `query` expression.
 
-Output is one JSON verdict per alert name, namespace and link kind: PASS for data or an
-existing dashboard UID, FAIL for query errors, missing dashboards or empty real-alert
-queries, and UNPROVEN for empty synthetic queries. Any FAIL exits 1; zero checked links
+Output is one JSON verdict per alert name, namespace and link kind: PASS for data or a
+dashboard UID found in a ConfigMap, FAIL for query errors or empty real-alert queries, and
+UNPROVEN for empty synthetic queries. A dashboard UID in no ConfigMap may exist only in
+Grafana's database: UNPROVEN, `dashboard-not-in-config`, with the UID in `dashboard`. A
+`query-error` carries the HTTP `status` when there is one. Any FAIL exits 1; zero checked links
 exits 2. Silence, alert-list and external documentation links are excluded.
 Historical samples retain labels and use matching loaded-rule annotations; historical
 annotations and rule revisions are not stored in the `ALERTS` series.
