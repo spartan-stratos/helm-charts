@@ -1153,6 +1153,43 @@ Helm hook annotations on the cert Secret, and nulls do not survive in `valuesObj
 
 ## Development
 
+### Read-only live Slack link checks
+
+Run `python3 charts/lgtm-stack/files/tests/live-link-check.py <kube-context> [--days N]` manually with
+Python 3, kubectl and Go installed. This reads active Alertmanager alerts, the last day of
+Prometheus `ALERTS` (`--days` 1-7), loaded alerting rules and dashboard ConfigMaps. Rules without a real
+sample receive one synthetic sample. The existing Alertmanager engine harness renders the
+deployed receiver templates and matches the deployed routes, without sending notifications.
+Explore queries run with the URL's time range directly against Loki, Tempo and Prometheus over
+loopback port-forwards. It reads no Secret and does not authenticate to Grafana.
+
+The backend and `X-Scope-OrgID` header of organization 1 come from the `grafana_datasource`
+ConfigMaps. A tenant organization maps to its tenant ID through the lookup in the live Slack
+templates; its Prometheus queries go to `prom-label-proxy-<tenant>`. Without a ConfigMap for
+the `prometheus` datasource, organization 1 uses the discovered Prometheus service. A link without a known
+mapping is a FAIL with a `reason`. Discovery of Alertmanager and Prometheus requires one
+non-headless service each on port 9093 and 9090. Unavailable sources exit 2 and print the
+failing stage and exception class.
+
+Only the newest real sample per alert name, namespace, label names and service is checked.
+Identical queries run once, eight at a time, with a 20 second timeout (`query-timeout` is a
+FAIL). A window over 6 hours is queried for its newest 6 hours first. Progress goes to stderr;
+stdout holds the verdicts, and a FAIL carries the `query` expression.
+
+Output is one JSON verdict per alert name, namespace and link kind: PASS for data or a
+dashboard UID found in a ConfigMap, FAIL for query errors or empty real-alert queries, and
+UNPROVEN for empty synthetic queries. A dashboard UID in no ConfigMap may exist only in
+Grafana's database: UNPROVEN, `dashboard-not-in-config`, with the UID in `dashboard`. A
+`query-error` carries the HTTP `status` when there is one. Any FAIL exits 1; zero checked links
+exits 2. Silence, alert-list and external documentation links are excluded.
+History covers alerts that fired, not pending ones. Link annotations of historical and synthetic
+samples are expanded from the rule with Go templates; a failed expansion is FAIL
+`annotation-template`. Functions needing a query engine or external URL (`query`, `first`, `value`,
+`label`, `pathPrefix`, `externalURL`) are unsupported and give the same reason. A historical window
+covers only the latest contiguous firing. Historical samples retain labels and use matching loaded-rule annotations; historical
+annotations and rule revisions are not stored in the `ALERTS` series.
+Offline tests: `python3 -m unittest discover -s charts/lgtm-stack/files/tests -p 'test_live_link_check.py'`.
+
 ```sh
 helm unittest charts/lgtm-stack
 helm template x charts/lgtm-stack -f charts/lgtm-stack/ci/test-values.yaml

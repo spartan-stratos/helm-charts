@@ -1,0 +1,18 @@
+{
+  "sample": {
+    "synthetic": false,
+    "data": {"commonLabels": {"alertname": "LatencyHigh", "namespace": "example"}}
+  },
+  "tracePane": {
+    "a": {
+      "datasource": "tempo",
+      "queries": [{"datasource": {"uid": "tempo", "type": "tempo"}, "query": "{ resource.k8s.namespace.name = \"empty\" }", "queryType": "traceql"}],
+      "range": {"from": "1700000000000", "to": "1700000900000"}
+    }
+  },
+  "datasources": [
+    {"org": "1", "uid": "tempo", "type": "tempo", "url": "http://tempo.monitoring.svc.cluster.local:3200", "tenant": "platform", "namespace": "monitoring"},
+    {"org": "1", "uid": "prometheus", "type": "prometheus", "url": "http://prometheus.monitoring:9090/", "tenant": "", "namespace": "monitoring"}
+  ],
+  "ruleGroups": [{"rules": [{"type": "alerting", "name": "LatencyHigh", "labels": {"severity": "warning"}, "annotations": {"trace_query": "{ }"}}]}]
+}
