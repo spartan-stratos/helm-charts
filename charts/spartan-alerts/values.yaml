@@ -7,6 +7,10 @@ grafanaUrl: ""
 grafanaOrgId: ""
 grafanaPlatformLogsOrgId: ""
 nameSuffix: ""
+httpLatency:
+  selector: ""
+  excludeRoutes: []
+  tiers: {}
 routeMatchers: []
 alerting:
   tierRoutes: {}

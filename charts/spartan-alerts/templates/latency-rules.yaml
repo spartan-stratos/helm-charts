@@ -1,0 +1,83 @@
+{{- $cfg := default (dict) .Values.httpLatency -}}
+{{- range $key, $_ := $cfg -}}
+{{- if not (has $key (list "selector" "excludeRoutes" "tiers")) -}}{{- fail (printf "unknown httpLatency key: %s" $key) -}}{{- end -}}
+{{- end -}}
+{{- $tiers := dict -}}
+{{- $remainders := 0 -}}
+{{- range $name, $tier := (default (dict) $cfg.tiers) -}}
+{{/* WHY: Helm can keep a null override as a nil entry, which must count as removed. */}}
+{{- if not (kindIs "invalid" $tier) -}}
+{{- $path := printf "httpLatency.tiers.%s" $name -}}
+{{- $fields := dict "remainder" false "window" "5m" "for" "10m" "severity" "warning" "tier" "P3" -}}
+{{- range $field, $value := $tier -}}
+{{- if not (has $field (list "routes" "remainder" "threshold" "window" "for" "severity" "tier" "summary" "description")) -}}{{- fail (printf "unknown %s field: %s" $path $field) -}}{{- end -}}
+{{- if not (kindIs "invalid" $value) -}}{{- $_ := set $fields $field $value -}}{{- end -}}
+{{- end -}}
+{{- if or (not (kindIs "slice" $fields.routes)) (empty $fields.routes) -}}{{- fail (printf "%s.routes must be a non-empty list" $path) -}}{{- end -}}
+{{- range $fields.routes -}}
+{{- if empty . -}}{{- fail (printf "%s.routes must not contain an empty route" $path) -}}{{- end -}}
+{{- end -}}
+{{- if le (float64 (default 0 $fields.threshold)) 0.0 -}}{{- fail (printf "%s.threshold must be above 0" $path) -}}{{- end -}}
+{{- if not (has $fields.severity (list "warning" "critical")) -}}{{- fail (printf "bad %s.severity" $path) -}}{{- end -}}
+{{- if not (has $fields.tier (list "P1" "P2" "P3" "P4")) -}}{{- fail (printf "bad %s.tier" $path) -}}{{- end -}}
+{{- if not (kindIs "bool" $fields.remainder) -}}{{- fail (printf "%s.remainder must be true or false" $path) -}}{{- end -}}
+{{- if $fields.remainder -}}{{- $remainders = add1 $remainders -}}{{- end -}}
+{{- $_ := set $tiers $name $fields -}}
+{{- end -}}
+{{- end -}}
+{{- if gt (int $remainders) 1 -}}{{- fail "only one httpLatency.tiers entry can set remainder" -}}{{- end -}}
+{{- if $tiers -}}
+{{- if eq .Values.nameSuffix "latency" -}}{{- fail "nameSuffix must not be latency" -}}{{- end -}}
+{{- $namespace := .Release.Namespace -}}
+{{- $service := .Values.service.name -}}
+{{- if .Values.catalogue.serviceName -}}
+{{- $service = include "spartan-alerts.expandFixed" (dict "root" . "field" "serviceName" "text" .Values.catalogue.serviceName) -}}
+{{- end -}}
+{{- $selector := printf "namespace=%s,service_name=%s" ($namespace | quote) (.Values.service.name | quote) -}}
+{{- if $cfg.selector -}}
+{{- $fixed := dict "${NAMESPACE}" $namespace "${SERVICE_NAME}" .Values.service.name "${ENV}" .Values.env -}}
+{{- $selector = include "spartan-alerts.expand" (dict "field" "httpLatency.selector" "text" $cfg.selector "tokens" $fixed) -}}
+{{- else if .Values.catalogue.httpSelector -}}
+{{- $selector = include "spartan-alerts.expandFixed" (dict "root" . "field" "httpSelector" "text" .Values.catalogue.httpSelector) -}}
+{{- end -}}
+{{- $tokens := include "spartan-alerts.tokens" . | fromJson -}}
+{{- $names := keys $tiers | sortAlpha -}}
+{{- $rules := list -}}
+{{- range $name := $names -}}
+{{- $tier := index $tiers $name -}}
+{{- $matchers := printf "%s,http_route=~%s" $selector (join "|" $tier.routes | quote) -}}
+{{- if $tier.remainder -}}
+{{- $excluded := list -}}
+{{- range $other := without $names $name -}}{{- $excluded = concat $excluded (index $tiers $other).routes -}}{{- end -}}
+{{- $excluded = concat $excluded (default (list) $cfg.excludeRoutes) -}}
+{{- if $excluded -}}{{- $matchers = printf "%s,http_route!~%s" $matchers (join "|" $excluded | quote) -}}{{- end -}}
+{{- end -}}
+{{- $query := "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{%s}[%s])))" -}}
+{{- $threshold := printf "%.10f" (float64 $tier.threshold) | trimSuffix "0000000000" | trimSuffix "." -}}
+{{- if contains "." $threshold -}}{{- $threshold = regexReplaceAll "0+$" $threshold "" -}}{{- end -}}
+{{- $summary := printf "%s is above %ss" `p95 latency of {{ $labels.http_route }}` $threshold -}}
+{{- if $tier.summary -}}
+{{- $summary = include "spartan-alerts.expand" (dict "field" (printf "httpLatency.tiers.%s.summary" $name) "text" $tier.summary "tokens" $tokens) -}}
+{{- end -}}
+{{- $description := printf "%s has been above %ss for %s (%s window)." `p95 latency of {{ $labels.http_route }}` $threshold $tier.for $tier.window -}}
+{{- if $tier.description -}}
+{{- $description = include "spartan-alerts.expand" (dict "field" (printf "httpLatency.tiers.%s.description" $name) "text" $tier.description "tokens" $tokens) -}}
+{{- end -}}
+{{- $explore := printf $query (printf "%s,%s" $selector `http_route="{{ $labels.http_route }}"`) $tier.window -}}
+{{- $trace := printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && span.http.route=%s && duration > %ss}" $service $namespace $namespace `"{{ $labels.http_route }}"` $threshold -}}
+{{- $annotations := dict "summary" $summary "description" $description "explore_expr" $explore "trace_query" $trace -}}
+{{- if $.Values.catalogue.runbookUrl -}}{{- $_ := set $annotations "runbook_url" $.Values.catalogue.runbookUrl -}}{{- end -}}
+{{- $labels := dict "namespace" $namespace "severity" $tier.severity "tier" $tier.tier -}}
+{{- $expr := printf "%s > %s" (printf $query $matchers $tier.window) $threshold -}}
+{{- $rules = append $rules (dict "alert" $name "expr" $expr "for" $tier.for "labels" $labels "annotations" $annotations) -}}
+{{- end -}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ if .Values.nameSuffix }}{{ printf "%s-%s-latency" .Values.service.name .Values.nameSuffix | quote }}{{ else }}{{ printf "%s-latency" .Values.service.name | quote }}{{ end }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  groups:
+    - name: {{ printf "%s-latency" .Values.service.name | quote }}
+      rules: {{ toYaml $rules | nindent 8 }}
+{{- end }}
