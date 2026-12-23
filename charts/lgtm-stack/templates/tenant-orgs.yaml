@@ -47,6 +47,13 @@ data:
       if [ "$code" = 404 ]; then
         request POST -X POST -H "X-Grafana-Org-Id: $org_id" \
           -H 'Content-Type: application/json' -d "$2" "$base/api/datasources"
+      elif [ "$code" = 200 ] && [ -n "${3:-}" ]; then
+        case "$body" in
+          *"$3"*) ;;
+          *) ( request PUT -X PUT -H "X-Grafana-Org-Id: $org_id" \
+               -H 'Content-Type: application/json' -d "$2" "$base/api/datasources/uid/$1" ) \
+               || printf 'datasource %s link update failed, continuing\n' "$1" >&2 ;;
+        esac
       fi
     }
 {{- if $mapping }}
@@ -109,8 +116,8 @@ data:
     fi
 {{- end }}
 {{- if $.Values.tenantIsolation.enabled }}
-    datasource loki '{"name":"Loki","uid":"loki","type":"loki","access":"proxy","url":"http://loki.monitoring.svc.cluster.local:3100","jsonData":{"httpHeaderName1":"X-Scope-OrgID"},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}'
-    datasource tempo '{"name":"Tempo","uid":"tempo","type":"tempo","access":"proxy","url":"http://tempo.monitoring.svc.cluster.local:3200","jsonData":{"httpHeaderName1":"X-Scope-OrgID"},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}'
+    datasource loki '{"name":"Loki","uid":"loki","type":"loki","access":"proxy","url":"http://loki.monitoring.svc.cluster.local:3100","jsonData":{"httpHeaderName1":"X-Scope-OrgID","derivedFields":[{"name":"trace_id","matcherType":"regex","matcherRegex":"\"trace_id\":\"(\\w+)\"","datasourceUid":"tempo","url":"${__value.raw}"}]},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}' derivedFields
+    datasource tempo '{"name":"Tempo","uid":"tempo","type":"tempo","access":"proxy","url":"http://tempo.monitoring.svc.cluster.local:3200","jsonData":{"httpHeaderName1":"X-Scope-OrgID","tracesToLogsV2":{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","filterByTraceID":true,"tags":[{"key":"service.name","value":"service_name"}]}},"secureJsonData":{"httpHeaderValue1":{{ $tenant.id | toJson }}}}' tracesToLogsV2
 {{- end }}
 {{- if $.Values.components.promLabelProxy.enabled }}
     datasource prometheus '{"name":"Prometheus","uid":"prometheus","type":"prometheus","access":"proxy","url":"http://prom-label-proxy-{{ $tenant.id }}.monitoring.svc.cluster.local:8080","isDefault":true}'
