@@ -68,6 +68,10 @@
 {{/* Kubernetes admission only. Scope: index, lane, isolation and attributesInput. */}}
 {{- define "lgtm-stack.gateway.kubernetes.filter" -}}
 {{- $lane := .lane -}}
+{{- $traceInput := .attributesInput -}}
+{{- if and .isolation $lane.traceDropRootDbSpans -}}
+{{- $traceInput = printf "otelcol.processor.filter.trace_drop_%d.input" .index -}}
+{{- end -}}
 // A credential may only write its own namespaces: drop any telemetry naming another namespace, in the resource or in
 // the datapoint, log or span attributes, so one tenant cannot forge series that another tenant's or the platform's
 // rules select by namespace.
@@ -94,7 +98,7 @@ otelcol.processor.filter "tenant_{{ .index }}" {
 {{- end }}
     metrics = [{{ .attributesInput }}]
 {{- if .isolation }}
-    traces = [{{ .attributesInput }}]
+    traces = [{{ $traceInput }}]
 {{- end }}
   }
 }
@@ -109,9 +113,26 @@ otelcol.processor.filter "log_drop_{{ .index }}" {
   }
 }
 {{- end }}
+{{- if and .isolation $lane.traceDropRootDbSpans }}
+otelcol.processor.filter "trace_drop_{{ .index }}" {
+  error_mode = "ignore"
+  traces {
+    span = ["kind == SPAN_KIND_CLIENT and IsRootSpan() and status.code != STATUS_CODE_ERROR and (attributes[\"db.system\"] != nil or attributes[\"db.system.name\"] != nil)"]
+  }
+  output {
+    traces = [{{ .attributesInput }}]
+  }
+}
+{{- end }}
 {{- end -}}
 
 {{/* Validate even when the gateway is rendered as an ingress-only addon. */}}
+{{- define "lgtm-stack.gateway.kubernetes.validateTraceDrop" -}}
+{{- if hasKey . "traceDropRootDbSpans" -}}
+{{- if not (kindIs "bool" .traceDropRootDbSpans) -}}{{ fail "traceDropRootDbSpans must be a boolean" }}{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "lgtm-stack.gateway.kubernetes.validateLogDrop" -}}
 {{- range $field := list "logDropLevels" "logKeepPatterns" -}}
 {{- if hasKey $ $field -}}

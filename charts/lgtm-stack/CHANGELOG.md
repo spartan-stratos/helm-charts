@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.51.0 (2026-12-23)
+
+### Features
+
+* Add `traceDropRootDbSpans` to Kubernetes gateway receivers to drop parentless, non-error client database spans; off by default.
+
 ## 0.50.2 (2026-12-22)
 
 ### Bug Fixes

@@ -131,6 +131,32 @@ def run(results):
     for signal in SIGNALS:
         serial += 1
         send(signal, 'legacy', F['make_payload'](signal, lane='legacy', serial=serial), serial, True)
+    trace_drop_cases = 0
+    for db_key in ('db.system', 'db.system.name'):
+        for case, kind, parent, status, database, keep in (
+                ('root-client', 3, False, 0, True, False),
+                ('error-client', 3, False, 2, True, True),
+                ('child-client', 3, True, 0, True, True),
+                ('root-server', 2, False, 0, True, True),
+                ('root-internal', 1, False, 0, True, True),
+                ('root-http-client', 3, False, 0, False, True)):
+            serial += 1
+            payload = F['make_payload']('traces', lane='legacy', serial=serial)
+            span = payload['resourceSpans'][0]['scopeSpans'][0]['spans'][0]
+            span.update(kind=kind, status={'code': status})
+            span['attributes'] = [a for a in span['attributes'] if a['key'] != 'db.system.name']
+            if database:
+                span['attributes'].extend(F['attributes']({db_key: 'redis'}))
+            if parent:
+                span['parentSpanId'] = '1234567890abcdef'
+            send('traces', 'legacy', payload, serial, keep)
+            trace_drop_cases += 1
+    for namespace in (None, 'other'):
+        serial += 1
+        payload = F['make_payload']('traces', lane='legacy', serial=serial)
+        payload['resourceSpans'][0]['resource']['attributes'] = F['attributes'](
+            {} if namespace is None else {'k8s.namespace.name': namespace})
+        send('traces', 'legacy', payload, serial, False)
     start = str(F['SAMPLE_BASE_NS'] - 5000000000)
     for phase in (0, 1):
         for task in (0, 1):
@@ -200,7 +226,7 @@ def run(results):
             assert not FORBIDDEN.intersection(labels) and 'forged' not in labels.values() and 'other' not in labels.values()
     sink.shutdown()
     proxy.shutdown()
-    return {'status': 'passed', 'requests': counter, 'required_positive_ids': len(required), 'seen_ids': len(seen), 'negative_ids': len(negative), 'drained': True, 'trace_paths_preserved': True, 'tempo_red_wiring_tested': False, 'prometheus_proxy': feedback}
+    return {'status': 'passed', 'requests': counter, 'required_positive_ids': len(required), 'seen_ids': len(seen), 'negative_ids': len(negative), 'drained': True, 'trace_paths_preserved': True, 'root_db_span_cases': trace_drop_cases, 'tempo_red_wiring_tested': False, 'prometheus_proxy': feedback}
 
 if __name__ == '__main__':
     directory = pathlib.Path('/results')

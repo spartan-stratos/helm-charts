@@ -16,10 +16,12 @@ EXACT = {
     *(CHART + name for name in (
         "Chart.yaml", "Chart.lock", ".helmignore", "values.yaml", "values.schema.json",
         "templates/_gateway.tpl", "templates/_gateway-ecs.tpl", "templates/_gateway-transport.tpl",
+        "templates/_gateway-kubernetes.tpl",
         "templates/_helpers.tpl", "templates/applications.yaml", "templates/gateway.yaml",
         "presets/alloy-gateway.yaml", "presets/kube-prometheus-stack.yaml",
         "files/tests/test-ecs-receiver.sh", "files/tests/ecs-receiver-values.yaml",
         "files/tests/ecs-receiver-fixtures.py", "files/tests/ecs-receiver-runtime.py",
+        "files/tests/test-gateway-trace-drop.py",
     )),
 }
 
