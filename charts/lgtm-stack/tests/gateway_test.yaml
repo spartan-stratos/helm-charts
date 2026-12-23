@@ -1,6 +1,7 @@
 suite: Tenant gateway
 templates:
   - templates/applications.yaml
+  - templates/gateway-config.yaml
   - templates/gateway.yaml
 set:
   argocd.project: example
@@ -248,28 +249,64 @@ tests:
       - failedTemplate:
           errorMessage: htpasswdExternalSecret.secretStore.name is required
   - it: drops namespace-less logs and spans while preserving the metric filter
-    template: templates/applications.yaml
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenantIsolation.enabled: true
       tenants:
         - id: example
           namespaces: [ns-dev]
           port: 4320
           htpasswdSecret: { name: example-otlp, key: htpasswd }
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'log_record = \["resource.attributes\[\\"k8s.namespace.name\\"\] == nil",'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'span = \["resource.attributes\[\\"k8s.namespace.name\\"\] == nil",'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'datapoint = \["resource.attributes\[\\"k8s.namespace.name\\"\] != nil and not IsMatch\(resource.attributes\[\\"k8s.namespace.name\\"\], \\"\^\(ns-dev\)\$\\"\)", "attributes\[\\"namespace\\"\] != nil and not IsMatch\(attributes\[\\"namespace\\"\], \\"\^\(ns-dev\)\$\\"\)"\]'
   - it: isolates two receiver credentials and allowlists under one tenant
+    template: templates/gateway-config.yaml
+    set:
+      mode: addon
+      addon: gatewayConfig
+      tenantIsolation.enabled: true
+      tenants:
+        - id: example
+          namespaces: [ns-dev, ns-prod]
+          receivers:
+            - { name: dev, port: 4320, path: /example, namespaces: [ns-dev], htpasswdSecret: { name: dev-otlp, key: dev } }
+            - { name: prod, port: 4321, ingress: false, namespaces: [ns-prod], htpasswdSecret: { name: prod-otlp, key: prod } }
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)otelcol.auth.basic "tenant_0".*file = "/etc/alloy/tenants/0/htpasswd".*otelcol.receiver.otlp "tenant_0".*endpoint = "0.0.0.0:4320".*auth = otelcol.auth.basic.tenant_0.handler.*traces_url_path = "/example/v1/traces".*metrics_url_path = "/example/v1/metrics".*logs_url_path = "/example/v1/logs"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)otelcol.auth.basic "tenant_1".*file = "/etc/alloy/tenants/1/htpasswd".*otelcol.receiver.otlp "tenant_1".*endpoint = "0.0.0.0:4321".*auth = otelcol.auth.basic.tenant_1.handler.*traces_url_path = "/example/prod/v1/traces".*metrics_url_path = "/example/prod/v1/metrics".*logs_url_path = "/example/prod/v1/logs"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)otelcol.processor.filter "tenant_0"[^}]*ns-dev'
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'otelcol.processor.filter "tenant_0"[^}]*ns-prod'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)otelcol.processor.filter "tenant_1".*ns-prod'
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'otelcol.processor.filter "tenant_1"[^}]*ns-dev'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)otelcol.processor.attributes "tenant_0".*value = "example".*otelcol.processor.attributes "tenant_1".*value = "example"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)"prometheus_0".*"X-Scope-OrgID" = "example".*"prometheus_1".*"X-Scope-OrgID" = "example"'
+  - it: mounts each receiver credential and port under one tenant
     template: templates/applications.yaml
     set:
       tenantIsolation.enabled: true
@@ -284,44 +321,22 @@ tests:
       value: lgtm-alloy-gateway
     asserts:
       - equal:
-          path: spec.source.helm.valuesObject.alloy.extraPorts
+          path: spec.sources[0].helm.valuesObject.alloy.extraPorts
           value:
             - { name: tenant-0, port: 4320, targetPort: 4320, protocol: TCP }
             - { name: tenant-1, port: 4321, targetPort: 4321, protocol: TCP }
       - equal:
-          path: spec.source.helm.valuesObject.controller.volumes.extra
+          path: spec.sources[0].helm.valuesObject.controller.volumes.extra
           value:
             - name: tenant-0
               secret: { secretName: dev-otlp, items: [{ key: dev, path: htpasswd }] }
             - name: tenant-1
               secret: { secretName: prod-otlp, items: [{ key: prod, path: htpasswd }] }
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: '(?s)otelcol.auth.basic "tenant_0".*file = "/etc/alloy/tenants/0/htpasswd".*otelcol.receiver.otlp "tenant_0".*endpoint = "0.0.0.0:4320".*auth = otelcol.auth.basic.tenant_0.handler.*traces_url_path = "/example/v1/traces".*metrics_url_path = "/example/v1/metrics".*logs_url_path = "/example/v1/logs"'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: '(?s)otelcol.auth.basic "tenant_1".*file = "/etc/alloy/tenants/1/htpasswd".*otelcol.receiver.otlp "tenant_1".*endpoint = "0.0.0.0:4321".*auth = otelcol.auth.basic.tenant_1.handler.*traces_url_path = "/example/prod/v1/traces".*metrics_url_path = "/example/prod/v1/metrics".*logs_url_path = "/example/prod/v1/logs"'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: '(?s)otelcol.processor.filter "tenant_0"[^}]*ns-dev'
-      - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'otelcol.processor.filter "tenant_0"[^}]*ns-prod'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: '(?s)otelcol.processor.filter "tenant_1".*ns-prod'
-      - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'otelcol.processor.filter "tenant_1"[^}]*ns-dev'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: '(?s)otelcol.processor.attributes "tenant_0".*value = "example".*otelcol.processor.attributes "tenant_1".*value = "example"'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: '(?s)"prometheus_0".*"X-Scope-OrgID" = "example".*"prometheus_1".*"X-Scope-OrgID" = "example"'
   - it: stamps the namespace after the filter in the receiver that sets stampNamespace only
-    template: templates/applications.yaml
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenantIsolation.enabled: true
       tenants:
         - id: example
@@ -329,33 +344,30 @@ tests:
           receivers:
             - { name: dev, port: 4320, path: /example, namespaces: [ns-dev], stampNamespace: ns-dev-x, htpasswdSecret: { name: dev-otlp, key: dev } }
             - { name: prod, port: 4321, ingress: false, namespaces: [ns-prod], htpasswdSecret: { name: prod-otlp, key: prod } }
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.filter "tenant_0".*processor.transform "tenant_0".*?metric_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)"\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_0".*?context = "datapoint"\s*statements = \["set\(attributes\[\\"namespace\\"\], \\"ns-dev-x\\"\)"\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_0".*?log_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)"\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_0".*?trace_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)"\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_0".*?log_statements \{\s*context = "log"\s*statements = \["set\(attributes\[\\"namespace\\"\], \\"ns-dev-x\\"\) where attributes\[\\"namespace\\"\] != nil"\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_0".*?trace_statements \{\s*context = "span"\s*statements = \["set\(attributes\[\\"namespace\\"\], \\"ns-dev-x\\"\) where attributes\[\\"namespace\\"\] != nil"\]'
       - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_1".*ns-dev-x'
       - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_1".*set\(attributes\[\\"k8s.namespace.name\\"\]'
   - it: rejects stampNamespace with empty namespaces
     template: templates/applications.yaml
@@ -415,6 +427,38 @@ tests:
       - hasDocuments:
           count: 0
   - it: configures an authenticated receiver and fixed tenant pipeline
+    template: templates/gateway-config.yaml
+    set:
+      mode: addon
+      addon: gatewayConfig
+      tenantIsolation.enabled: true
+      tenants:
+        - id: example
+          port: 4320
+          htpasswdSecret: { name: example-otlp, key: htpasswd }
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'max_request_body_size = "4MiB"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'logs = \[otelcol.exporter.otlphttp.loki_0.input\]'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'traces = \[otelcol.exporter.otlp.tempo_0.input\]'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '"X-Scope-OrgID" = "example"'
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'include_metadata|grpc \{|max_recv_msg_size'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'context = "datapoint"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'set\(attributes\[\\"namespace\\"\], resource.attributes\[\\"k8s.namespace.name\\"\]\) where attributes\[\\"namespace\\"\] == nil and resource.attributes\[\\"k8s.namespace.name\\"\] != nil'
+  - it: runs an authenticated receiver as a two replica deployment
     template: templates/applications.yaml
     set:
       tenantIsolation.enabled: true
@@ -427,76 +471,53 @@ tests:
       value: lgtm-alloy-gateway
     asserts:
       - equal:
-          path: spec.source.helm.valuesObject.controller.type
+          path: spec.sources[0].helm.valuesObject.controller.type
           value: deployment
       - equal:
-          path: spec.source.helm.valuesObject.controller.replicas
+          path: spec.sources[0].helm.valuesObject.controller.replicas
           value: 2
       - equal:
-          path: spec.source.helm.valuesObject.controller.volumes.extra[0].secret.secretName
+          path: spec.sources[0].helm.valuesObject.controller.volumes.extra[0].secret.secretName
           value: example-otlp
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'max_request_body_size = "4MiB"'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'logs = \[otelcol.exporter.otlphttp.loki_0.input\]'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'traces = \[otelcol.exporter.otlp.tempo_0.input\]'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: '"X-Scope-OrgID" = "example"'
-      - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'include_metadata|grpc \{|max_recv_msg_size'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'context = "datapoint"'
-      - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'set\(attributes\[\\"namespace\\"\], resource.attributes\[\\"k8s.namespace.name\\"\]\) where attributes\[\\"namespace\\"\] == nil and resource.attributes\[\\"k8s.namespace.name\\"\] != nil'
   - it: drops telemetry that names a namespace outside the tenant
-    template: templates/applications.yaml
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenants:
         - id: example
           port: 4320
           namespaces: [ns-a, ns-b]
           htpasswdSecret: { name: example-otlp, key: htpasswd }
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'metrics = \[otelcol.processor.filter.tenant_0.input\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'otelcol.processor.filter "tenant_0"'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'IsMatch\(resource.attributes\[\\"k8s.namespace.name\\"\], \\"\^\(ns-a\|ns-b\)\$\\"\)'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'attributes\[\\"namespace\\"\] != nil and not IsMatch\(attributes\[\\"namespace\\"\]'
   - it: drops logs and traces with isolation disabled
-    template: templates/applications.yaml
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenantIsolation.enabled: false
       tenants: [{ id: example, port: 4320, htpasswdSecret: { name: example-otlp, key: htpasswd } }]
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'metrics = \[otelcol.processor.attributes.tenant_0.input\]'
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'metrics = \[otelcol.exporter.otlphttp.prometheus_0.input\]'
       - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'logs =|traces =|log_statements|trace_statements|"loki_0"|"tempo_0"'
   - it: routes tenant paths to dedicated service ports
     template: templates/gateway.yaml

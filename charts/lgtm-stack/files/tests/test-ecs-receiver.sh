@@ -136,7 +136,11 @@ for label, path, value in mutations:
     raise AssertionError(f'Prometheus preflight accepted {label}')
 print(f'Prometheus rendered preflight passed; {len(mutations)} mismatch controls rejected')
 gateway, = [d for d in documents if d and d.get('metadata', {}).get('name') == 'lgtm-alloy-gateway']
-original = gateway['spec']['source']['helm']['valuesObject']['alloy']['configMap']['content']
+config_render = helm_values(gateway['spec']['sources'][1]['helm']['valuesObject'])
+assert config_render.returncode == 0, config_render.stderr
+original, = [d['data']['config.alloy'] for d in yaml.safe_load_all(config_render.stdout)
+             if d and d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'alloy-gateway']
+assert original.strip(), 'rendered ConfigMap alloy-gateway has an empty config.alloy'
 for index in (0, 1):
     assert f'otelcol.processor.filter "log_drop_{index}"' not in original
     assert f'otelcol.processor.filter "trace_drop_{index}"' not in original

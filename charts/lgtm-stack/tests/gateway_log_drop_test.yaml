@@ -1,6 +1,7 @@
 suite: Gateway log drop validation
 templates:
   - templates/applications.yaml
+  - templates/gateway-config.yaml
 set:
   argocd.project: example
   argocd.destination.name: example-cluster
@@ -13,15 +14,22 @@ set:
       htpasswdSecret: {name: example-otlp, key: htpasswd}
 tests:
   - it: preserves logs by default
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
+    template: templates/gateway-config.yaml
+    set:
+      mode: addon
+      addon: gatewayConfig
     asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: otelcol.receiver.otlp
       - notMatchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: log_drop_
   - it: inserts a filter before attributes
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenants:
         - id: example
           namespaces: [example-prod]
@@ -29,29 +37,27 @@ tests:
           htpasswdSecret: {name: example-otlp, key: htpasswd}
           logDropLevels: [INFO]
           logKeepPatterns: [OutOfMemoryError|StackOverflowError]
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: '(?s)logs = \[otelcol.processor.filter.log_drop_0.input\].*otelcol.processor.filter "log_drop_0".*OutOfMemoryError\|StackOverflowError.*logs = \[otelcol.processor.attributes.tenant_0.input\]'
   - it: keeps unselected body levels
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenants:
         - id: example
           namespaces: [example-prod]
           port: 4320
           htpasswdSecret: {name: example-otlp, key: htpasswd}
           logDropLevels: [info]
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: 'trace\|debug\|warn\|warning\|error\|err\|fatal\|critical\|panic'
   - it: rejects unknown levels
+    template: templates/applications.yaml
     set:
       tenants:
         - id: example
@@ -63,6 +69,7 @@ tests:
       - failedTemplate:
           errorMessage: "unknown logDropLevels level: information"
   - it: refuses error without explicit opt in
+    template: templates/applications.yaml
     set:
       tenants:
         - id: example
@@ -74,6 +81,7 @@ tests:
       - failedTemplate:
           errorMessage: "dropping error or fatal requires allowDropErrorLevels: true"
   - it: refuses fatal without explicit opt in
+    template: templates/applications.yaml
     set:
       tenants:
         - id: example
@@ -85,7 +93,10 @@ tests:
       - failedTemplate:
           errorMessage: "dropping error or fatal requires allowDropErrorLevels: true"
   - it: allows explicit error and fatal drops
+    template: templates/gateway-config.yaml
     set:
+      mode: addon
+      addon: gatewayConfig
       tenants:
         - id: example
           namespaces: [example-prod]
@@ -93,10 +104,7 @@ tests:
           htpasswdSecret: {name: example-otlp, key: htpasswd}
           logDropLevels: [error, fatal]
           allowDropErrorLevels: true
-    documentSelector:
-      path: metadata.name
-      value: lgtm-alloy-gateway
     asserts:
       - matchRegex:
-          path: spec.source.helm.valuesObject.alloy.configMap.content
+          path: data["config.alloy"]
           pattern: log_drop_0

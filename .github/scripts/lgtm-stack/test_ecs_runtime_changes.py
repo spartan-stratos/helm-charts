@@ -47,6 +47,7 @@ class ChangesTest(unittest.TestCase):
                        "templates/_gateway.tpl templates/_gateway-ecs.tpl templates/_gateway-transport.tpl "
                        "templates/_gateway-kubernetes.tpl "
                        "templates/_helpers.tpl templates/applications.yaml templates/gateway.yaml "
+                       "templates/gateway-config.yaml "
                        "presets/alloy-gateway.yaml presets/kube-prometheus-stack.yaml charts/dependency/file "
                        "files/tests/test-ecs-receiver.sh files/tests/ecs-receiver-values.yaml "
                        "files/tests/test-gateway-trace-drop.py "

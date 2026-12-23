@@ -479,7 +479,8 @@ Gateway rendering uses chart-prefixed named templates with explicit context:
 
 | File | Responsibility |
 |---|---|
-| `presets/alloy-gateway.yaml` | Thin Kubernetes Deployment values and config entry include |
+| `presets/alloy-gateway.yaml` | Thin Kubernetes Deployment values; points Alloy at the ConfigMap below |
+| `templates/gateway-config.yaml` | ConfigMap `alloy-gateway`, rendered by the Application's second source |
 | `templates/_gateway.tpl` | Validation, lane normalization and explicit profile dispatch |
 | `templates/_gateway-kubernetes.tpl` | Kubernetes namespace policy and metric export |
 | `templates/_gateway-ecs.tpl` | ECS identity/attribute policy and metric export |

@@ -28,6 +28,6 @@ alloy:
       protocol: TCP
 {{- end }}
   configMap:
-    create: true
-    content: |
-{{ include "lgtm-stack.gateway.config" . }}
+    create: false
+    name: alloy-gateway
+    key: config.alloy

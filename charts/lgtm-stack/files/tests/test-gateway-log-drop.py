@@ -72,12 +72,23 @@ def values():
                          htpasswdSecret=dict(name="other-otlp", key="htpasswd"))])
 
 
+def gateway_config(chart, application):
+    forwarded = application["spec"]["sources"][1]["helm"]["valuesObject"]
+    result = subprocess.run(["helm", "template", "test", str(chart), "-f", "-"],
+                            input=json.dumps(forwarded), capture_output=True, text=True, check=True)
+    content = next((d["data"].get("config.alloy") for d in yaml.safe_load_all(result.stdout)
+                    if d and d["kind"] == "ConfigMap" and d["metadata"]["name"] == "alloy-gateway"), None)
+    if not (content or "").strip():
+        raise AssertionError("rendered ConfigMap alloy-gateway has no config.alloy")
+    return content
+
+
 def render(chart, config):
     result = subprocess.run(["helm", "template", "test", str(chart), "-f", "-"],
                             input=json.dumps(config), capture_output=True, text=True, check=True)
     documents = list(yaml.safe_load_all(result.stdout))
     application = next(d for d in documents if d and d["metadata"]["name"] == "lgtm-alloy-gateway")
-    return application["spec"]["source"]["helm"]["valuesObject"]["alloy"]["configMap"]["content"]
+    return gateway_config(chart, application)
 
 
 def without_comments(content):

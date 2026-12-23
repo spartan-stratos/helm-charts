@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.0 (2026-12-23)
+
+### Features
+
+* Render the gateway config from a second source of the `alloy-gateway` Application instead of embedding it, so the Application stays small as receivers are added. The config and the gateway pod template do not change.
+
+### Upgrade Notes
+
+* `components.alloyGateway.values.alloy.configMap` is now rejected; the chart owns the gateway ConfigMap.
+* The AppProject must allow `self.repoURL` as a source. In chart mode the second source always uses this chart's version and ignores `self.targetRevision`.
+* Roll back by reverting the chart version, not through ArgoCD history.
+
 ## 0.53.1 (2026-12-23)
 
 ### Bug Fixes

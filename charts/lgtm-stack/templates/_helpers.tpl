@@ -230,6 +230,10 @@ gateway:
   app: gateway
   wave: 54
   files: []
+gatewayConfig:
+  app: alloy-gateway
+  wave: 55
+  files: []
 tenantRules:
   app: tenant-rules
   wave: 32
