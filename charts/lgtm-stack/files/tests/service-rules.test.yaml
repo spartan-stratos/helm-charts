@@ -33,7 +33,7 @@ tests:
               summary: Service checkout p95 latency is 1.9s
               description: p95 of server spans is above 1s for 10m. Check the slowest routes on the Service overview (RED) dashboard.
               service_namespace: a
-              trace_query: '{resource.service.name="checkout" && resource.service.namespace="a" && kind=server && duration>1s}'
+              trace_query: '{resource.service.name="checkout" && (resource.k8s.namespace.name="a" || resource.service.namespace="a") && kind=server && duration>1s}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=checkout
           - exp_labels: { severity: warning, service: checkout, namespace: b }
@@ -41,7 +41,7 @@ tests:
               summary: Service checkout p95 latency is 1.9s
               description: p95 of server spans is above 1s for 10m. Check the slowest routes on the Service overview (RED) dashboard.
               service_namespace: b
-              trace_query: '{resource.service.name="checkout" && resource.service.namespace="b" && kind=server && duration>1s}'
+              trace_query: '{resource.service.name="checkout" && (resource.k8s.namespace.name="b" || resource.service.namespace="b") && kind=server && duration>1s}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=checkout
 
@@ -83,7 +83,7 @@ tests:
               summary: Service catalog p95 latency is 950ms
               description: p95 of server spans is above 0.5s for 10m. Check the slowest routes on the Service overview (RED) dashboard.
               service_namespace: a
-              trace_query: '{resource.service.name="catalog" && resource.service.namespace="a" && kind=server && duration>0.5s}'
+              trace_query: '{resource.service.name="catalog" && (resource.k8s.namespace.name="a" || resource.service.namespace="a") && kind=server && duration>0.5s}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=catalog
           - exp_labels: { severity: critical, service: catalog, namespace: b }
@@ -91,7 +91,7 @@ tests:
               summary: Service catalog p95 latency is 950ms
               description: p95 of server spans is above 0.5s for 10m. Check the slowest routes on the Service overview (RED) dashboard.
               service_namespace: b
-              trace_query: '{resource.service.name="catalog" && resource.service.namespace="b" && kind=server && duration>0.5s}'
+              trace_query: '{resource.service.name="catalog" && (resource.k8s.namespace.name="b" || resource.service.namespace="b") && kind=server && duration>0.5s}'
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#service-alerts
               dashboard_url: /d/lgtm-service-red/service-overview-red?var-service=catalog
 

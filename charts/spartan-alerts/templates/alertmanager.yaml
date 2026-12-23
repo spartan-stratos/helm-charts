@@ -60,6 +60,7 @@
 {{- $titleLink = printf "%s%s" $defs (index $bodies 0) | replace "\n" "" -}}
 {{- $linkDefs = printf "%s{{- $remaining := .Alerts -}}{{- if gt (len $remaining) 3 -}}{{- $remaining = slice $remaining 0 3 -}}{{- end -}}" $defs | replace "\n" "\n            " -}}
 {{- $alertLinks = index $bodies 1 | trim -}}
+{{- $manifest = replace "{{- if .Annotations.dashboard_url }} · <${GRAFANA_URL}{{ .Annotations.dashboard_url }}|Dashboard>{{ end }}" "" $manifest -}}
 {{- $manifest = $manifest | replace "${SLACK_TITLE_LINK}" $titleLink | replace "${SLACK_LINK_DEFS}" $linkDefs | replace "${SLACK_ALERT_LINKS}" $alertLinks | replace "${GRAFANA_ORG_ID}" $org -}}
 {{- if empty .Values.slack.channel -}}
 {{- $manifest = replace "          channel: '#${ALERT_SLACK_CHANNEL}'\n" "" $manifest -}}

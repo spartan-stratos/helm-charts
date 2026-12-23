@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.4 (2026-12-23)
+
+### Bug Fixes
+
+* Trace links in service alerts match the Kubernetes namespace too.
+
 ## 0.54.3 (2026-12-23)
 
 ### Bug Fixes

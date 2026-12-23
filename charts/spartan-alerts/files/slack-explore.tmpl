@@ -19,7 +19,12 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 {{- end }}
 {{- define "explore.traces" -}}
 {{- $service := or .Labels.service "${SERVICE_NAME}" -}}
-{{- $query := printf "{resource.service.name=%q && resource.service.namespace=%q && kind=server && status=error}" $service "${NAMESPACE}" -}}
+{{- $query := printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && status=error}" $service "${NAMESPACE}" "${NAMESPACE}" -}}
+{{- if .Annotations.trace_query -}}
+{{- $query = .Annotations.trace_query -}}
+{{- else if .Labels.http_route -}}
+{{- $query = printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && span.http.route=%q}" $service "${NAMESPACE}" "${NAMESPACE}" .Labels.http_route -}}
+{{- end -}}
 {{- $from := printf "%d" (.StartsAt.Add -900000000000).UnixMilli -}}
 {{- $to := "now" -}}
 {{- if eq .Status "resolved" -}}{{- $to = printf "%d" .EndsAt.UnixMilli -}}{{- end -}}
@@ -45,7 +50,10 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 {{- if eq .Status "resolved" -}}{{- $to = printf "%d" .EndsAt.UnixMilli -}}{{- end -}}
 {{- template "explore.url" (printf "{\"a\":{\"datasource\":\"prometheus\",\"queries\":[%s],\"range\":{\"from\":%q,\"to\":%q}}}" $queries $from $to) -}}
 {{- end }}
+{{- define "explore.dashboard" -}}
+${GRAFANA_URL}{{ .Annotations.dashboard_url }}{{ if not (match "orgId=" .Annotations.dashboard_url) }}{{ if match "\\?" .Annotations.dashboard_url }}&{{ else }}?{{ end }}orgId=${GRAFANA_ORG_ID}{{ end }}
+{{- end }}
 ---TITLE---
-{{ with index (or .Alerts.Firing .Alerts) 0 }}{{ if and .Labels.service (not .Labels.pod) }}{{ template "explore.traces" . }}{{ else }}{{ template "explore.logs" . }}{{ end }}{{ end }}
+{{ with index (or .Alerts.Firing .Alerts) 0 }}{{ if or .Annotations.trace_query (and .Labels.service (not .Labels.pod)) }}{{ template "explore.traces" . }}{{ else if .Annotations.dashboard_url }}{{ template "explore.dashboard" . }}{{ else }}{{ template "explore.logs" . }}{{ end }}{{ end }}
 ---LINKS---
-{{- if $remaining }} · <{{ template "explore.metrics" . }}|Metrics> · <{{ template "explore.logs" . }}|Logs>{{ if not .Labels.pod }} · <{{ template "explore.traces" . }}|Traces>{{ end }}{{ $remaining = slice $remaining 1 }}{{ end }}
+{{- if .Annotations.dashboard_url }} · <{{ template "explore.dashboard" . }}|Dashboard>{{ end }}{{- if $remaining }} · <{{ template "explore.metrics" . }}|Metrics> · <{{ template "explore.logs" . }}|Logs>{{ if or .Annotations.trace_query (not .Labels.pod) }} · <{{ template "explore.traces" . }}|Traces>{{ end }}{{ $remaining = slice $remaining 1 }}{{ end }}

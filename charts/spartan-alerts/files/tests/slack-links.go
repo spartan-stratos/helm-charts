@@ -109,7 +109,12 @@ func link(raw string, a Alert, kind string) {
 		service = "service-example"
 	}
 	if kind == "tempo" {
-		expected := fmt.Sprintf("{resource.service.name=%q && resource.service.namespace=%q && kind=server && status=error}", service, "acme")
+		expected := fmt.Sprintf("{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && status=error}", service, "acme", "acme")
+		if a.Annotations["trace_query"] != "" {
+			expected = a.Annotations["trace_query"]
+		} else if a.Labels["http_route"] != "" {
+			expected = fmt.Sprintf("{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && span.http.route=%q}", service, "acme", "acme", a.Labels["http_route"])
+		}
 		check(query.QueryType == "traceql" && query.Query == expected, "trace query")
 	} else {
 		expected := fmt.Sprintf("{service_name=%q} | k8s_namespace_name=%q", service, "acme")
@@ -182,6 +187,15 @@ func metricsLink(raw string, a Alert) {
 	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "metrics time range")
 }
 func isKSM(a Alert) bool { return strings.Contains(a.Labels["pod"], "kube-state-metrics-") }
+func dashboardLink(raw string, a Alert) {
+	suffix := "?orgId=7"
+	if strings.Contains(a.Annotations["dashboard_url"], "orgId=") {
+		suffix = ""
+	} else if strings.Contains(a.Annotations["dashboard_url"], "?") {
+		suffix = "&orgId=7"
+	}
+	check(raw == "https://grafana.example.test"+a.Annotations["dashboard_url"]+suffix, "dashboard destination")
+}
 func platformLink(raw string, a Alert) {
 	u, err := url.Parse(raw)
 	must(err)
@@ -247,7 +261,20 @@ func main() {
 	filteredPod.Annotations = map[string]string{"summary": "example", "description": "example", "runbook_url": "https://example.test/runbook", "dashboard_url": "/d/example", "explore_log_filter": `(?i)\bERROR\b|"failure"`}
 	filteredResolved := resolved
 	filteredResolved.Annotations = filteredPod.Annotations
-	groups := []Alerts{{svc}, {a}, {resolved}, {pod}, {filteredPod}, {filteredResolved}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}}
+	route := a
+	route.Labels = map[string]string{"service": "service-example", "http_route": `/items/"quoted\path`}
+	trace := pod
+	trace.Labels = map[string]string{"pod": "example-123", "http_route": "/ignored"}
+	trace.Annotations = map[string]string{"trace_query": `{duration > 1s && span.http.route="/custom"}`, "dashboard_url": "/d/example?var-service=example", "runbook_url": "https://example.test/runbook"}
+	dashboard := fallback
+	dashboard.Annotations = map[string]string{"dashboard_url": "/d/example?var-service=example", "runbook_url": "https://example.test/runbook"}
+	orgDashboard := fallback
+	orgDashboard.Annotations = map[string]string{"dashboard_url": "/d/example?orgId=3&var-service=example", "runbook_url": "https://example.test/runbook"}
+	plainDashboard := fallback
+	plainDashboard.Annotations = map[string]string{"dashboard_url": "/d/example", "runbook_url": "https://example.test/runbook"}
+	logs := fallback
+	logs.Annotations = map[string]string{"runbook_url": "https://example.test/runbook"}
+	groups := []Alerts{{svc}, {a}, {resolved}, {pod}, {filteredPod}, {filteredResolved}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}, {route}, {trace}, {dashboard}, {orgDashboard}, {plainDashboard}, {logs}}
 	re := regexp.MustCompile(`<([^<>]+)\|(Metrics|Logs|Traces)>`)
 	reLogs := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
 	for _, c := range configs(enabled) {
@@ -262,11 +289,25 @@ func main() {
 				first = alerts.Firing()[0]
 			}
 			kind := "loki"
-			if first.Labels["service"] != "" && first.Labels["pod"] == "" {
+			if first.Annotations["trace_query"] != "" || first.Labels["service"] != "" && first.Labels["pod"] == "" {
 				kind = "tempo"
 			}
-			link(execute(c.TitleLink, d), first, kind)
+			if kind == "loki" && first.Annotations["dashboard_url"] != "" {
+				dashboardLink(execute(c.TitleLink, d), first)
+			} else {
+				link(execute(c.TitleLink, d), first, kind)
+			}
 			text := execute(c.Text, d)
+			dashboards := regexp.MustCompile(`<([^<>]+)\|Dashboard>`).FindAllStringSubmatch(text, -1)
+			dashboardIndex := 0
+			for _, alert := range alerts {
+				if alert.Annotations["dashboard_url"] != "" {
+					check(dashboardIndex < len(dashboards), "missing dashboard link")
+					dashboardLink(dashboards[dashboardIndex][1], alert)
+					dashboardIndex++
+				}
+			}
+			check(len(dashboards) == dashboardIndex, "dashboard link count")
 			matches := re.FindAllStringSubmatch(text, -1)
 			index := 0
 			for i, alert := range alerts {
@@ -280,7 +321,7 @@ func main() {
 				link(matches[index][1], alert, "loki")
 				check(matches[index][2] == "Logs", "logs label")
 				index++
-				if alert.Labels["pod"] == "" {
+				if alert.Annotations["trace_query"] != "" || alert.Labels["pod"] == "" {
 					check(index < len(matches), "missing traces link")
 					link(matches[index][1], alert, "tempo")
 					check(matches[index][2] == "Traces", "traces label")
@@ -288,7 +329,7 @@ func main() {
 				}
 			}
 			check(len(matches) == index, "first three alerts only")
-			check(strings.Count(text, "|Runbook>") == len(alerts) && strings.Count(text, "|Dashboard>") == len(alerts), "existing annotations retained")
+			check(strings.Count(text, "|Runbook>") == len(alerts), "existing annotations retained")
 		}
 	}
 	platform := command(nil, "helm", append(args, "--set", "grafanaOrgId=7", "--set", "grafanaPlatformLogsOrgId=1")...)
@@ -313,6 +354,8 @@ func main() {
 			platformLink(matches[0][1], v)
 			if v.Labels["service"] != "" && v.Labels["pod"] == "" {
 				link(execute(c.TitleLink, d), v, "tempo")
+			} else if v.Annotations["dashboard_url"] != "" {
+				dashboardLink(execute(c.TitleLink, d), v)
 			} else {
 				platformLink(execute(c.TitleLink, d), v)
 			}
