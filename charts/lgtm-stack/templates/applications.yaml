@@ -87,6 +87,36 @@
 spec:
   project: {{ $.Values.argocd.project }}
   {{- include "lgtm-stack.destination" $ | nindent 2 }}
+  {{- if eq $key "alloyGateway" }}
+  {{- if hasKey (get $cv.values "alloy" | default dict) "configMap" }}{{ fail "components.alloyGateway.values.alloy.configMap is managed by gatewayConfig and must not be set" }}{{ end }}
+  {{- $_ := include "lgtm-stack.gateway.config" $ }}
+  sources:
+    - repoURL: {{ $cv.chart.repoURL }}
+      chart: {{ $cv.chart.name }}
+      targetRevision: {{ $cv.chart.version | quote }}
+      helm:
+        releaseName: {{ $c.app }}
+        valuesObject: {{- include "lgtm-stack.values" (list $ $key $c) | nindent 10 }}
+    - repoURL: {{ $.Values.self.repoURL }}
+      {{- if $.Values.self.path }}
+      path: {{ $.Values.self.path }}
+      targetRevision: {{ required "self.targetRevision is required with self.path" $.Values.self.targetRevision | quote }}
+      {{- else }}
+      chart: {{ $.Values.self.chart }}
+      targetRevision: {{ $.Chart.Version | quote }}
+      {{- end }}
+      helm:
+        releaseName: {{ printf "%s%s" $.Values.argocd.namePrefix $c.app }}
+        valuesObject:
+          mode: addon
+          addon: gatewayConfig
+          namespace: {{ $.Values.namespace }}
+          tenants: {{- toYaml $.Values.tenants | nindent 12 }}
+          tenantIsolation: {{- toYaml $.Values.tenantIsolation | nindent 12 }}
+          {{- with $.Values.receiverDefaults }}
+          receiverDefaults: {{- toYaml . | nindent 12 }}
+          {{- end }}
+  {{- else }}
   source:
     repoURL: {{ $cv.chart.repoURL }}
     chart: {{ $cv.chart.name }}
@@ -100,6 +130,7 @@ spec:
       {{- else }}
       valuesObject: {{- $values | nindent 8 }}
       {{- end }}
+  {{- end }}
   {{- with $ignores }}
   ignoreDifferences: {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -138,6 +169,7 @@ spec:
 {{- end }}
 {{- $addons := include "lgtm-stack.addons" . | fromYaml }}
 {{- range $key, $a := $addons }}
+{{- if eq $key "gatewayConfig" }}{{ continue }}{{ end }}
 {{- $enabled := false }}
 {{- if eq $key "alertmanagerConfig" }}
 {{- $enabled = $.Values.alerting.slack.enabled }}
