@@ -181,7 +181,7 @@ spec:
     - name: lgtm-workloads
       rules:
         - alert: ContainerImagePullFailing
-          expr: max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{reason=~"ErrImagePull|ImagePullBackOff|InvalidImageName"}) > 0
+          expr: max by (tenant, namespace, pod, container) (kube_pod_container_status_waiting_reason{reason=~"ErrImagePull|ImagePullBackOff|InvalidImageName"}) > 0
           for: 5m
           labels:
             severity: warning
@@ -192,7 +192,7 @@ spec:
             dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace={{ $o }} $labels.namespace {{ $c }}&var-pod={{ $o }} $labels.pod {{ $c }}"
         - alert: ContainerOOMKilled
           expr: |-
-            max by (namespace, pod, container) (increase(kube_pod_container_status_restarts_total[15m])) > 0
+            max by (tenant, namespace, pod, container) (increase(kube_pod_container_status_restarts_total[15m])) > 0
             and on (namespace, pod, container) kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1
           labels:
             severity: warning
@@ -203,8 +203,8 @@ spec:
             dashboard_url: "/d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace={{ $o }} $labels.namespace {{ $c }}&var-pod={{ $o }} $labels.pod {{ $c }}"
         - alert: ContainerMemoryNearLimit
           expr: |-
-            max by (namespace, pod, container) (container_memory_working_set_bytes{container!="",container!="POD"})
-            / on (namespace, pod, container) max by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"})
+            max by (tenant, namespace, pod, container) (container_memory_working_set_bytes{container!="",container!="POD"})
+            / on (namespace, pod, container) group_left() max by (namespace, pod, container) (kube_pod_container_resource_limits{resource="memory"})
             > {{ $cfg.memoryLimitRatio }}
           for: 15m
           labels:
@@ -217,7 +217,7 @@ spec:
         # A pod annotated for auto-instrumentation that started while the OTel Operator was down runs without an agent
         - alert: PodMissingInstrumentation
           expr: |-
-            max by (namespace, pod) (
+            max by (tenant, namespace, pod) (
               kube_pod_annotations{annotation_instrumentation_opentelemetry_io_inject_java!~"|false"}
               or kube_pod_annotations{annotation_instrumentation_opentelemetry_io_inject_python!~"|false"}
               or kube_pod_annotations{annotation_instrumentation_opentelemetry_io_inject_go!~"|false"}
