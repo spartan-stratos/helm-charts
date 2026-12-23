@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.3 (2026-12-23)
+
+### Bug Fixes
+
+* Scrape the Kubernetes `alloy-gateway` with a ServiceMonitor, so its own metrics reach Prometheus.
+
 ## 0.54.2 (2026-12-23)
 
 ### Bug Fixes
