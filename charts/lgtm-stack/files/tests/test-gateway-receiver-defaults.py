@@ -13,6 +13,41 @@ CHART, REPO, render, values = (F[key] for key in ("CHART", "REPO", "render", "va
 
 
 class ReceiverDefaultsTest(unittest.TestCase):
+    def test_mixed_lane_comment_parity(self):
+        config = values()
+        fixture = F["yaml"].safe_load((Path(__file__).with_name("ecs-receiver-values.yaml")).read_text())
+        config["tenants"].append(fixture["tenants"][0])
+        config["tenants"][0]["receivers"][0].update(
+            logDropLevels=["info", "debug", "trace"],
+            logKeepPatterns=["OutOfMemoryError|StackOverflowError"],
+            traceDropRootDbSpans=True, stampNamespace="example-prod")
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "chart"
+            shutil.copytree(CHART, original)
+            for name in ("_gateway.tpl", "_gateway-kubernetes.tpl", "_gateway-ecs.tpl", "_gateway-transport.tpl"):
+                source = subprocess.run(
+                    ["git", "show", "origin/master:charts/lgtm-stack/templates/" + name],
+                    cwd=REPO, capture_output=True, text=True, check=True)
+                (original / "templates" / name).write_text(source.stdout)
+            self.assertEqual(F["without_comments"](render(CHART, config)),
+                             F["without_comments"](render(original, config)))
+
+    def test_forty_lane_size(self):
+        config = values()
+        template = config["tenants"][0]
+        config["tenants"] = []
+        for index in range(40):
+            tenant = copy.deepcopy(template)
+            tenant["id"] = f"example-{index}"
+            receiver = tenant["receivers"][0]
+            receiver.update(port=4320 + index, logDropLevels=["info", "debug", "trace"],
+                            logKeepPatterns=["OutOfMemoryError|StackOverflowError"],
+                            traceDropRootDbSpans=True, stampNamespace="example-prod", logEnvironment="prod")
+            config["tenants"].append(tenant)
+        measured = len(render(CHART, config).encode())
+        print(f"Gateway config size for 40 Kubernetes lanes: {measured} bytes", flush=True)
+        self.assertLessEqual(measured, 240592)
+
     def test_explicit_parity(self):
         shared = values()
         shared["tenants"].append(copy.deepcopy(shared["tenants"][0]))
@@ -49,9 +84,9 @@ class ReceiverDefaultsTest(unittest.TestCase):
                 config = values()
                 config["tenantIsolation"]["enabled"] = isolation
                 expected = render(original, config)
-                self.assertEqual(render(CHART, config), expected)
+                self.assertEqual(F["without_comments"](render(CHART, config)), F["without_comments"](expected))
                 config["receiverDefaults"] = {}
-                self.assertEqual(render(CHART, config), expected)
+                self.assertEqual(F["without_comments"](render(CHART, config)), F["without_comments"](expected))
 
     def test_legacy_does_not_inherit(self):
         config = values()

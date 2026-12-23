@@ -1,5 +1,42 @@
 # lgtm-stack
 
+## Log environments and retention
+
+Set `logEnvironment: dev` on Kubernetes receivers or under `receiverDefaults.<name>`.
+It adds the log resource attribute `deployment.environment.name` only when both that
+attribute and `deployment.environment` are absent. Empty disables stamping. Sender
+values, metrics and traces are preserved. Log forwarding requires tenant isolation.
+
+Set `logRetention.environments: {dev: 72h}` for stack-wide retention. Each environment
+gets priority 1 exact-match rules for both `deployment_environment_name` and
+`deployment_environment`; streams without those labels are unaffected. Names must
+match `^[a-z0-9-]+$`. Periods use duration units `ms`, `s`, `m`, `h`, `d`, `w`, `y`
+and must total at least 24 hours. Compactor retention must remain enabled, and
+component `retention_stream` overrides cannot be combined with this setting.
+
+## Node collector log level filtering
+
+| Scope | Values example | Effect |
+|---|---|---|
+| One environment | `receiverDefaults.prod.logDropLevels: [info, debug, trace]` | Shared gateway level filter for receivers named `prod` |
+| One tenant | `tenants[].receivers[].logDropLevels: [debug, trace]` or `[]` | Receiver value wins over the environment default; `[]` disables filtering |
+| One namespace | `podLogs.overrides.example-namespace.dropLevels: [debug, trace]` | Node collector override; `[]` disables filtering for that namespace |
+| Retention period | `logRetention.environments: {dev: 72h}` | Retention for logs carrying the matching environment label |
+
+Each namespace override independently inherits `dropLevels`, `keepPatterns` and
+`allowDropErrorLevels` from `podLogs` unless that key is present in the override.
+Overridden namespaces are excluded from the default filter, including with `dropLevels: []`.
+
+Set `podLogs.dropLevels: [info, debug, trace]` and optionally
+`podLogs.keepPatterns: ['OutOfMemoryError|StackOverflowError']`. Both default to empty.
+Levels are case-insensitive exact names: `trace`, `debug`, `info`, `warn`, `error`,
+`fatal`. Dropping error or fatal requires `podLogs.allowDropErrorLevels: true`.
+After CRI decoding, JSON `"level":"x"` takes precedence over logfmt `level=x`,
+then klog `I`, `W`, `E`, `F` prefixes followed by four digits and a space.
+Unknown or missing levels are kept. RE2 keep patterns always retain matching lines.
+The default error protection preserves the Loki error lines used by `LokiRuleListFailing`.
+Dropped lines cannot trigger log alerts; configure retention separately from filtering.
+
 ## Platform Slack tenant routes
 
 Configure `alerting.slack.tenantRoutes` in platform values to route namespace-less tenant alerts

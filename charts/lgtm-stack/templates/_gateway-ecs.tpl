@@ -21,7 +21,7 @@
 {{- end }}
         }
       }
-      // Prometheus promotes resource attributes, so stamp the resource too.
+      {{/* Prometheus promotes resource attributes, so stamp the resource too. */}}
       otelcol.processor.transform "tenant_{{ $index }}" {
 {{ include "lgtm-stack.gateway.ecs.normalization" (dict "root" $root "lane" $tenant "index" $index) | indent 8 }}
         output {
@@ -116,7 +116,7 @@
 {{- $drop = append $drop (printf "attributes[%s] != nil and (not IsString(attributes[%s]) or attributes[%s] != resource.attributes[%s])" ($key | toJson) ($key | toJson) ($key | toJson) ($resourceKey | toJson)) }}
 {{- end }}
 {{- $drop = append $drop "Len(attributes) > 64" }}
-// BasicAuth identifies the tenant; ECS attributes are matching constraints, not AWS attestation.
+{{/* BasicAuth identifies the tenant; ECS attributes are matching constraints, not AWS attestation. */}}
 otelcol.processor.filter "tenant_{{ $index }}" {
   error_mode = "propagate"
   metrics {

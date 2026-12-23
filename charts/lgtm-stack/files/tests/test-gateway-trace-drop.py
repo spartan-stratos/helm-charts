@@ -29,10 +29,10 @@ class TraceDropTest(unittest.TestCase):
                 config = values()
                 config["tenantIsolation"]["enabled"] = isolation
                 expected = render(original, config)
-                self.assertEqual(render(CHART, config), expected)
+                self.assertEqual(F["without_comments"](render(CHART, config)), F["without_comments"](expected))
                 config["tenants"][0]["receivers"][0]["traceDropRootDbSpans"] = False
                 config["tenants"][1]["traceDropRootDbSpans"] = False
-                self.assertEqual(render(CHART, config), expected)
+                self.assertEqual(F["without_comments"](render(CHART, config)), F["without_comments"](expected))
 
     def test_lane_scope_and_other_signals(self):
         config = values()

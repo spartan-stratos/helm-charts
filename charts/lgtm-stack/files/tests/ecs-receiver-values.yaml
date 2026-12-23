@@ -5,6 +5,7 @@ cluster: { name: example-cluster }
 tenantIsolation: { enabled: true }
 receiverDefaults:
   prod:
+    logEnvironment: dev
     logDropLevels: [info, debug, trace]
     logKeepPatterns: ['OutOfMemoryError|StackOverflowError', '(?i)(\bERROR\b|\bFATAL\b|Exception)']
     traceDropRootDbSpans: true

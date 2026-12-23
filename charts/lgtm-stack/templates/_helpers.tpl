@@ -780,6 +780,29 @@ service:
 {{- end -}}
 {{- include "lgtm-stack.merge" (list $out (fromYaml (include "lgtm-stack.generated" (list $ $key)) | default dict)) -}}
 {{- include "lgtm-stack.merge" (list $out (index $.Values.components $key).values) -}}
+{{- if and (eq $key "loki") $.Values.logRetention.environments -}}
+{{- if not (kindIs "map" $.Values.logRetention.environments) -}}{{ fail "logRetention.environments must be a map" }}{{- end -}}
+{{- $structured := $out.loki.structuredConfig | default dict -}}
+{{- if not (dig "compactor" "retention_enabled" $out.loki.compactor.retention_enabled $structured) -}}{{ fail "logRetention.environments requires compactor retention_enabled" }}{{- end -}}
+{{- if or (hasKey $out.loki.limits_config "retention_stream") (hasKey (get $structured "limits_config" | default dict) "retention_stream") -}}{{ fail "logRetention.environments conflicts with retention_stream" }}{{- end -}}
+{{- $streams := list -}}
+{{- range $name, $period := $.Values.logRetention.environments -}}
+{{- if not (regexMatch "^[a-z0-9-]+$" $name) -}}{{ fail "logRetention environment names must match ^[a-z0-9-]+$" }}{{- end -}}
+{{- if not (kindIs "string" $period) -}}{{ fail "logRetention period must be a duration of at least 24h" }}{{- end -}}
+{{- if not (regexMatch "^([0-9]+y)?([0-9]+w)?([0-9]+d)?([0-9]+h)?([0-9]+m)?([0-9]+s)?([0-9]+ms)?$" $period) -}}{{ fail "logRetention period must be a duration of at least 24h" }}{{- end -}}
+{{- $seconds := 0.0 -}}
+{{- range regexFindAll "[0-9]+(ms|s|m|h|d|w|y)" $period -1 -}}
+{{- $unit := regexFind "[a-z]+$" . -}}
+{{- $amount := float64 (regexFind "^[0-9]+" .) -}}
+{{- $seconds = addf $seconds (mulf $amount (get (dict "ms" 0.001 "s" 1 "m" 60 "h" 3600 "d" 86400 "w" 604800 "y" 31536000) $unit)) -}}
+{{- end -}}
+{{- if or (lt $seconds 86400.0) (gt $seconds 9223372036.854) -}}{{ fail "logRetention period must be a duration of at least 24h" }}{{- end -}}
+{{- range $label := list "deployment_environment_name" "deployment_environment" -}}
+{{- $streams = append $streams (dict "selector" (printf "{%s=%s}" $label ($name | quote)) "period" $period "priority" 1) -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $out.loki.limits_config "retention_stream" $streams -}}
+{{- end -}}
 {{- if eq $key "kubePrometheusStack" -}}
 {{- $tenantRules := list -}}
 {{- range $.Values.tenants -}}

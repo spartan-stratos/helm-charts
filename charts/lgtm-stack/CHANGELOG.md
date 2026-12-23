@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.53.0 (2026-12-23)
+
+### Features
+
+* Add optional gateway log environment defaults, environment retention and node collector level filtering.
+* Add per-namespace node log level overrides and reduce gateway config size by omitting repeated lane comments.
+
 ## 0.52.0 (2026-12-23)
 
 ### Features

@@ -48,7 +48,7 @@
 {{- range $name, $settings := $defaults -}}
 {{- if not (kindIs "map" $settings) -}}{{ fail (printf "receiverDefaults.%s must be a map" $name) }}{{- end -}}
 {{- range $key, $_ := $settings -}}
-{{- if not (has $key (list "logDropLevels" "logKeepPatterns" "allowDropErrorLevels" "traceDropRootDbSpans")) -}}{{ fail (printf "unsupported key receiverDefaults.%s.%s" $name $key) }}{{- end -}}
+{{- if not (has $key (list "logEnvironment" "logDropLevels" "logKeepPatterns" "allowDropErrorLevels" "traceDropRootDbSpans")) -}}{{ fail (printf "unsupported key receiverDefaults.%s.%s" $name $key) }}{{- end -}}
 {{- end -}}
 {{- $matched := false -}}
 {{- range $root.Values.tenants -}}
@@ -82,6 +82,7 @@
 {{- $_ := set (last $lanes) "traceDropRootDbSpans" ($receiver.traceDropRootDbSpans | default false) -}}
 {{- $_ := set (last $lanes) "logDropLevels" ($receiver.logDropLevels | default list) -}}
 {{- $_ := set (last $lanes) "logKeepPatterns" ($receiver.logKeepPatterns | default list) -}}
+{{- $_ := set (last $lanes) "logEnvironment" ($receiver.logEnvironment | default "") -}}
 {{- end -}}
 {{- end -}}
 {{- else -}}
@@ -91,6 +92,7 @@
 {{- $_ := set (last $lanes) "traceDropRootDbSpans" (.traceDropRootDbSpans | default false) -}}
 {{- $_ := set (last $lanes) "logDropLevels" (.logDropLevels | default list) -}}
 {{- $_ := set (last $lanes) "logKeepPatterns" (.logKeepPatterns | default list) -}}
+{{- $_ := set (last $lanes) "logEnvironment" (.logEnvironment | default "") -}}
 {{- end -}}
 {{- end -}}
 {{- toYaml $lanes -}}

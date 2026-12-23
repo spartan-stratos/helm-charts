@@ -58,6 +58,11 @@ def render(chart, config):
     return application["spec"]["source"]["helm"]["valuesObject"]["alloy"]["configMap"]["content"]
 
 
+def without_comments(content):
+    return "\n".join(line for line in content.splitlines()
+                     if line.strip() and not line.lstrip().startswith("//"))
+
+
 class LogDropTest(unittest.TestCase):
     def test_samples(self):
         for body, severity, expected in [
@@ -107,10 +112,10 @@ class LogDropTest(unittest.TestCase):
                                         cwd=REPO, capture_output=True, text=True, check=True)
                 (original / "templates" / name).write_text(source.stdout)
             expected = render(original, config)
-            self.assertEqual(render(CHART, config), expected)
+            self.assertEqual(without_comments(render(CHART, config)), without_comments(expected))
             explicit = copy.deepcopy(config)
             explicit["tenants"][0]["receivers"][0].update(logDropLevels=[], logKeepPatterns=[])
-            self.assertEqual(render(CHART, explicit), expected)
+            self.assertEqual(without_comments(render(CHART, explicit)), without_comments(expected))
 
 
 if __name__ == "__main__":
