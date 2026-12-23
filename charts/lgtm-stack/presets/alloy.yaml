@@ -100,7 +100,7 @@ alloy:
       }
 
       loki.process "pods" {
-        stage.cri {}
+        stage.cri {}{{ include "lgtm-stack.podLogFilter" . }}
         stage.json {
           expressions = { trace_id = "trace_id", span_id = "span_id", level = "level" }
         }

@@ -51,6 +51,11 @@ networkPolicy:
 platformTenant: platform
 podLogs:
   excludeNamespaces: []
+  dropLevels: []
+  keepPatterns: []
+  allowDropErrorLevels: false
+logRetention:
+  environments: {}
 # Keep log alert evaluation opt-in because it requires tenant authentication.
 logRules:
   enabled: false

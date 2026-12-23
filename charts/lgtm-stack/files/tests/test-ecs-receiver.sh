@@ -171,6 +171,28 @@ for content in (original, text):
     captured = re.findall(r'(?ms)^otelcol\.exporter\.(?:otlp|otlphttp) "(?:loki|tempo)_[0-9]+" \{.*?^\}', content)
     assert len(captured) == 6 and all(len(re.findall(headers, block)) == 1 for block in captured)
 assert original_headers == rewritten_headers
+node_render = helm_values({'argocd': {'project': 'example', 'destination': {'name': 'example-cluster'}},
+                           'cluster': {'name': 'example-cluster'},
+                           'podLogs': {'dropLevels': ['info', 'debug', 'trace'],
+                                       'keepPatterns': ['OutOfMemoryError|StackOverflowError'],
+                                       'overrides': {'example-override': {'dropLevels': ['debug', 'trace']}}}})
+assert node_render.returncode == 0, node_render.stderr
+node_app, = [d for d in yaml.safe_load_all(node_render.stdout) if d and d['metadata']['name'] == 'lgtm-alloy']
+node_config = node_app['spec']['source']['helm']['valuesObject']['alloy']['configMap']['content']
+node_process, = re.findall(r'(?ms)^loki\.process "pods" \{.*?^\}', node_config)
+node_process = node_process.replace('loki.write.default.receiver', 'otelcol.receiver.loki.node_test.receiver')
+text += '\n' + node_process + '''
+loki.source.api "node_test" {
+  http {
+    listen_address = "127.0.0.1"
+    listen_port = 18082
+  }
+  forward_to = [loki.process.pods.receiver]
+}
+otelcol.receiver.loki "node_test" {
+  output { logs = [otelcol.exporter.otlphttp.loki_2.input] }
+}
+'''
 (directory / 'config.alloy').write_text(text)
 (directory / 'prometheus.yaml').write_text(yaml.safe_dump(prom))
 for index, lane in enumerate(('alpha', 'beta', 'legacy')):
@@ -243,7 +265,7 @@ python3 - "$tmp/results/result.json" <<'PY'
 import json, pathlib, sys
 result = json.loads(pathlib.Path(sys.argv[1]).read_text())
 assert result['status'] == 'passed' and result['drained'] is True
-assert result['log_level_cases'] == 15
+assert result['log_level_cases'] == 75
 print('ECS receiver runtime: ' + json.dumps(result, sort_keys=True))
 PY
 stage=complete

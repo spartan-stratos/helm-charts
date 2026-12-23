@@ -12,6 +12,23 @@ import urllib.request
 
 F = runpy.run_path(str(pathlib.Path(__file__).with_name('ecs-receiver-fixtures.py')))
 SIGNALS = ('metrics', 'logs', 'traces')
+NESTED_CASES = [
+    (body, True)
+    for level in ('error', 'warn', 'warning', 'err', 'fatal', 'critical', 'panic')
+    for body in (
+        '{"level":"%s","payload":{"level":"info"}}' % level,
+        '{"payload":{"level":"info"},"level":"%s"}' % level,
+        'level=%s msg="changed level=info now"' % level,
+        'msg="changed level=info now" level=%s' % level,
+        'level="%s" msg="changed level=info now"' % level,
+        'msg="changed level=info now" level="%s"' % level,
+        '{"level":"info"} level="%s"' % level,
+        'level="%s" {"level":"info"}' % level,
+    )
+] + [('{"level":"info"}', False),
+     ('{"level":"info","payload":{"level":"info"}}', False),
+     ('{"payload":{"level":"info"},"level":"info"}', False),
+     ('level=info msg="changed level=info now"', False)]
 FORBIDDEN = {'namespace', 'service_namespace', 'k8s_namespace_name', 'team', 'custom_fixture', 'url_path'}
 
 def request(url, payload=None, headers=None):
@@ -131,6 +148,47 @@ def run(results):
     for signal in SIGNALS:
         serial += 1
         send(signal, 'legacy', F['make_payload'](signal, lane='legacy', serial=serial), serial, True)
+    for environment in ({}, {'deployment.environment.name': 'prod'},
+                        {'deployment.environment': 'prod'},
+                        {'deployment.environment.name': '', 'deployment.environment': 'prod'}):
+        for signal in SIGNALS:
+            serial += 1
+            payload = F['make_payload'](signal, lane='legacy', serial=serial)
+            next(iter(payload.values()))[0]['resource']['attributes'].extend(F['attributes'](environment))
+            send(signal, 'legacy', payload, serial, True)
+    node_expected = {}
+    for index, (body, keep) in enumerate((
+            ('{"level":"INFO"}', False), ('{"level":"debug"}', False),
+            ('level=trace message=hello', False), ('level=INFO message=hello', False),
+            ('I1223 12:00:00 info', False), ('W1223 warning', True),
+            ('E1223 failed to list rules', True), ('F1223 fatal', True),
+            ('{"level":"error","msg":"failed to list rules"}', True),
+            ('level=error msg="failed to list rules"', True),
+            ('{"level":"WARN"} level=info', True), ('I1223 level=warn', True),
+            ('{"level":"unknown"} level=info', True), ('continuation', True),
+            ('{"level":"info","msg":"OutOfMemoryError"}', True),
+            ('level=info StackOverflowError', True), ('I1223 OutOfMemoryError', True))
+            + tuple(NESTED_CASES)):
+        marker = f'node-fixture-{index}'
+        node_expected[marker] = keep
+        line = f'2026-12-23T00:00:00Z stdout F {body} {marker}'
+        code, _ = request('http://127.0.0.1:18082/loki/api/v1/push',
+                          {'streams': [{'stream': {'container': 'loki', 'pod': 'fixture'},
+                                        'values': [[str(time.time_ns()), line]]}]},
+                          {'Content-Type': 'application/json'})
+        assert code in (200, 204), ('node ingestion failed', code)
+    for namespace in ('example-default', 'example-override'):
+        for level in ('info', 'debug', 'trace'):
+            marker = f'node-fixture-{namespace}-{level}'
+            node_expected[marker] = namespace == 'example-override' and level == 'info'
+            line = f'2026-12-23T00:00:00Z stdout F level={level} {marker}'
+            code, _ = request('http://127.0.0.1:18082/loki/api/v1/push',
+                              {'streams': [{'stream': {'container': 'loki', 'pod': 'fixture',
+                                                       'namespace': namespace},
+                                            'values': [[str(time.time_ns()), line]]}]},
+                              {'Content-Type': 'application/json'})
+            assert code in (200, 204), ('namespace node ingestion failed', namespace, code)
+    assert len(node_expected) == 83, ('missing node level cases', len(node_expected))
     log_level_cases = 0
     for severity, body, keep in (
             ('INFO', 'ordinary message', False),
@@ -147,14 +205,14 @@ def run(results):
             ('', '{"level":"WARN"} level=info', True),
             ('INFO', 'NullPointerException', True),
             ('INFO', 'OutOfMemoryError', True),
-            ('INFO', 'an ERROR occurred', True)):
+            ('INFO', 'an ERROR occurred', True)) + tuple(('', body, keep) for body, keep in NESTED_CASES):
         serial += 1
         payload = F['make_payload']('logs', lane='legacy', serial=serial)
         record = payload['resourceLogs'][0]['scopeLogs'][0]['logRecords'][0]
         record.update(severityText=severity, body={'stringValue': f'{body} public-fixture-{serial}'})
         send('logs', 'legacy', payload, serial, keep)
         log_level_cases += 1
-    assert log_level_cases == 15, ('missing log level cases', log_level_cases)
+    assert log_level_cases == 75, ('missing log level cases', log_level_cases)
     trace_drop_cases = 0
     for db_key in ('db.system', 'db.system.name'):
         for case, kind, parent, status, database, keep in (
@@ -205,10 +263,16 @@ def run(results):
         signal = 'logs' if 'resourceLogs' in body else 'traces'
         resource_key, scope_key, item_key = ('resourceLogs', 'scopeLogs', 'logRecords') if signal == 'logs' else ('resourceSpans', 'scopeSpans', 'spans')
         for resource in body[resource_key]:
-            rattrs = attrs(resource['resource'].get('attributes', []))
+            rattrs = attrs(resource.get('resource', {}).get('attributes', []))
             for scope in resource[scope_key]:
                 for item in scope[item_key]:
-                    identity = int((item['body']['stringValue'] if signal == 'logs' else item['name']).rsplit('-', 1)[1])
+                    text = item['body']['stringValue'] if signal == 'logs' else item['name']
+                    if 'node-fixture-' in text:
+                        marker = 'node-fixture-' + text.split('node-fixture-', 1)[1]
+                        assert node_expected[marker], ('unexpected node log', text)
+                        node_expected.pop(marker)
+                        continue
+                    identity = int(text.rsplit('-', 1)[1])
                     key = (signal, identity)
                     assert key in expected and key not in negative, ('unexpected sink record', key)
                     lane, original = expected[key][0]
@@ -219,7 +283,12 @@ def run(results):
                         check_signal_attrs(signal, attrs(item.get('attributes', [])), lane, trace_paths.get(identity))
                     else:
                         assert rattrs['tenant'] == 'legacy' and rattrs['k8s.namespace.name'] == 'example-legacy'
+                        environment = {k: v for k, v in original.items() if k.startswith('deployment.environment')}
+                        if signal == 'logs' and not environment:
+                            environment = {'deployment.environment.name': 'dev'}
+                        assert {k: v for k, v in rattrs.items() if k.startswith('deployment.environment')} == environment
                     seen.add(key)
+    assert not any(node_expected.values()), ('missing kept node logs', node_expected)
     samples = query('{__name__=~"fixture_(counter|gauge)_.*"}')
     instances = {'gauge': {}, 'counter': {}}
     for sample in samples:

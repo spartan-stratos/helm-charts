@@ -31,7 +31,7 @@
 {{- end }}
         }
       }
-      // Prometheus promotes resource attributes, so stamp the resource too.
+      {{/* Prometheus promotes resource attributes, so stamp the resource too. */}}
       otelcol.processor.transform "tenant_{{ $index }}" {
 {{ include "lgtm-stack.gateway.kubernetes.normalization" (dict "lane" $tenant "isolation" $root.Values.tenantIsolation.enabled) | trimPrefix "\n" | indent 8 }}
         output {
@@ -72,9 +72,7 @@
 {{- if and .isolation $lane.traceDropRootDbSpans -}}
 {{- $traceInput = printf "otelcol.processor.filter.trace_drop_%d.input" .index -}}
 {{- end -}}
-// A credential may only write its own namespaces: drop any telemetry naming another namespace, in the resource or in
-// the datapoint, log or span attributes, so one tenant cannot forge series that another tenant's or the platform's
-// rules select by namespace.
+{{/* A credential may only write its own namespaces: drop any telemetry naming another namespace, in the resource or in the datapoint, log or span attributes, so one tenant cannot forge series that another tenant's or the platform's rules select by namespace. */}}
 otelcol.processor.filter "tenant_{{ .index }}" {
   error_mode = "ignore"
   metrics {
@@ -134,6 +132,9 @@ otelcol.processor.filter "trace_drop_{{ .index }}" {
 {{- end -}}
 
 {{- define "lgtm-stack.gateway.kubernetes.validateLogDrop" -}}
+{{- if hasKey . "logEnvironment" -}}
+{{- if not (kindIs "string" .logEnvironment) -}}{{ fail "logEnvironment must be a string" }}{{- end -}}
+{{- end -}}
 {{- range $field := list "logDropLevels" "logKeepPatterns" -}}
 {{- if hasKey $ $field -}}
 {{- if not (kindIs "slice" (get $ $field)) -}}{{ fail (printf "%s must be a list of strings" $field) }}{{- end -}}
@@ -160,7 +161,12 @@ otelcol.processor.filter "trace_drop_{{ .index }}" {
 {{- $jsonPresent := `(?i)"level"\s*:\s*"[^"]*"` -}}
 {{- $jsonDrop := printf `(?i)"level"\s*:\s*"(%s)"` $selected -}}
 {{- $logfmtDrop := printf `(?i)(^|\s)level=(%s)(\s|$)` $selected -}}
-{{- $condition := printf `(IsMatch(severity_text, %s) or ((severity_text == nil or severity_text == "") and IsString(body) and (IsMatch(body, %s) or (not IsMatch(body, %s) and IsMatch(body, %s)))))` ((printf "(?i)^(%s)$" $selected) | toJson) ($jsonDrop | toJson) ($jsonPresent | toJson) ($logfmtDrop | toJson) -}}
+{{- $kept := include "lgtm-stack.logKeptLevels" $levels -}}
+{{- $guard := "" -}}
+{{- if $kept -}}
+{{- $guard = printf ` and not IsMatch(body, %s)` ((printf `(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$))` $kept $kept) | toJson) -}}
+{{- end -}}
+{{- $condition := printf `(IsMatch(severity_text, %s) or ((severity_text == nil or severity_text == "") and IsString(body)%s and (IsMatch(body, %s) or (not IsMatch(body, %s) and IsMatch(body, %s)))))` ((printf "(?i)^(%s)$" $selected) | toJson) $guard ($jsonDrop | toJson) ($jsonPresent | toJson) ($logfmtDrop | toJson) -}}
 {{- range .logKeepPatterns -}}
 {{- $condition = printf "%s and not (IsString(body) and IsMatch(body, %s))" $condition (. | toJson) -}}
 {{- end -}}
@@ -170,14 +176,20 @@ otelcol.processor.filter "trace_drop_{{ .index }}" {
 {{/* Kubernetes namespace and tenant stamping. Scope: lane and isolation. */}}
 {{- define "lgtm-stack.gateway.kubernetes.normalization" -}}
 {{- $lane := .lane -}}
+{{- if and .isolation $lane.logEnvironment }}
+log_statements {
+  context = "resource"
+  statements = [{{ printf "set(attributes[\"deployment.environment.name\"], %s) where attributes[\"deployment.environment.name\"] == nil and attributes[\"deployment.environment\"] == nil" ($lane.logEnvironment | toJson) | quote }}]
+}
+{{- end }}
 {{- if $lane.stampNamespace }}
-// Overwrite after the filter, which already checked the original namespace: a sender cannot pick the stored one.
+{{/* Overwrite after the filter, which already checked the original namespace: a sender cannot pick the stored one. */}}
 {{- if .isolation }}
 log_statements {
   context = "resource"
   statements = [{{ printf "set(attributes[\"k8s.namespace.name\"], %s)" ($lane.stampNamespace | toJson) | quote }}]
 }
-// Only where the sender set a record-level namespace: adding one to every line or span would create a new field.
+{{/* Only where the sender set a record-level namespace: adding one to every line or span would create a new field. */}}
 log_statements {
   context = "log"
   statements = [{{ printf "set(attributes[\"namespace\"], %s) where attributes[\"namespace\"] != nil" ($lane.stampNamespace | toJson) | quote }}]

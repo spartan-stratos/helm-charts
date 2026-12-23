@@ -1,0 +1,146 @@
+suite: Log environment retention and node levels
+templates:
+  - templates/applications.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+tests:
+  - it: leaves retention rules absent by default
+    documentSelector:
+      path: metadata.name
+      value: lgtm-loki
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.loki.limits_config.retention_stream
+  - it: generates both exact environment selectors
+    set:
+      logRetention.environments: {dev: 72h}
+    documentSelector:
+      path: metadata.name
+      value: lgtm-loki
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.loki.limits_config.retention_stream
+          value:
+            - {selector: '{deployment_environment_name="dev"}', period: 72h, priority: 1}
+            - {selector: '{deployment_environment="dev"}', period: 72h, priority: 1}
+  - it: rejects short retention
+    set:
+      logRetention.environments: {dev: 23h}
+    asserts:
+      - failedTemplate:
+          errorMessage: logRetention period must be a duration of at least 24h
+  - it: rejects malformed duration
+    set:
+      logRetention.environments: {dev: tomorrow}
+    asserts:
+      - failedTemplate:
+          errorMessage: logRetention period must be a duration of at least 24h
+  - it: rejects selector injection
+    set:
+      logRetention.environments: {'dev"': 72h}
+    asserts:
+      - failedTemplate:
+          errorMessage: logRetention environment names must match ^[a-z0-9-]+$
+  - it: requires compactor retention
+    set:
+      logRetention.environments: {dev: 72h}
+      components.loki.values.loki.compactor.retention_enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: logRetention.environments requires compactor retention_enabled
+  - it: rejects component retention rules even when empty
+    set:
+      logRetention.environments: {dev: 72h}
+      components.loki.values.loki.limits_config.retention_stream: []
+    asserts:
+      - failedTemplate:
+          errorMessage: logRetention.environments conflicts with retention_stream
+  - it: leaves node matches absent by default
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    asserts:
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: stage.match
+  - it: renders chained RE2 filters after CRI
+    set:
+      podLogs.dropLevels: [INFO]
+      podLogs.keepPatterns: ['keep"\\marker']
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'stage.cri \{\}\s+stage.match'
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'action = "drop"'
+  - it: keeps unselected node body levels
+    set:
+      podLogs.dropLevels: [info]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'trace\|debug\|warn\|warning\|error\|err\|fatal\|critical\|panic'
+  - it: protects node error levels
+    set:
+      podLogs.dropLevels: [ERROR]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dropping error or fatal requires allowDropErrorLevels: true'
+  - it: permits explicit error filtering
+    set:
+      podLogs.dropLevels: [fatal]
+      podLogs.allowDropErrorLevels: true
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'action = "drop"'
+  - it: rejects unknown node levels
+    set:
+      podLogs.dropLevels: [verbose]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'unknown logDropLevels level: verbose'
+  - it: stamps a default log environment
+    set:
+      tenantIsolation.enabled: true
+      receiverDefaults: {dev: {logEnvironment: dev}}
+      tenants:
+        - id: example
+          namespaces: [example-dev]
+          receivers:
+            - name: dev
+              port: 4320
+              namespaces: [example-dev]
+              htpasswdSecret: {name: example-otlp, key: htpasswd}
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'deployment.environment.name'
+  - it: validates environment type
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-dev]
+          receivers:
+            - name: dev
+              port: 4320
+              namespaces: [example-dev]
+              logEnvironment: 42
+    asserts:
+      - failedTemplate:
+          errorMessage: logEnvironment must be a string
