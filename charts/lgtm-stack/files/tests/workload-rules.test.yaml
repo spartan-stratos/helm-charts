@@ -40,6 +40,28 @@ tests:
         values: '1x20'
       - series: 'kube_pod_init_container_info{namespace="app",pod="orders-2",container="opentelemetry-auto-instrumentation-java"}'
         values: '1x20'
+      - series: 'kube_pod_container_status_waiting_reason{tenant="acme",namespace="shop",pod="web-1",container="web",reason="ImagePullBackOff"}'
+        values: '1x20'
+      - series: 'kube_pod_container_status_restarts_total{tenant="acme",namespace="shop",pod="worker-1",container="worker"}'
+        values: '0 0 0 1 1 1 1 1 1 1'
+      - series: 'kube_pod_container_status_last_terminated_reason{tenant="acme",namespace="shop",pod="worker-1",container="worker",reason="OOMKilled"}'
+        values: '0 0 0 1 1 1 1 1 1 1'
+      - series: 'container_memory_working_set_bytes{tenant="acme",namespace="shop",pod="api-1",container="api"}'
+        values: '95x20'
+      - series: 'kube_pod_container_resource_limits{tenant="acme",namespace="shop",pod="api-1",container="api",resource="memory",unit="byte"}'
+        values: '100x20'
+      - series: 'container_memory_working_set_bytes{tenant="acme",namespace="shop",pod="api-2",container="api"}'
+        values: '95x20'
+      - series: 'kube_pod_container_resource_limits{namespace="shop",pod="api-2",container="api",resource="memory",unit="byte"}'
+        values: '100x20'
+      - series: 'container_memory_working_set_bytes{namespace="shop",pod="api-3",container="api"}'
+        values: '95x20'
+      - series: 'kube_pod_container_resource_limits{tenant="acme",namespace="shop",pod="api-3",container="api",resource="memory",unit="byte"}'
+        values: '100x20'
+      - series: 'kube_pod_annotations{tenant="acme",namespace="shop",pod="orders-1",annotation_instrumentation_opentelemetry_io_inject_java="true"}'
+        values: '1x20'
+      - series: 'kube_pod_status_phase{tenant="acme",namespace="shop",pod="orders-1",phase="Running"}'
+        values: '1x20'
     alert_rule_test:
       - eval_time: 6m
         alertname: ContainerImagePullFailing
@@ -50,6 +72,12 @@ tests:
               description: The container has been waiting on its image for 5 minutes. Check the image tag and the registry credentials.
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
               dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=app&var-pod=web-1
+          - exp_labels: { severity: warning, tenant: acme, namespace: shop, pod: web-1, container: web }
+            exp_annotations:
+              summary: Image pull failing for shop/web-1 (web)
+              description: The container has been waiting on its image for 5 minutes. Check the image tag and the registry credentials.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
+              dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=shop&var-pod=web-1
       - eval_time: 5m
         alertname: ContainerOOMKilled
         exp_alerts:
@@ -59,6 +87,12 @@ tests:
               description: The container restarted after hitting its memory limit in the last 15 minutes. Raise the limit or find the leak.
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
               dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=app&var-pod=worker-1
+          - exp_labels: { severity: warning, tenant: acme, namespace: shop, pod: worker-1, container: worker }
+            exp_annotations:
+              summary: shop/worker-1 (worker) was OOM-killed
+              description: The container restarted after hitting its memory limit in the last 15 minutes. Raise the limit or find the leak.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
+              dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=shop&var-pod=worker-1
       - eval_time: 14m
         alertname: ContainerMemoryNearLimit
         exp_alerts: []
@@ -71,6 +105,24 @@ tests:
               description: Above 90% of the limit for 15 minutes; the next spike is an OOM kill.
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
               dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=app&var-pod=api-1
+          - exp_labels: { severity: warning, tenant: acme, namespace: shop, pod: api-1, container: api }
+            exp_annotations:
+              summary: shop/api-1 (api) uses 95% of its memory limit
+              description: Above 90% of the limit for 15 minutes; the next spike is an OOM kill.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
+              dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=shop&var-pod=api-1
+          - exp_labels: { severity: warning, tenant: acme, namespace: shop, pod: api-2, container: api }
+            exp_annotations:
+              summary: shop/api-2 (api) uses 95% of its memory limit
+              description: Above 90% of the limit for 15 minutes; the next spike is an OOM kill.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
+              dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=shop&var-pod=api-2
+          - exp_labels: { severity: warning, namespace: shop, pod: api-3, container: api }
+            exp_annotations:
+              summary: shop/api-3 (api) uses 95% of its memory limit
+              description: Above 90% of the limit for 15 minutes; the next spike is an OOM kill.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
+              dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=shop&var-pod=api-3
       - eval_time: 6m
         alertname: PodMissingInstrumentation
         exp_alerts:
@@ -80,3 +132,9 @@ tests:
               description: The pod asks for auto-instrumentation but has no agent, so it sends no traces. Restart it once the OTel Operator is up.
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
               dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=app&var-pod=orders-1
+          - exp_labels: { severity: warning, tenant: acme, namespace: shop, pod: orders-1 }
+            exp_annotations:
+              summary: shop/orders-1 runs without its OpenTelemetry agent
+              description: The pod asks for auto-instrumentation but has no agent, so it sends no traces. Restart it once the OTel Operator is up.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#workload-alerts
+              dashboard_url: /d/6581e46e4e5c7ba40a07646395ef7b23/kubernetes-compute-resources-pod?var-namespace=shop&var-pod=orders-1
