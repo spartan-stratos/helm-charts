@@ -105,6 +105,9 @@
 {{- $_ := set $texts $field $text -}}
 {{- end -}}
 {{- $annotations := dict "summary" $texts.summary "description" $texts.description "explore_expr" $texts.expr -}}
+{{- if eq $entry.alert "HttpP95Slow" -}}
+{{- $_ := set $annotations "trace_query" (printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && duration > %ss}" (default $.Values.service.name $serviceName) $.Release.Namespace $.Release.Namespace $formatted) -}}
+{{- end -}}
 {{- if $cfg.runbookUrl -}}{{- $_ := set $annotations "runbook_url" $cfg.runbookUrl -}}{{- end -}}
 {{- if and $podDashboard (has $entry.catalogueId $podDashboardIds) -}}{{- $_ := set $annotations "dashboard_url" $podDashboard -}}{{- end -}}
 {{- $name := $entry.alert -}}

@@ -38,7 +38,7 @@ tests:
       value: {short: example, env: dev, secret: webhook-test, channel: alerts-test, namespace: tenant-dev}
   - equal:
       path: spec.groups[0].rules[0].annotations
-      value: {dashboard: 'https://grafana.example.test/d/test', summary: '{{ $labels.pod }}'}
+      value: {dashboard: 'https://grafana.example.test/d/test', summary: '{{ $labels.pod }}', explore_expr: 'up{namespace="tenant-dev",service="service-example",cluster="cluster-test"} == 0'}
 - it: rejects an unknown token
   values:
   - ../files/tests/unknown-token-invalid.yaml

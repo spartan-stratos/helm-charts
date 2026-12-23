@@ -17,6 +17,11 @@
 {{- end -}}
 {{- end -}}
 {{- if hasKey $rule "alert" -}}
+{{- $annotations := default (dict) $rule.annotations -}}
+{{- if and (not (hasKey $annotations "explore_expr")) (le (len $rule.expr) 1000) -}}
+{{- $_ := set $annotations "explore_expr" $rule.expr -}}
+{{- $_ := set $rule "annotations" $annotations -}}
+{{- end -}}
 {{- $labels := default (dict) $rule.labels -}}
 {{- if not (hasKey $labels "namespace") -}}
 {{- $_ := set $labels "namespace" $ns -}}
