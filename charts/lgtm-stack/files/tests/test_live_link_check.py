@@ -7,6 +7,8 @@ import importlib.util
 import io
 import json
 import pathlib
+import shutil
+import subprocess
 import unittest
 import urllib.parse
 from unittest import mock
@@ -154,7 +156,7 @@ class LiveLinkCheckTest(unittest.TestCase):
             calls.append(args)
             if args[0] == "kubectl":
                 return json.dumps({"items": kube[args[args.index("get") + 1]]})
-            return json.dumps({"rendered": rows, "datasources": FIXTURE["datasources"],
+            return json.dumps({"rendered": rows, "datasources": FIXTURE["datasources"], "templateErrors": [],
                                "templates": ['{{ if eq .Labels.tenant "example" }}{{ $org = "9" }}{{ end }}']})
         def popen(args, **kwargs):
             calls.append(args)
@@ -260,6 +262,50 @@ class LiveLinkCheckTest(unittest.TestCase):
         status, _, _, err = self.run_main(self.rows, search=search)
         self.assertEqual((status, self.stdout), (2, ""))
         self.assertEqual(err.splitlines()[-1], "UNREADABLE: stage=queries error=SourceError")
+
+    def test_only_firing_alerts_become_history_samples(self):
+        self.run_main(self.rows)
+        self.assertEqual(dict(self.params)["/api/v1/query_range"]["query"], 'max_over_time(ALERTS{alertstate="firing"}[1m])')
+        pending = [{"metric": {"alertname": "LatencyHigh", "alertstate": "pending"}, "values": [[100, "1"]]}]
+        self.assertEqual([s["synthetic"] for s in CHECK.collect([], pending, FIXTURE["ruleGroups"], 200)], [True])
+
+    def test_only_rule_annotations_are_marked_for_expansion(self):
+        active = [{"labels": {"alertname": "Other"}, "startsAt": CHECK.iso(100), "endsAt": CHECK.iso(300)}]
+        samples = CHECK.collect(active, [], FIXTURE["ruleGroups"], 200)
+        self.assertEqual([(s["synthetic"], s["expand"]) for s in samples], [(False, False), (True, True)])
+
+    def test_failed_annotation_template_fails_every_link(self):
+        self.sample.update(synthetic=True, templateError=True)
+        self.rows[0]["titleLink"] = "https://grafana.example.com/d/example/view"
+        self.assertEqual(self.evaluate(lambda *args: self.fail("queried"), {"example"}), 1)
+        self.assertEqual({json.loads(row)["reason"] for row in self.output}, {"annotation-template"})
+
+    @unittest.skipUnless(shutil.which("go"), "needs Go")
+    def test_harness_expands_rule_annotations_like_prometheus(self):
+        trace = ('{resource.service.name={{ printf "%q" $labels.service }}{{ if $labels.namespace }} && '
+                 '(resource.k8s.namespace.name={{ printf "%q" $labels.namespace }} || '
+                 'resource.service.namespace={{ printf "%q" $labels.namespace }}){{ end }} && kind=server && duration>3s}')
+        def sample(annotations, expand=True, **labels):
+            alert = {"status": "firing", "labels": labels, "annotations": annotations}
+            return {"expand": expand, "data": {"alerts": [alert], "commonLabels": labels, "commonAnnotations": dict(annotations)}}
+        samples = [sample({"trace_query": trace}, service="api", namespace="example"),
+                   sample({"trace_query": trace}, service="api"),
+                   sample({"trace_query": trace}),
+                   sample({"log_filter": "{{ $labels.absent }}|{{ $value | humanizeDuration }}"}),
+                   sample({"trace_query": "{{ unknownFunction }}"}),
+                   sample({"trace_query": "{{ $labels.service }}"}, expand=False, service="api")]
+        config = {"route": {"receiver": "a"}, "receivers": [{"name": "a", "slack_configs": [
+            {"text": "{{ .CommonAnnotations.trace_query }}{{ .CommonAnnotations.log_filter }}"}]}]}
+        payload = json.dumps({"config": json.dumps(config), "samples": samples})
+        result = subprocess.run(["go", "run", ".", "--live-links"], input=payload, text=True, capture_output=True, cwd=HERE / "amtmpl")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)
+        self.assertEqual([row["text"] for row in output["rendered"]], [
+            '{resource.service.name="api" && (resource.k8s.namespace.name="example" || resource.service.namespace="example") && kind=server && duration>3s}',
+            '{resource.service.name="api" && kind=server && duration>3s}',
+            '{resource.service.name="" && kind=server && duration>3s}',
+            "|", "{{ unknownFunction }}", "{{ $labels.service }}"])
+        self.assertEqual(output["templateErrors"], [4])
 
 
 if __name__ == "__main__":

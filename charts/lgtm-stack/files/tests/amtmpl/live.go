@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	text "text/template"
 
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/alertmanager/template"
@@ -79,7 +80,8 @@ func liveLinks() {
 			Content   string
 		}
 		Samples []struct {
-			Data template.Data
+			Data   template.Data
+			Expand bool
 		}
 	}
 	fail := func() { fmt.Fprintln(os.Stderr, "live template rendering failed"); os.Exit(2) }
@@ -149,7 +151,11 @@ func liveLinks() {
 			templates = append(templates, slack.Title, slack.TitleLink, slack.Text)
 		}
 	}
+	templateErrors := []int{}
 	for i, sample := range input.Samples {
+		if sample.Expand && !expandSample(&sample.Data) {
+			templateErrors = append(templateErrors, i)
+		}
 		matchedRoutes, err := cfg.Route.receivers(sample.Data.CommonLabels, "")
 		if err != nil {
 			fail()
@@ -178,10 +184,56 @@ func liveLinks() {
 	for _, source := range input.Datasources {
 		datasources = append(datasources, parseDatasources(source.Namespace, source.Content)...)
 	}
-	result := map[string]interface{}{"rendered": output, "templates": templates, "datasources": datasources}
+	result := map[string]interface{}{"rendered": output, "templates": templates, "datasources": datasources, "templateErrors": templateErrors}
 	if json.NewEncoder(os.Stdout).Encode(result) != nil {
 		fail()
 	}
+}
+
+var linkAnnotations = []string{"trace_query", "dashboard_url", "log_filter", "explore_expr", "explore_log_filter", "service_namespace"}
+
+// /api/v1/rules returns unexpanded annotations; only the ones that shape links are expanded.
+func expandSample(data *template.Data) bool {
+	ok := true
+	for i := range data.Alerts {
+		alert := &data.Alerts[i]
+		for _, name := range linkAnnotations {
+			source, found := alert.Annotations[name]
+			if !found {
+				continue
+			}
+			value, err := expandAnnotation(source, alert.Labels)
+			if err != nil {
+				ok = false
+				continue
+			}
+			alert.Annotations[name] = value
+			data.CommonAnnotations[name] = value
+		}
+	}
+	return ok
+}
+
+func expandAnnotation(source string, values template.KV) (string, error) {
+	// The values themselves are unknown offline and none of them belongs in a link.
+	stub := func(...interface{}) string { return "" }
+	funcs := text.FuncMap{}
+	for _, name := range []string{"humanize", "humanize1024", "humanizeDuration", "humanizePercentage", "humanizeTimestamp"} {
+		funcs[name] = stub
+	}
+	const prefix = "{{$labels := .Labels}}{{$externalLabels := .ExternalLabels}}{{$externalURL := .ExternalURL}}{{$value := .Value}}"
+	parsed, err := text.New("annotation").Funcs(funcs).Option("missingkey=zero").Parse(prefix + source)
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	err = parsed.Execute(&out, struct {
+		Labels         map[string]string
+		ExternalLabels map[string]string
+		ExternalURL    string
+		Value          float64
+	}{Labels: values})
+	return out.String(), err
 }
 
 type liveDatasource struct {

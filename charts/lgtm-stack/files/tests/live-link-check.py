@@ -128,12 +128,14 @@ def nonempty(doc, kind):
 
 def check_link(url, sample, dashboards, query, now):
     parsed = urllib.parse.urlparse(url)
+    if parsed.path != "/explore" and not parsed.path.startswith("/d/"):
+        return None
+    if sample.get("templateError"):
+        return "FAIL", "annotation-template", {}
     if parsed.path.startswith("/d/"):
         uid = parsed.path.split("/")[2]
         # Grafana's database can hold dashboards no ConfigMap declares, so absence proves nothing.
         return ("PASS", "", {}) if uid in dashboards else ("UNPROVEN", "dashboard-not-in-config", {"dashboard": uid})
-    if parsed.path != "/explore":
-        return None
     current, expressions = "", []
     try:
         params = urllib.parse.parse_qs(parsed.query)
@@ -205,11 +207,11 @@ def collect(active, historical, groups, now):
     samples = []
     seen = set()
 
-    def add(labels, annotations, start, end, synthetic):
+    def add(labels, annotations, start, end, synthetic, expand=True):
         labels = {k: v for k, v in labels.items() if k not in ("__name__", "alertstate")}
         alert = {"status": "firing" if end >= now else "resolved", "labels": labels,
                  "annotations": annotations, "startsAt": iso(start), "endsAt": iso(end)}
-        samples.append({"synthetic": synthetic, "data": {"status": alert["status"], "alerts": [alert],
+        samples.append({"synthetic": synthetic, "expand": expand, "data": {"status": alert["status"], "alerts": [alert],
                         "commonLabels": labels, "commonAnnotations": annotations, "groupLabels": labels}})
         if not synthetic:
             seen.add(tuple(sorted(labels.items())))
@@ -220,10 +222,10 @@ def collect(active, historical, groups, now):
     for alert in active:
         start = datetime.datetime.fromisoformat(alert["startsAt"].replace("Z", "+00:00")).timestamp()
         end = datetime.datetime.fromisoformat(alert["endsAt"].replace("Z", "+00:00")).timestamp()
-        add(alert["labels"], alert.get("annotations", {}), start, max(end, now), False)
+        add(alert["labels"], alert.get("annotations", {}), start, max(end, now), False, expand=False)
     for series in historical:
         values = [(float(t), float(v)) for t, v in series["values"] if float(v) > 0]
-        if not values:
+        if not values or series["metric"].get("alertstate") == "pending":
             continue
         labels = series["metric"]
         annotations = {}
@@ -365,7 +367,7 @@ def run(cluster, days):
         cluster.begin("active-alerts")
         active = request(am, "/api/v2/alerts")
         cluster.begin("alert-history")
-        history = request(prom, "/api/v1/query_range", {"query": "max_over_time(ALERTS[1m])", "start": now - days * 86400, "end": now, "step": 60})["data"]["result"]
+        history = request(prom, "/api/v1/query_range", {"query": 'max_over_time(ALERTS{alertstate="firing"}[1m])', "start": now - days * 86400, "end": now, "step": 60})["data"]["result"]
         cluster.begin("alert-rules")
         groups = request(prom, "/api/v1/rules", {"type": "alert"})["data"]["groups"]
         collected = collect(active, history, groups, now)
@@ -377,6 +379,8 @@ def run(cluster, days):
         cluster.begin("render")
         payload = json.dumps({"config": live, "sources": sources, "datasources": provisioned, "samples": samples})
         output = json.loads(command(["go", "run", ".", "--live-links"], payload, pathlib.Path(__file__).parent / "amtmpl"))
+        for index in output["templateErrors"]:
+            samples[index]["templateError"] = True
         tenants = org_tenants(output["templates"])
         pending = {}
         def key_of(org, uid, item, start, end):

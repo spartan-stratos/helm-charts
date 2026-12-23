@@ -1182,7 +1182,9 @@ UNPROVEN for empty synthetic queries. A dashboard UID in no ConfigMap may exist 
 Grafana's database: UNPROVEN, `dashboard-not-in-config`, with the UID in `dashboard`. A
 `query-error` carries the HTTP `status` when there is one. Any FAIL exits 1; zero checked links
 exits 2. Silence, alert-list and external documentation links are excluded.
-Historical samples retain labels and use matching loaded-rule annotations; historical
+History covers alerts that fired, not pending ones. Link annotations of historical and synthetic
+samples are expanded from the rule with Go templates; a failed expansion is FAIL
+`annotation-template`. Historical samples retain labels and use matching loaded-rule annotations; historical
 annotations and rule revisions are not stored in the `ALERTS` series.
 Offline tests: `python3 -m unittest discover -s charts/lgtm-stack/files/tests -p 'test_live_link_check.py'`.
 

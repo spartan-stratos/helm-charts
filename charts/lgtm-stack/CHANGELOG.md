@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.5 (2026-12-23)
+
+### Features
+
+* Add `files/tests/live-link-check.py`, a manual read-only check that the queries behind deployed Slack links return data.
+
 ## 0.54.4 (2026-12-23)
 
 ### Bug Fixes
