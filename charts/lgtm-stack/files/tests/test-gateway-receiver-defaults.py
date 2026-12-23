@@ -37,6 +37,11 @@ class ReceiverDefaultsTest(unittest.TestCase):
                         expression = F["json"].loads(encoded[:-1])
                         expression = F["re"].sub(
                             r' and not IsMatch\(body, "(?:\\.|[^"\\])*"\)', "", expression)
+                        selected = "info|debug|trace"
+                        old = r"(?i)(^|\s)level=(%s)(\s|$)" % selected
+                        new = r"(?i)((^|\s)level=(%s)(\s|$)|%s)" % (
+                            selected, F["PLAIN_PREFIX"] % selected)
+                        expression = expression.replace(F["json"].dumps(new), F["json"].dumps(old))
                         lines[index] = prefix + "log_record = [" + F["json"].dumps(expression) + "]"
                 return "\n".join(lines)
             self.assertEqual(unchanged(render(CHART, config)), unchanged(render(original, config)))

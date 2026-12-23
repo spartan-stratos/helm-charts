@@ -16,10 +16,27 @@ REPO = CHART.parents[1]
 SEVERITY = r"(?i)^(info)$"
 JSON_DROP = r'(?i)"level"\s*:\s*"(info)"'
 JSON_PRESENT = r'(?i)"level"\s*:\s*"[^"]*"'
-LOGFMT = r"(?i)(^|\s)level=(info)(\s|$)"
+PLAIN_PREFIX = (r'^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}'
+                r'([,.]\d+)?(Z|[+-]\d{2}:?\d{2})?\s+\[?(%s)\]?(\s|$)')
+LOGFMT = r"(?i)((^|\s)level=(info)(\s|$)|%s)" % (PLAIN_PREFIX % "info")
 KEPT = "trace|debug|warn|warning|error|err|fatal|critical|panic"
-BODY_KEEP = (r'(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$))'
-             % (KEPT, KEPT))
+BODY_KEEP = (r'(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$)|%s)'
+             % (KEPT, KEPT, PLAIN_PREFIX % KEPT))
+PLAIN_CASES = [
+    (f"2026-01-02{separator}05:39:58{suffix} {level} a.b :: message", level)
+    for separator, suffix in ((" ", ",123"), (" ", ".123"), (" ", ""),
+                              ("T", "Z"), ("T", "+07:00"))
+    for level in ("DEBUG", "INFO", "WARN", "WARNING", "ERROR", "FATAL")
+] + [
+    ("2026-01-02 05:39:58,123 [DEBUG] a.b :: message", "DEBUG"),
+    ("2026-01-02 05:39:58,123 ERROR a.b :: changed level=info", "ERROR"),
+    ("2026-01-02 05:39:58,123 INFO a.b :: level=error", "ERROR"),
+    ("2026-01-02 05:39:58,123 WARN a.b :: DEBUG mode on", "WARN"),
+    ("request at 2026-01-02 05:39:58 DEBUG", ""),
+    ("    at example.logger.method(Logger.java:42)", ""),
+    ("2026-01-02 05:39:58 DEBUGGER a.b :: message", ""),
+    ('2026-01-02 05:39:58 DEBUG {"level":"unknown"}', ""),
+]
 NESTED_CASES = [
     (body, False)
     for level in ("error", "warn", "warning", "err", "fatal", "critical", "panic")
@@ -48,18 +65,24 @@ def condition():
             + " and not (IsString(body) and IsMatch(body, " + json.dumps(KEEP) + "))")
 
 
-def drops(body, severity=""):
+def drops(body, severity="", levels=("info",)):
+    selected = "|".join(levels)
+    kept = "|".join(level for level in "trace|debug|info|warn|warning|error|err|fatal|critical|panic".split("|")
+                    if level not in levels)
     if isinstance(body, str) and re.search(KEEP, body):
         return False
     if severity:
-        return bool(re.search(SEVERITY, severity))
+        return bool(re.search(r"(?i)^(%s)$" % selected, severity))
     if not isinstance(body, str):
         return False
-    if re.search(BODY_KEEP, body):
+    guard = (r'(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$)|%s)'
+             % (kept, kept, PLAIN_PREFIX % kept))
+    if re.search(guard, body):
         return False
     if re.search(JSON_PRESENT, body):
-        return bool(re.search(JSON_DROP, body))
-    return bool(re.search(LOGFMT, body))
+        return bool(re.search(r'(?i)"level"\s*:\s*"(%s)"' % selected, body))
+    return bool(re.search(r"(?i)((^|\s)level=(%s)(\s|$)|%s)"
+                          % (selected, PLAIN_PREFIX % selected), body))
 
 
 def values():
@@ -97,6 +120,25 @@ def without_comments(content):
 
 
 class LogDropTest(unittest.TestCase):
+    def test_plain_prefixes(self):
+        for levels in (("info",), ("info", "debug", "trace"), ("debug", "trace")):
+            config = values()
+            config["tenants"][0]["receivers"][0]["logDropLevels"] = list(levels)
+            content = render(CHART, config)
+            expression = next(json.loads(line.split("log_record = [", 1)[1][:-1])
+                              for line in content.splitlines() if "severity_text" in line)
+            cases = [(body, "", level.lower() in levels) for body, level in PLAIN_CASES]
+            cases += [("2026-01-02 05:39:58 DEBUG a.b :: message", "WARN", False)]
+            for body, severity, expected in cases:
+                with self.subTest(levels=levels, body=body, severity=severity):
+                    self.assertEqual(drops(body, severity, levels), expected)
+                    self.assertEqual(eval(expression.replace("nil", "None"),
+                                          {"__builtins__": {}},
+                                          {"body": body, "severity_text": severity,
+                                           "IsString": lambda value: isinstance(value, str),
+                                           "IsMatch": lambda value, pattern: bool(re.search(pattern, value))}),
+                                     expected)
+
     def test_samples(self):
         for body, severity, expected in [
             ('{"level":"INFO","message":"hello"}', "", True),

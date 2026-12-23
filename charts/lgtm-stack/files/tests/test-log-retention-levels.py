@@ -34,6 +34,21 @@ def component(documents, name):
 
 
 class LogRetentionLevelsTest(unittest.TestCase):
+    def test_plain_prefix_selectors(self):
+        for levels in (("info",), ("info", "debug", "trace"), ("debug", "trace")):
+            config = values()
+            config["podLogs"] = {"dropLevels": list(levels)}
+            content = component(render(config), "alloy")["alloy"]["configMap"]["content"]
+            selectors = [json.loads(line.split("=", 1)[1].strip())
+                         for line in content.splitlines() if line.strip().startswith("selector =")]
+            for body, level in F["PLAIN_CASES"]:
+                with self.subTest(levels=levels, body=body):
+                    actual = any(all(bool(re.search(json.loads(pattern), body)) == (operator == "|~")
+                                     for operator, pattern in re.findall(
+                                         r'(!~|\|~)\s*("(?:\\.|[^"\\])*")', selector))
+                                 for selector in selectors)
+                    self.assertEqual(actual, level.lower() in levels)
+
     def test_namespace_overrides(self):
         config = values()
         config["podLogs"] = dict(dropLevels=["info", "debug", "trace"],

@@ -160,11 +160,11 @@ otelcol.processor.filter "trace_drop_{{ .index }}" {
 {{- $selected := join "|" $levels -}}
 {{- $jsonPresent := `(?i)"level"\s*:\s*"[^"]*"` -}}
 {{- $jsonDrop := printf `(?i)"level"\s*:\s*"(%s)"` $selected -}}
-{{- $logfmtDrop := printf `(?i)(^|\s)level=(%s)(\s|$)` $selected -}}
+{{- $logfmtDrop := printf `(?i)((^|\s)level=(%s)(\s|$)|%s)` $selected (include "lgtm-stack.logPlainPrefix" $selected) -}}
 {{- $kept := include "lgtm-stack.logKeptLevels" $levels -}}
 {{- $guard := "" -}}
 {{- if $kept -}}
-{{- $guard = printf ` and not IsMatch(body, %s)` ((printf `(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$))` $kept $kept) | toJson) -}}
+{{- $guard = printf ` and not IsMatch(body, %s)` ((printf `(?i)("level"\s*:\s*"(%s)"|(^|\s)level="?(%s)"?(\s|$)|%s)` $kept $kept (include "lgtm-stack.logPlainPrefix" $kept)) | toJson) -}}
 {{- end -}}
 {{- $condition := printf `(IsMatch(severity_text, %s) or ((severity_text == nil or severity_text == "") and IsString(body)%s and (IsMatch(body, %s) or (not IsMatch(body, %s) and IsMatch(body, %s)))))` ((printf "(?i)^(%s)$" $selected) | toJson) $guard ($jsonDrop | toJson) ($jsonPresent | toJson) ($logfmtDrop | toJson) -}}
 {{- range .logKeepPatterns -}}

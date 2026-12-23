@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.1 (2026-12-23)
+
+### Bug Fixes
+
+* Recognize timestamp-prefixed plain log levels in gateway and node collector filters while preserving kept levels.
+
 ## 0.54.0 (2026-12-23)
 
 ### Features
