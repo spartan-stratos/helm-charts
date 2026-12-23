@@ -66,6 +66,8 @@ logRules:
 # An ECS-only tenant opts in to Loki rules with tenants[].logRules.ecs.enabled; see README.md ECS tenant log rules.
 # Configure tenant Grafana groups before orgId; a missing-org provider makes Grafana exit 1.
 tenants: []
+# Shared filters let new receivers inherit the policy for their environment name.
+receiverDefaults: {}
 tenantsById: {}
 # Keep tenant logs and traces disabled until their backends enforce tenant authentication.
 tenantIsolation:

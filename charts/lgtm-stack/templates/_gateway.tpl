@@ -40,6 +40,24 @@
 {{- define "lgtm-stack.gatewayLanes" -}}
 {{- $root := . -}}
 {{- $lanes := list -}}
+{{- $defaults := dict -}}
+{{- if hasKey .Values "receiverDefaults" -}}
+{{- if not (kindIs "map" .Values.receiverDefaults) -}}{{ fail "receiverDefaults must be a map" }}{{- end -}}
+{{- $defaults = .Values.receiverDefaults -}}
+{{- end -}}
+{{- range $name, $settings := $defaults -}}
+{{- if not (kindIs "map" $settings) -}}{{ fail (printf "receiverDefaults.%s must be a map" $name) }}{{- end -}}
+{{- range $key, $_ := $settings -}}
+{{- if not (has $key (list "logDropLevels" "logKeepPatterns" "allowDropErrorLevels" "traceDropRootDbSpans")) -}}{{ fail (printf "unsupported key receiverDefaults.%s.%s" $name $key) }}{{- end -}}
+{{- end -}}
+{{- $matched := false -}}
+{{- range $root.Values.tenants -}}
+{{- range .receivers -}}
+{{- if eq .name $name -}}{{- $matched = true -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if not $matched -}}{{ fail (printf "receiverDefaults.%s matches no receiver" $name) }}{{- end -}}
+{{- end -}}
 {{- range .Values.tenants -}}
 {{- $tenant := . -}}
 {{- range $key := list "mode" "environment" "ecs" -}}
@@ -54,12 +72,16 @@
 {{- $lanes = append $lanes (dict "id" $tenant.id "name" .name "port" .port "path" (.path | default (printf "/%s/%s" $tenant.id .name)) "ingress" $ingress "mode" $mode "environment" .environment "ecs" .ecs "htpasswdSecret" .htpasswdSecret) -}}
 {{- if hasKey . "traceDropRootDbSpans" -}}{{ fail "ECS receivers must not set traceDropRootDbSpans" }}{{- end -}}
 {{- else -}}
-{{- include "lgtm-stack.gateway.kubernetes.validateLogDrop" . -}}
+{{- $receiver := deepCopy . -}}
+{{- range $key, $value := (get $defaults .name | default dict) -}}
+{{- if not (hasKey $receiver $key) -}}{{- $_ := set $receiver $key (deepCopy $value) -}}{{- end -}}
+{{- end -}}
+{{- include "lgtm-stack.gateway.kubernetes.validateLogDrop" $receiver -}}
 {{- $lanes = append $lanes (dict "id" $tenant.id "name" .name "port" .port "path" (.path | default (printf "/%s/%s" $tenant.id .name)) "ingress" $ingress "namespaces" .namespaces "stampNamespace" (.stampNamespace | default "") "htpasswdSecret" (.htpasswdSecret | default dict)) -}}
-{{- include "lgtm-stack.gateway.kubernetes.validateTraceDrop" . -}}
-{{- $_ := set (last $lanes) "traceDropRootDbSpans" (.traceDropRootDbSpans | default false) -}}
-{{- $_ := set (last $lanes) "logDropLevels" (.logDropLevels | default list) -}}
-{{- $_ := set (last $lanes) "logKeepPatterns" (.logKeepPatterns | default list) -}}
+{{- include "lgtm-stack.gateway.kubernetes.validateTraceDrop" $receiver -}}
+{{- $_ := set (last $lanes) "traceDropRootDbSpans" ($receiver.traceDropRootDbSpans | default false) -}}
+{{- $_ := set (last $lanes) "logDropLevels" ($receiver.logDropLevels | default list) -}}
+{{- $_ := set (last $lanes) "logKeepPatterns" ($receiver.logKeepPatterns | default list) -}}
 {{- end -}}
 {{- end -}}
 {{- else -}}

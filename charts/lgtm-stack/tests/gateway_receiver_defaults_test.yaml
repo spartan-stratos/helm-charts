@@ -1,0 +1,192 @@
+suite: Gateway receiver defaults
+templates:
+  - templates/applications.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  tenantIsolation.enabled: true
+  tenants:
+    - &example
+      id: example
+      namespaces: [example-dev, example-prod]
+      receivers:
+        - &dev
+          name: dev
+          namespaces: [example-dev]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+        - &prod
+          name: prod
+          namespaces: [example-prod]
+          port: 4321
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+    - &other
+      id: other
+      namespaces: [other-dev]
+      receivers:
+        - name: dev
+          namespaces: [other-dev]
+          port: 4322
+          htpasswdSecret: {name: other-otlp, key: htpasswd}
+  receiverDefaults:
+    dev:
+      logDropLevels: [debug, trace]
+      logKeepPatterns: [OutOfMemoryError]
+      traceDropRootDbSpans: true
+    prod:
+      logDropLevels: [info]
+tests:
+  - it: applies shared dev defaults to both receivers and distinct prod defaults
+    documentSelector: &gateway
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - matchRegex:
+          path: &content spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: '(?s)filter "log_drop_0".*debug\|trace.*OutOfMemoryError.*filter "log_drop_1".*\^\(info\).*filter "log_drop_2".*debug\|trace.*OutOfMemoryError'
+      - matchRegex:
+          path: *content
+          pattern: 'filter "trace_drop_0"'
+      - matchRegex:
+          path: *content
+          pattern: 'filter "trace_drop_2"'
+      - notMatchRegex:
+          path: *content
+          pattern: 'filter "trace_drop_1"'
+  - it: receiver values override each default independently
+    set:
+      tenants:
+        - <<: *example
+          receivers:
+            - <<: *dev
+              logDropLevels: [warn]
+              logKeepPatterns: [KeepThis]
+            - *prod
+        - *other
+    documentSelector: *gateway
+    asserts:
+      - matchRegex:
+          path: *content
+          pattern: '(?s)filter "log_drop_0".*\^\(warn\).*KeepThis.*filter "trace_drop_0"'
+  - it: empty lists and false opt out
+    set:
+      tenants:
+        - <<: *example
+          receivers:
+            - <<: *dev
+              logDropLevels: []
+              logKeepPatterns: []
+              traceDropRootDbSpans: false
+            - *prod
+        - *other
+    documentSelector: *gateway
+    asserts:
+      - notMatchRegex:
+          path: *content
+          pattern: '(log_drop_0|trace_drop_0)'
+      - matchRegex:
+          path: *content
+          pattern: 'filter "trace_drop_2"'
+  - it: an empty keep list opts out without disabling log filtering
+    set:
+      tenants:
+        - <<: *example
+          receivers:
+            - <<: *dev
+              logKeepPatterns: []
+            - *prod
+        - *other
+    documentSelector: *gateway
+    asserts:
+      - matchRegex:
+          path: *content
+          pattern: '(?s)filter "log_drop_0".*debug\|trace'
+      - notMatchRegex:
+          path: *content
+          pattern: '(?s)filter "log_drop_0"[^}]*OutOfMemoryError'
+  - it: skips defaults for an ECS only receiver name
+    set:
+      receiverDefaults.dev:
+        logDropLevels: [error]
+        traceDropRootDbSpans: true
+      tenants:
+        - id: example
+          receivers:
+            - &ecs
+              name: dev
+              mode: ecs
+              environment: dev
+              port: 4320
+              htpasswdSecret: {name: example-otlp, key: htpasswd}
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/example-cluster
+                serviceNames: [example-api]
+            - <<: *ecs
+              name: prod
+              port: 4321
+    documentSelector: *gateway
+    asserts:
+      - notMatchRegex:
+          path: *content
+          pattern: '(log_drop_|trace_drop_)'
+  - it: rejects unsupported default keys
+    set:
+      receiverDefaults.dev.logDropLevel: [debug]
+    asserts:
+      - failedTemplate:
+          errorMessage: unsupported key receiverDefaults.dev.logDropLevel
+  - it: rejects non map settings
+    set:
+      receiverDefaults.dev: [debug]
+    asserts:
+      - failedTemplate:
+          errorMessage: receiverDefaults.dev must be a map
+  - it: rejects a non map root
+    set:
+      receiverDefaults: [dev]
+    asserts:
+      - failedTemplate:
+          errorMessage: receiverDefaults must be a map
+  - it: rejects unmatched names
+    set:
+      receiverDefaults.typo: {}
+    asserts:
+      - failedTemplate:
+          errorMessage: receiverDefaults.typo matches no receiver
+  - it: requires error drop permission on resolved settings
+    set:
+      receiverDefaults.dev.logDropLevels: [error]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dropping error or fatal requires allowDropErrorLevels: true'
+  - it: accepts error drop permission from defaults
+    set:
+      receiverDefaults.dev.logDropLevels: [error]
+      receiverDefaults.dev.allowDropErrorLevels: true
+    documentSelector: *gateway
+    asserts:
+      - matchRegex:
+          path: *content
+          pattern: '\^\(error\)'
+  - it: explicit false overrides default error drop permission
+    set:
+      receiverDefaults.dev.logDropLevels: [error]
+      receiverDefaults.dev.allowDropErrorLevels: true
+      tenants:
+        - <<: *example
+          receivers:
+            - <<: *dev
+              allowDropErrorLevels: false
+            - *prod
+        - *other
+    asserts:
+      - failedTemplate:
+          errorMessage: 'dropping error or fatal requires allowDropErrorLevels: true'
+  - it: validates resolved trace settings
+    set:
+      receiverDefaults.dev.traceDropRootDbSpans: "true"
+    asserts:
+      - failedTemplate:
+          errorMessage: traceDropRootDbSpans must be a boolean

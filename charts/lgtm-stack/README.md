@@ -80,6 +80,17 @@ SERVER and INTERNAL spans, and CLIENT spans without either database attribute ar
 Dropped database spans also disappear from span metrics; SERVER span metrics are unaffected.
 Logs, metrics and other lanes keep their existing routing.
 
+## Gateway receiver defaults
+
+Set `receiverDefaults.<receiver name>` (for example `dev` or `prod`) to share
+`logDropLevels`, `logKeepPatterns`, `allowDropErrorLevels` and `traceDropRootDbSpans`
+across Kubernetes receivers. Each key uses the receiver's explicit value first,
+then its named default, then the existing empty-list or false default. Explicit
+`[]` and `false` opt out. Resolved settings use the same filter validation;
+unknown keys, non-map defaults and names matching no receiver fail rendering.
+ECS receivers count as matches but skip defaults and still reject explicit filter
+settings. Legacy tenants without `receivers` do not inherit defaults.
+
 LGTM Lite as ArgoCD Applications: Prometheus + Alertmanager (kube-prometheus-stack), Grafana, Loki, Alloy, Tempo and
 the OpenTelemetry Operator, with the Spartan presets built in. The chart renders **ArgoCD Application CRs** (app of
 apps), not the workloads themselves, so each component keeps its own sync wave, retries and ignored diffs.
