@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.53.1 (2026-12-23)
+
+### Bug Fixes
+
+* Add the Loki trace link and Tempo trace-to-logs link to tenant org datasources, updating existing orgs once.
+
 ## 0.53.0 (2026-12-23)
 
 ### Features
