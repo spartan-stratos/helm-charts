@@ -33,7 +33,7 @@ TENANT_ORG = re.compile(r'eq\s+\.Labels\.tenant\s+"([^"]+)"\s*-?\}\}\s*\{\{-?\s*
 PLATFORM_ORG = "1"
 RECENT_SECONDS = 6 * 3600
 QUERY_TIMEOUT = 20
-# History is sampled every 60s, so a longer silence means the alert stopped and fired again.
+# A silence longer than the history step and the evaluation interval means the alert fired again.
 FIRING_GAP_SECONDS = 90
 WORKERS = 8
 
@@ -235,9 +235,12 @@ def collect(active, historical, groups, now):
             if matches(rule, labels):
                 annotations = rule.get("annotations", {})
                 break
+        intervals = [group.get("interval", 0) for group in groups
+                     if any(rule.get("type") == "alerting" and matches(rule, labels) for rule in group["rules"])]
+        gap = max([FIRING_GAP_SECONDS] + [1.5 * interval for interval in intervals])
         start = values[0][0]
         for (previous, _), (current, _) in zip(values, values[1:]):
-            if current - previous > FIRING_GAP_SECONDS:
+            if current - previous > gap:
                 start = current
         add(labels, annotations, start, values[-1][0], False)
     for rule in rules:
@@ -348,7 +351,7 @@ def run(cluster, days):
             found = candidates[0]["metadata"]["namespace"], candidates[0]["metadata"]["name"]
             return found, cluster.forward(*found, port)
         cluster.begin("alertmanager-forward")
-        _, am = source("alertmanager", 9093)
+        (alertmanager_namespace, _), am = source("alertmanager", 9093)
         cluster.begin("prometheus-forward")
         prometheus, prom = source("prometheus", 9090)
         cluster.begin("configmaps")
@@ -359,7 +362,8 @@ def run(cluster, days):
             for name, content in cm.get("data", {}).items():
                 if "grafana_datasource" in metadata.get("labels", {}):
                     provisioned.append({"namespace": metadata["namespace"], "content": content})
-                if name.endswith((".tmpl", ".tpl")):
+                # Alertmanager mounts templates from its own namespace; others could only break rendering.
+                if metadata.get("namespace") == alertmanager_namespace and name.endswith((".tmpl", ".tpl")):
                     sources.setdefault(name, [])
                     if content not in sources[name]:
                         sources[name].append(content)

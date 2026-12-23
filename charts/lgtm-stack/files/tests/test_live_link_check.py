@@ -27,6 +27,7 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.url = "https://grafana.example.com/explore?" + urllib.parse.urlencode({"orgId": "9", "panes": json.dumps(FIXTURE["tracePane"])})
         self.rows = [{"sample": 0, "title": "Latency", "titleLink": self.url, "text": "<" + self.url + "|Traces>"}]
         self.output = []
+        self.configmaps = []
 
     def evaluate(self, query, dashboards=()):
         return CHECK.evaluate([self.sample], self.rows, dashboards, query, 1700001000, self.output.append)
@@ -150,12 +151,13 @@ class LiveLinkCheckTest(unittest.TestCase):
             return {"metadata": {"namespace": "monitoring", "name": name}, "spec": {"ports": [{"port": port}]}}
         kube = {
             "services": [service("alertmanager", 9093), service("prometheus", 9090), service("tempo", 3200)],
-            "configmaps": [{"metadata": {"namespace": "monitoring", "labels": {"grafana_datasource": "1"}}, "data": {"tempo.yaml": "datasources: []"}}],
+            "configmaps": [{"metadata": {"namespace": "monitoring", "labels": {"grafana_datasource": "1"}}, "data": {"tempo.yaml": "datasources: []"}}, *self.configmaps],
         }
         def command(args, payload=None, cwd=None):
             calls.append(args)
             if args[0] == "kubectl":
                 return json.dumps({"items": kube[args[args.index("get") + 1]]})
+            self.payload = json.loads(payload)
             return json.dumps({"rendered": rows, "datasources": FIXTURE["datasources"], "templateErrors": [],
                                "templates": ['{{ if eq .Labels.tenant "example" }}{{ $org = "9" }}{{ end }}']})
         def popen(args, **kwargs):
@@ -274,6 +276,22 @@ class LiveLinkCheckTest(unittest.TestCase):
         sample = CHECK.collect([], series, [], 1000)[0]
         self.assertEqual(sample["data"]["alerts"][0]["startsAt"], CHECK.iso(400))
         self.assertEqual(sample["data"]["alerts"][0]["endsAt"], CHECK.iso(490))
+
+    def test_firing_gap_follows_the_rule_group_interval(self):
+        groups = [dict(FIXTURE["ruleGroups"][0], interval=120)]
+        def start(times, rule_groups=groups):
+            series = [{"metric": {"alertname": "LatencyHigh", "severity": "warning"}, "values": [[t, "1"] for t in times]}]
+            return CHECK.collect([], series, rule_groups, 2000)[0]["data"]["alerts"][0]["startsAt"]
+        self.assertEqual(start([100, 220, 340]), CHECK.iso(100))
+        self.assertEqual(start([100, 220, 520, 640]), CHECK.iso(520))
+        self.assertEqual(start([100, 220, 340], FIXTURE["ruleGroups"]), CHECK.iso(340))
+
+    def test_templates_outside_the_alertmanager_namespace_are_ignored(self):
+        def configmap(namespace, content):
+            return {"metadata": {"namespace": namespace}, "data": {"slack.tmpl": content}}
+        self.configmaps = [configmap("monitoring", "kept"), configmap("other", "conflicting"), configmap("broken", "{{ define")]
+        status, _, _, _ = self.run_main(self.rows)
+        self.assertEqual((status, self.payload["sources"]), (0, {"slack.tmpl": ["kept"]}))
 
     def test_only_rule_annotations_are_marked_for_expansion(self):
         active = [{"labels": {"alertname": "Other"}, "startsAt": CHECK.iso(100), "endsAt": CHECK.iso(300)}]
