@@ -41,7 +41,8 @@ tempo:
                     - key: span.http.request.method
                       value: OPTIONS
           service_graphs:
-            dimensions: [http.request.method]
+            dimensions: [http.request.method, k8s.namespace.name]
+            enable_client_server_prefix: true
   resources:
     requests:
       cpu: 100m
