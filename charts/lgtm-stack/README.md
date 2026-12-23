@@ -69,6 +69,17 @@ Body keep regexes use RE2 syntax and override every drop, including INFO OOM or 
 Filtering runs after namespace admission and before attribute stamping. It affects only that lane's logs;
 metrics, traces and other lanes retain their existing routing.
 
+## Gateway root database span filtering
+
+Kubernetes receivers and legacy tenants without `receivers` accept
+`traceDropRootDbSpans: true` (default false). ECS receivers reject this setting.
+With `tenantIsolation.enabled: true`, namespace admission runs first, then the lane
+drops only parentless CLIENT spans with `db.system` or `db.system.name` present
+and a status other than ERROR. Error spans are always kept. Spans with a parent,
+SERVER and INTERNAL spans, and CLIENT spans without either database attribute are kept.
+Dropped database spans also disappear from span metrics; SERVER span metrics are unaffected.
+Logs, metrics and other lanes keep their existing routing.
+
 LGTM Lite as ArgoCD Applications: Prometheus + Alertmanager (kube-prometheus-stack), Grafana, Loki, Alloy, Tempo and
 the OpenTelemetry Operator, with the Spartan presets built in. The chart renders **ArgoCD Application CRs** (app of
 apps), not the workloads themselves, so each component keeps its own sync wave, retries and ignored diffs.

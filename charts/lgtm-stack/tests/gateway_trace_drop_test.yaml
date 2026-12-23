@@ -1,0 +1,112 @@
+suite: Gateway root database span filtering
+templates:
+  - templates/applications.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  tenantIsolation.enabled: true
+  tenants:
+    - id: example
+      namespaces: [example-prod]
+      port: 4320
+      htpasswdSecret: {name: example-otlp, key: htpasswd}
+tests:
+  - it: preserves traces by default
+    documentSelector: &gateway
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: trace_drop_
+  - it: filters legacy traces after admission and before attributes
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          traceDropRootDbSpans: true
+    documentSelector: *gateway
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: '(?s)otelcol.processor.filter "tenant_0".*traces = \[otelcol.processor.filter.trace_drop_0.input\].*otelcol.processor.filter "trace_drop_0".*IsRootSpan\(\).*traces = \[otelcol.processor.attributes.tenant_0.input\]'
+  - it: supports log and trace filters together on a receiver
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          receivers:
+            - name: prod
+              namespaces: [example-prod]
+              port: 4320
+              htpasswdSecret: {name: example-otlp, key: htpasswd}
+              traceDropRootDbSpans: true
+              logDropLevels: [info]
+    documentSelector: *gateway
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: 'logs = \[otelcol.processor.filter.log_drop_0.input\]'
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: '(?s)traces = \[otelcol.processor.filter.trace_drop_0.input\].*otelcol.processor.filter "trace_drop_0".*traces = \[otelcol.processor.attributes.tenant_0.input\]'
+  - it: rejects a non boolean legacy value
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          traceDropRootDbSpans: "true"
+    asserts:
+      - failedTemplate:
+          errorMessage: traceDropRootDbSpans must be a boolean
+  - it: rejects a non boolean receiver value
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          receivers:
+            - name: prod
+              namespaces: [example-prod]
+              port: 4320
+              htpasswdSecret: {name: example-otlp, key: htpasswd}
+              traceDropRootDbSpans: 1
+    asserts:
+      - failedTemplate:
+          errorMessage: traceDropRootDbSpans must be a boolean
+  - it: rejects even a false value on an ECS receiver
+    set:
+      tenants:
+        - id: example
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4320
+              htpasswdSecret: {name: example-otlp, key: htpasswd}
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/example-cluster
+                serviceNames: [example-api]
+              traceDropRootDbSpans: false
+    asserts:
+      - failedTemplate:
+          errorMessage: ECS receivers must not set traceDropRootDbSpans
+  - it: does not create a trace filter without isolation
+    set:
+      tenantIsolation.enabled: false
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+          traceDropRootDbSpans: true
+    documentSelector: *gateway
+    asserts:
+      - notMatchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: trace_drop_

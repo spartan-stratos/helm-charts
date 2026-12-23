@@ -45,9 +45,11 @@ class ChangesTest(unittest.TestCase):
     def test_every_run_path_in_real_git(self):
         chart_paths = ("Chart.yaml Chart.lock .helmignore values.yaml values.schema.json "
                        "templates/_gateway.tpl templates/_gateway-ecs.tpl templates/_gateway-transport.tpl "
+                       "templates/_gateway-kubernetes.tpl "
                        "templates/_helpers.tpl templates/applications.yaml templates/gateway.yaml "
                        "presets/alloy-gateway.yaml presets/kube-prometheus-stack.yaml charts/dependency/file "
                        "files/tests/test-ecs-receiver.sh files/tests/ecs-receiver-values.yaml "
+                       "files/tests/test-gateway-trace-drop.py "
                        "files/tests/ecs-receiver-fixtures.py files/tests/ecs-receiver-runtime.py tests/ecs_profile_test.yaml").split()
         paths = [CHART + name for name in chart_paths] + [".github/workflows/pull_request.yml",
                  ".github/scripts/lgtm-stack/ecs-runtime-changes.py", ".github/scripts/lgtm-stack/test_ecs_runtime_changes.py"]
@@ -58,7 +60,7 @@ class ChangesTest(unittest.TestCase):
                 self.assertTrue(M.classify(base, self.commit()))
 
     def test_skip_and_mixed(self):
-        for name in ("README.md", CHART + "README.md", CHART + "CHANGELOG.md", CHART + "templates/_gateway-kubernetes.tpl",
+        for name in ("README.md", CHART + "README.md", CHART + "CHANGELOG.md",
                      CHART + "presets/loki.yaml", CHART + "files/rules/x.yaml", "charts/other/values.yaml",
                      "unusual space\nand-newline.py"):
             self.write(name)

@@ -46,7 +46,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ecs-receiver-venv"
           "$RUNNER_TEMP/ecs-receiver-venv/bin/python" -m pip install PyYAML==6.0.3
           echo "$RUNNER_TEMP/ecs-receiver-venv/bin" >> "$GITHUB_PATH"
-      - name: Verify ECS receiver runtime isolation
+      - name: Verify receiver runtime isolation and root database span filtering
         run: bash charts/lgtm-stack/files/tests/test-ecs-receiver.sh
 
   spartan-alerts-artifact-producer:

@@ -30,6 +30,7 @@ tenants:
           serviceNames: [other-api, other-worker]
   - id: legacy
     namespaces: [example-legacy]
+    traceDropRootDbSpans: true
     port: 14322
     path: /legacy
     htpasswdSecret: { name: legacy-otlp, key: htpasswd }

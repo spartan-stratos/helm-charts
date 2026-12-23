@@ -52,9 +52,12 @@
 {{- if hasKey . "ingress" -}}{{- $ingress = .ingress -}}{{- end -}}
 {{- if eq $mode "ecs" -}}
 {{- $lanes = append $lanes (dict "id" $tenant.id "name" .name "port" .port "path" (.path | default (printf "/%s/%s" $tenant.id .name)) "ingress" $ingress "mode" $mode "environment" .environment "ecs" .ecs "htpasswdSecret" .htpasswdSecret) -}}
+{{- if hasKey . "traceDropRootDbSpans" -}}{{ fail "ECS receivers must not set traceDropRootDbSpans" }}{{- end -}}
 {{- else -}}
 {{- include "lgtm-stack.gateway.kubernetes.validateLogDrop" . -}}
 {{- $lanes = append $lanes (dict "id" $tenant.id "name" .name "port" .port "path" (.path | default (printf "/%s/%s" $tenant.id .name)) "ingress" $ingress "namespaces" .namespaces "stampNamespace" (.stampNamespace | default "") "htpasswdSecret" (.htpasswdSecret | default dict)) -}}
+{{- include "lgtm-stack.gateway.kubernetes.validateTraceDrop" . -}}
+{{- $_ := set (last $lanes) "traceDropRootDbSpans" (.traceDropRootDbSpans | default false) -}}
 {{- $_ := set (last $lanes) "logDropLevels" (.logDropLevels | default list) -}}
 {{- $_ := set (last $lanes) "logKeepPatterns" (.logKeepPatterns | default list) -}}
 {{- end -}}
@@ -62,6 +65,8 @@
 {{- else -}}
 {{- include "lgtm-stack.gateway.kubernetes.validateLogDrop" . -}}
 {{- $lanes = append $lanes (dict "id" .id "name" .id "port" .port "path" (printf "/%s" .id) "ingress" true "namespaces" .namespaces "htpasswdSecret" (.htpasswdSecret | default dict)) -}}
+{{- include "lgtm-stack.gateway.kubernetes.validateTraceDrop" . -}}
+{{- $_ := set (last $lanes) "traceDropRootDbSpans" (.traceDropRootDbSpans | default false) -}}
 {{- $_ := set (last $lanes) "logDropLevels" (.logDropLevels | default list) -}}
 {{- $_ := set (last $lanes) "logKeepPatterns" (.logKeepPatterns | default list) -}}
 {{- end -}}
