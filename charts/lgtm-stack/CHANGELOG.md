@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.4 (2026-12-23)
+
+### Bug Fixes
+
+* Stamp resource `service.namespace` alongside `k8s.namespace.name` on Kubernetes receiver lanes with `stampNamespace` for logs and traces (not metrics), so trace queries match the stored namespace.
+
 ## 0.54.3 (2026-12-23)
 
 ### Bug Fixes

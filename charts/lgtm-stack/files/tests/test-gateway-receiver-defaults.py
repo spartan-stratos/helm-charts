@@ -30,6 +30,8 @@ class ReceiverDefaultsTest(unittest.TestCase):
                     cwd=REPO, capture_output=True, text=True, check=True)
                 (original / "templates" / name).write_text(source.stdout)
             def unchanged(content):
+                statement = ', ' + F["json"].dumps('set(attributes["service.namespace"], "example-prod")')
+                content = content.replace(statement, "")
                 lines = F["without_comments"](content).splitlines()
                 for index, line in enumerate(lines):
                     if "log_record = [" in line and "severity_text" in line:
@@ -60,7 +62,7 @@ class ReceiverDefaultsTest(unittest.TestCase):
             config["tenants"].append(tenant)
         measured = len(render(CHART, config).encode())
         print(f"Gateway config size for 40 Kubernetes lanes: {measured} bytes", flush=True)
-        self.assertLessEqual(measured, 240592)
+        self.assertLessEqual(measured, 247792)
 
     def test_explicit_parity(self):
         shared = values()

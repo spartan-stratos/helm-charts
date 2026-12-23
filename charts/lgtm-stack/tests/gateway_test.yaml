@@ -348,15 +348,18 @@ tests:
       - matchRegex:
           path: data["config.alloy"]
           pattern: '(?s)processor.filter "tenant_0".*processor.transform "tenant_0".*?metric_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)"\]'
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'metric_statements \{\s*context = "resource"\s*statements = \[[^\n]*service\.namespace'
       - matchRegex:
           path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_0".*?context = "datapoint"\s*statements = \["set\(attributes\[\\"namespace\\"\], \\"ns-dev-x\\"\)"\]'
       - matchRegex:
           path: data["config.alloy"]
-          pattern: '(?s)processor.transform "tenant_0".*?log_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)"\]'
+          pattern: '(?s)processor.transform "tenant_0".*?log_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)", "set\(attributes\[\\"service.namespace\\"\], \\"ns-dev-x\\"\)"\]'
       - matchRegex:
           path: data["config.alloy"]
-          pattern: '(?s)processor.transform "tenant_0".*?trace_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)"\]'
+          pattern: '(?s)processor.transform "tenant_0".*?trace_statements \{\s*context = "resource"\s*statements = \["set\(attributes\[\\"k8s.namespace.name\\"\], \\"ns-dev-x\\"\)", "set\(attributes\[\\"service.namespace\\"\], \\"ns-dev-x\\"\)"\]'
       - matchRegex:
           path: data["config.alloy"]
           pattern: '(?s)processor.transform "tenant_0".*?log_statements \{\s*context = "log"\s*statements = \["set\(attributes\[\\"namespace\\"\], \\"ns-dev-x\\"\) where attributes\[\\"namespace\\"\] != nil"\]'
