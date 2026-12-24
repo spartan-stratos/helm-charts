@@ -40,7 +40,7 @@ for fixture in "$base"/files/tests/*values*.yaml; do
   # Known intended change vs base: the pod log filter matches either pod label.
   sed -i.bak 's/| k8s_pod_name=%q" \("[^"]*"\) \.Labels\.pod/| pod=%q or k8s_pod_name=%q" \1 .Labels.pod .Labels.pod/' "$tmp/base-alertmanager.yaml"
   # Known intended change vs base: level annotations add a detected-level matcher.
-  sed -i.bak -e '/^[[:space:]]*{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}$/d' -e 's/{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}//g' "$tmp/current-alertmanager.yaml"
+  sed -i.bak -e '/^[[:space:]]*{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}$/d' -e 's/{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}//g' "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   diff -u "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   echo "PASS existing fixture: $name"
   count=$((count + 1))

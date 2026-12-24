@@ -16,7 +16,7 @@
 {{- if $workloads -}}
 {{/* WHY: workloads own container and podRegex; a scalar beside them would be silently ignored. */}}
 {{- if or $cfg.container $cfg.podRegex -}}{{- fail "catalogue.container and catalogue.podRegex must be empty when catalogue.workloads is set" -}}{{- end -}}
-{{- else if or $cfg.sources.kubeState $cfg.sources.cadvisor -}}
+{{- else if or $cfg.sources.kubeState $cfg.sources.cadvisor $cfg.sources.podsMissing -}}
 {{- $_ := required "catalogue.container is required" $cfg.container -}}
 {{- $_ := required "catalogue.podRegex is required" $cfg.podRegex -}}
 {{- end -}}

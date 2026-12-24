@@ -2,6 +2,16 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.17.0 (2026-12-24)
+
+### Features
+
+* `catalogue.sources.podsMissing` alerts per workload when no Running pod is left. `catalogue.sources.errorBudget` adds fast and slow burn alerts for a 99.5% SLO on 5xx responses. Both are off by default.
+
+### Bug Fixes
+
+* `compat-test.sh` compares two versions that both carry the log level clause.
+
 ## 0.16.0 (2026-12-24)
 
 ### Features

@@ -340,3 +340,48 @@ rules:
     max by (dimension_CacheClusterId) (max_over_time(aws_elasticache_evictions_sum{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}[15m])) > ${THRESHOLD}
   summary: "${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} is evicting keys"
   description: "The cache evicted keys in the last 15 minutes, so it is out of memory and dropping data. Check memory use and key TTLs."
+- alert: PodsMissing
+  prefixable: true
+  perWorkload: true
+  catalogueId: pods-missing
+  sources:
+  - podsMissing
+  severity: critical
+  unit: count
+  threshold: 0
+  for: 5m
+  expr: |-
+    absent(kube_pod_status_phase{namespace="${NAMESPACE}",phase="Running",${POD_SELECTOR}} == 1)
+    and on() count(last_over_time(kube_pod_status_phase{namespace="${NAMESPACE}"}[1d])) > ${THRESHOLD}
+  summary: "${SERVICE_SHORT} has no running pod"
+  description: "No Running pod of this workload has been seen for 5 minutes, although the namespace had pods in the last day. Check kubectl -n ${NAMESPACE} get deploy,pods for a scale to zero or a deleted workload."
+- alert: ApiErrorBudgetFastBurn
+  prefixable: true
+  catalogueId: api-error-budget-fast-burn
+  sources:
+  - errorBudget
+  severity: critical
+  unit: ratio
+  threshold: 0.072
+  for: 2m
+  expr: |-
+    sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[1h])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) > ${THRESHOLD}
+    and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[5m])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) > ${THRESHOLD}
+    and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[1h])) >= 5
+  summary: "${SERVICE_SHORT} API error budget burning fast, 5xx ratio above ${THRESHOLD} over 1h and 5m"
+  description: "At the default threshold this is a 14.4x burn of a 99.5% SLO, so the 30-day error budget is gone in about 2 days. Needs at least 5 failures in 1 hour; /health routes are ignored. Check server errors, recent deploys and dependencies."
+- alert: ApiErrorBudgetSlowBurn
+  prefixable: true
+  catalogueId: api-error-budget-slow-burn
+  sources:
+  - errorBudget
+  severity: warning
+  unit: ratio
+  threshold: 0.03
+  for: 15m
+  expr: |-
+    sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[6h])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) > ${THRESHOLD}
+    and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[30m])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) > ${THRESHOLD}
+    and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[6h])) >= 10
+  summary: "${SERVICE_SHORT} API error budget burning slowly, 5xx ratio above ${THRESHOLD} over 6h and 30m"
+  description: "At the default threshold this is a 6x burn of a 99.5% SLO, so the 30-day error budget is gone in about 5 days. Needs at least 10 failures in 6 hours; /health routes are ignored. Check server errors, recent deploys and dependencies."

@@ -71,7 +71,7 @@ func fixtureAlerts(files []string, annotations map[string]map[string]string) []A
 
 func renderedAnnotations() map[string]map[string]string {
 	notes := map[string]map[string]string{}
-	for _, values := range []string{"catalogue-values.yaml", "catalogue-workloads-values.yaml", "rds-derived-values.yaml"} {
+	for _, values := range []string{"catalogue-values.yaml", "catalogue-workloads-values.yaml", "rds-derived-values.yaml", "slo-values.yaml"} {
 		raw := command(nil, "helm", "template", "t", "charts/spartan-alerts", "-f", testsDir+values, "-s", "templates/catalogue-rules.yaml")
 		var doc struct {
 			Spec struct {
@@ -94,7 +94,7 @@ func renderedAnnotations() map[string]map[string]string {
 }
 
 func corpus() (map[string][]Alert, int) {
-	catalogue := fixtureAlerts([]string{testsDir + "catalogue-rules.test.yaml", testsDir + "rds-derived-rules.test.yaml"}, renderedAnnotations())
+	catalogue := fixtureAlerts([]string{testsDir + "catalogue-rules.test.yaml", testsDir + "rds-derived-rules.test.yaml", testsDir + "slo-rules.test.yaml"}, renderedAnnotations())
 	lgtmFiles, err := filepath.Glob(lgtmTests)
 	must(err)
 	sort.Strings(lgtmFiles)

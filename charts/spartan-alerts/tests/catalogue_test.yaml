@@ -715,3 +715,10 @@ tests:
   asserts:
   - failedTemplate:
       errorMessage: 'bad severity for CpuHigh'
+- it: requires a pod selector when only pods missing is enabled
+  set:
+    catalogue.podRegex: ''
+    catalogue.sources: {kubeState: false, cadvisor: false, http: false, probe: false, podsMissing: true}
+  asserts:
+  - failedTemplate:
+      errorMessage: catalogue.podRegex is required
