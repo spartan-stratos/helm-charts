@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.9 (2026-12-24)
+
+### Bug Fixes
+
+* `TenantNoTelemetry` ignores cluster-side metrics by default, so namespaces without tenant metrics or span metrics alert even when cluster metrics exist.
+
+### Upgrade Notes
+
+* Logs-only namespaces now alert unless excluded through tenant configuration or `alerting.tenantNoTelemetry.excludeMetricNames`. Set the value to an empty string to restore the previous selector.
+
 ## 0.54.8 (2026-12-24)
 
 ### Bug Fixes
