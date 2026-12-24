@@ -6,6 +6,8 @@ set:
   catalogue.enabled: true
   catalogue.container: app
   catalogue.podRegex: app-.+
+values:
+- values/new-sources-off.yaml
 tests:
 - it: derives short name for catalogue summaries
   asserts:

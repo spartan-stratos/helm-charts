@@ -345,6 +345,7 @@ rules:
   perWorkload: true
   catalogueId: pods-missing
   sources:
+  - kubeState
   - podsMissing
   severity: critical
   unit: count
@@ -360,6 +361,7 @@ rules:
   prefixable: true
   catalogueId: api-error-budget-fast-burn
   sources:
+  - http
   - errorBudget
   severity: critical
   unit: ratio
@@ -375,6 +377,7 @@ rules:
   prefixable: true
   catalogueId: api-error-budget-slow-burn
   sources:
+  - http
   - errorBudget
   severity: warning
   unit: ratio
