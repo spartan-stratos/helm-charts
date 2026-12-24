@@ -5,6 +5,7 @@ tests:
 - name: PodsMissing fires when every pod of both workloads is gone
   interval: 1m
   input_series:
+  - {series: 'kube_namespace_status_phase{namespace="default",phase="Active"}', values: '1x1600'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}', values: '1x10 stale'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="worker-1",phase="Running"}', values: '1x10 stale'}
   alert_rule_test:
@@ -13,7 +14,7 @@ tests:
     exp_alerts:
     - exp_labels: &alphaLabels {namespace: default, catalogue_id: pods-missing, severity: critical, tier: P2, workload: alpha}
       exp_annotations: &alphaAnnotations
-        explore_expr: "absent(kube_pod_status_phase{namespace=\"default\",phase=\"Running\",pod=~\"app-.*\"} == 1)\nand on() count(last_over_time(kube_pod_status_phase{namespace=\"default\"}[1d])) > 0"
+        explore_expr: "absent(kube_pod_status_phase{namespace=\"default\",phase=\"Running\",pod=~\"app-.*\"} == 1)\nand on() count(last_over_time(kube_pod_status_phase{namespace=\"default\"}[1d])) > 0\nand on() count(kube_namespace_status_phase{namespace=\"default\",phase=\"Active\"} == 1) > 0"
         summary: Test has no running pod
         description: No Running pod of this workload has been seen for 5 minutes, although the namespace had pods in the last day. Check kubectl -n default get deploy,pods for a scale to zero or a deleted workload.
   - eval_time: 20m
@@ -21,12 +22,13 @@ tests:
     exp_alerts:
     - exp_labels: {namespace: default, catalogue_id: pods-missing, severity: critical, tier: P2, workload: beta}
       exp_annotations:
-        explore_expr: "absent(kube_pod_status_phase{namespace=\"default\",phase=\"Running\",pod=~\"worker-.*\"} == 1)\nand on() count(last_over_time(kube_pod_status_phase{namespace=\"default\"}[1d])) > 0"
+        explore_expr: "absent(kube_pod_status_phase{namespace=\"default\",phase=\"Running\",pod=~\"worker-.*\"} == 1)\nand on() count(last_over_time(kube_pod_status_phase{namespace=\"default\"}[1d])) > 0\nand on() count(kube_namespace_status_phase{namespace=\"default\",phase=\"Active\"} == 1) > 0"
         summary: Test has no running pod
         description: No Running pod of this workload has been seen for 5 minutes, although the namespace had pods in the last day. Check kubectl -n default get deploy,pods for a scale to zero or a deleted workload.
 - name: PodsMissing fires only for the workload that is gone
   interval: 1m
   input_series:
+  - {series: 'kube_namespace_status_phase{namespace="default",phase="Active"}', values: '1x1600'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}', values: '1x10 stale'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="worker-1",phase="Running"}', values: '1x30'}
   alert_rule_test:
@@ -35,6 +37,7 @@ tests:
 - name: PodsMissing is silent while Running pods exist
   interval: 1m
   input_series:
+  - {series: 'kube_namespace_status_phase{namespace="default",phase="Active"}', values: '1x1600'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}', values: '1x30'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="worker-1",phase="Running"}', values: '1x30'}
   alert_rule_test:
@@ -43,6 +46,7 @@ tests:
 - name: PodsMissing fires when pods exist but none is Running
   interval: 1m
   input_series:
+  - {series: 'kube_namespace_status_phase{namespace="default",phase="Active"}', values: '1x1600'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Pending"}', values: '1x30'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}', values: '0x30'}
   alert_rule_test:
@@ -50,6 +54,7 @@ tests:
 - name: PodsMissing is silent without kube-state-metrics series for the namespace
   interval: 1m
   input_series:
+  - {series: 'kube_namespace_status_phase{namespace="default",phase="Active"}', values: '1x1600'}
   - {series: 'kube_pod_status_phase{namespace="other",pod="app-1",phase="Running"}', values: '1x30'}
   alert_rule_test:
   - {eval_time: 20m, alertname: AlphaPodsMissing, exp_alerts: []}
@@ -57,10 +62,20 @@ tests:
 - name: PodsMissing remembers pods for one day only
   interval: 1m
   input_series:
+  - {series: 'kube_namespace_status_phase{namespace="default",phase="Active"}', values: '1x1600'}
   - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}', values: '1x10 stale'}
   alert_rule_test:
   - {eval_time: 1430m, alertname: AlphaPodsMissing, exp_alerts: [{exp_labels: *alphaLabels, exp_annotations: *alphaAnnotations}]}
   - {eval_time: 1500m, alertname: AlphaPodsMissing, exp_alerts: []}
+- name: PodsMissing is silent while kube-state-metrics is down
+  interval: 1m
+  input_series:
+  - {series: 'kube_namespace_status_phase{namespace="default",phase="Active"}', values: '1x10 stale'}
+  - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}', values: '1x10 stale'}
+  - {series: 'kube_pod_status_phase{namespace="default",pod="worker-1",phase="Running"}', values: '1x10 stale'}
+  alert_rule_test:
+  - {eval_time: 20m, alertname: AlphaPodsMissing, exp_alerts: []}
+  - {eval_time: 20m, alertname: BetaPodsMissing, exp_alerts: []}
 
 - name: Fast burn fires at high 5xx over both windows
   interval: 1m

@@ -353,6 +353,7 @@ rules:
   expr: |-
     absent(kube_pod_status_phase{namespace="${NAMESPACE}",phase="Running",${POD_SELECTOR}} == 1)
     and on() count(last_over_time(kube_pod_status_phase{namespace="${NAMESPACE}"}[1d])) > ${THRESHOLD}
+    and on() count(kube_namespace_status_phase{namespace="${NAMESPACE}",phase="Active"} == 1) > 0
   summary: "${SERVICE_SHORT} has no running pod"
   description: "No Running pod of this workload has been seen for 5 minutes, although the namespace had pods in the last day. Check kubectl -n ${NAMESPACE} get deploy,pods for a scale to zero or a deleted workload."
 - alert: ApiErrorBudgetFastBurn
