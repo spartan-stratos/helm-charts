@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.7 (2026-12-24)
+
+### Bug Fixes
+
+* Tempo service graph metrics carry the client and server namespace, so service graphs can be filtered by namespace.
+
+### Upgrade Notes
+
+* Service graph series gain `client_k8s_namespace_name` and `server_k8s_namespace_name`, which adds series per namespace pair.
+* The `http_request_method` label on service graph series is replaced by `client_http_request_method` and `server_http_request_method`.
+
 ## 0.54.6 (2026-12-23)
 
 ### Bug Fixes
