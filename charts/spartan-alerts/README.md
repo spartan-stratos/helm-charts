@@ -168,10 +168,15 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `externalSecrets.roleArn` | `""` | IAM role ARN annotated on the ServiceAccount; required when enabled. |
 | `alerting.tierRoutes` | `{}` | Per-tier repeat intervals, for example `{P1: {repeatInterval: 1h}, P2: {repeatInterval: 1h}}`. Keys are P1, P2 or P3; `repeatInterval` is required and looks like `1h` or `30m`. Empty renders nothing extra. |
 | `groups` | `[]` | PrometheusRule groups rendered in order with supported tokens expanded. Empty renders no PrometheusRule. |
+| `httpLatency.selector` | `""` | Metric selector for the route latency alerts. Empty uses `catalogue.httpSelector`, then the release namespace and `service.name`. |
+| `httpLatency.excludeRoutes` | `[]` | Route regexes that the remainder tier also leaves out. |
+| `httpLatency.tiers` | `{}` | Route latency alerts keyed by alert name. Empty renders nothing. See [Route latency alerts](#route-latency-alerts). |
 | `logCatalogue.enabled` | `true` | Render one Loki rule ConfigMap in the release namespace. Set false to opt out. |
 | `logCatalogue.selector` | `{service_name=~".+"}` | LogQL stream selector. Supports group tokens; every query also filters structured `k8s_namespace_name` to the release namespace. |
 | `logCatalogue.oomPattern` | `OutOfMemoryError\|StackOverflowError` | Memory exhaustion line regex. |
 | `logCatalogue.errorPattern` | `(?i)(\bERROR\b\|\bFATAL\b\|Exception)` | Error line regex. |
+| `logCatalogue.errorMatch` | `text` | `text` counts lines that match `errorPattern`. `level` counts lines whose `detected_level` matches `errorLevels`, so a handled error logged as a warning does not count. |
+| `logCatalogue.errorLevels` | `error\|fatal\|critical` | Level regex used when `errorMatch` is `level`. |
 | `logCatalogue.errorBurstThreshold` | `200` | Error lines per 10m, sustained for 10m. |
 | `logCatalogue.volume.warnBytes` | `100000000` | Hourly bytes warning, sustained for 15m. Decimal MB. |
 | `logCatalogue.volume.critBytes` | `500000000` | Hourly bytes critical, sustained for 15m. Must exceed warnBytes. |
@@ -180,7 +185,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `logCatalogue.overrides` | `{}` | Base names LogOutOfMemory, LogErrorBurst, LogVolumeHigh, LogVolumeSpike accept enabled and tier P1/P2/P3. LogVolumeHigh controls both severities. |
 
 The log catalogue uses `catalogue.alertPrefix` and `catalogue.runbookUrl`. Its group is `<alertPrefix>-log-<env>`.
-Log alerts that match a pattern carry `explore_log_filter`, and their Logs link filters on it.
+Log alerts that match a pattern carry `explore_log_filter`, and their Logs link filters on it. With `errorMatch: level` the error burst carries `explore_log_level` instead.
 The default stream selector relies on Loki tenant isolation through `X-Scope-OrgID`; it does not pin tenant-specific service names.
 Only logs carrying the release namespace as structured `k8s_namespace_name` match. Missing metadata leaves these rules silent.
 The platform must watch the release namespace and load the ConfigMap into the correct tenant.
@@ -345,6 +350,51 @@ externalSecrets:
 
 The ExternalSecret refreshes hourly and writes the `webhook-url` key to `slack.secretName`.
 The role must trust the configured ServiceAccount in the release namespace through the cluster's IAM OIDC provider.
+
+## Route latency alerts
+
+`httpLatency.tiers` renders one PrometheusRule, `<service.name>[-nameSuffix]-latency`, with one p95 alert per tier.
+It works with or without `catalogue.enabled`. A chart older than 0.16.0 ignores the `httpLatency` key without an error.
+
+| Tier field | Default | Description |
+| --- | --- | --- |
+| `routes` | *(required)* | Non-empty list of regexes matched against `http_route`. |
+| `threshold` | *(required)* | p95 limit in seconds, above 0. |
+| `remainder` | `false` | Leave out the routes of every other tier and `httpLatency.excludeRoutes`. At most one tier. |
+| `window` | `5m` | Rate window. |
+| `for` | `10m` | How long the limit must be exceeded. |
+| `severity` | `warning` | `warning` or `critical`. |
+| `tier` | `P3` | `P1` to `P4`. |
+| `summary`, `description` | name the route and threshold | Support group tokens and Prometheus templates. |
+
+Shared values:
+
+```yaml
+service:
+  name: example-api
+httpLatency:
+  excludeRoutes: ['/health']
+  tiers:
+    ApiLatencyHigh:
+      routes: ['.*']
+      remainder: true
+      threshold: 1
+    ReportLatencyHigh:
+      routes: ['/reports/.*']
+      threshold: 5
+```
+
+An environment file overrides one field and keeps the rest:
+
+```yaml
+httpLatency:
+  tiers:
+    ReportLatencyHigh:
+      threshold: 8
+```
+
+Setting a tier to `null` removes it, and the remainder tier covers its routes again.
+`nameSuffix: latency` is rejected when tiers are set.
 
 ## Alert Catalogue
 

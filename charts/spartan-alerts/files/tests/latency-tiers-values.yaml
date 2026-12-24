@@ -1,0 +1,5 @@
+service: {name: example-api}
+httpLatency:
+  tiers:
+    DefaultRoutes: {routes: ['.*'], remainder: true, threshold: 1}
+    SlowReports: {routes: ['/reports/.*'], threshold: 5}

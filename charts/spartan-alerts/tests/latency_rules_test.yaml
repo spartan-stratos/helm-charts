@@ -1,0 +1,330 @@
+suite: shared route latency rules
+templates:
+- templates/latency-rules.yaml
+release:
+  namespace: alerts-test
+set:
+  service.name: example-api
+tests:
+- it: renders nothing by default
+  asserts:
+  - hasDocuments:
+      count: 0
+- it: renders one alert per tier in key order with defaults
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+      FastReads: {routes: ['/items', '/items/{id}'], threshold: 0.3}
+  asserts:
+  - hasDocuments:
+      count: 1
+  - isKind:
+      of: PrometheusRule
+  - equal:
+      path: metadata.name
+      value: example-api-latency
+  - equal:
+      path: metadata.namespace
+      value: alerts-test
+  - equal:
+      path: spec.groups[0].name
+      value: example-api-latency
+  - lengthEqual:
+      path: spec.groups[0].rules
+      count: 2
+  - equal:
+      path: spec.groups[0].rules[0].alert
+      value: FastReads
+  - equal:
+      path: spec.groups[0].rules[1].alert
+      value: SlowReports
+  - equal:
+      path: spec.groups[0].rules[0].expr
+      value: 'histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{namespace="alerts-test",service_name="example-api",http_route=~"/items|/items/{id}"}[5m]))) > 0.3'
+  - equal:
+      path: spec.groups[0].rules[0].for
+      value: 10m
+  - equal:
+      path: spec.groups[0].rules[0].labels
+      value:
+        namespace: alerts-test
+        severity: warning
+        tier: P3
+  - equal:
+      path: spec.groups[0].rules[0].annotations.summary
+      value: 'p95 latency of {{ $labels.http_route }} is above 0.3s'
+  - equal:
+      path: spec.groups[0].rules[0].annotations.description
+      value: 'p95 latency of {{ $labels.http_route }} has been above 0.3s for 10m (5m window).'
+  - notExists:
+      path: spec.groups[0].rules[0].annotations.runbook_url
+- it: appends the name suffix
+  set:
+    nameSuffix: dev
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+  asserts:
+  - equal:
+      path: metadata.name
+      value: example-api-dev-latency
+- it: applies explicit tier fields and expands tokens in texts
+  set:
+    env: dev
+    catalogue.runbookUrl: 'https://runbooks.example.com/${ENV}'
+    httpLatency.tiers:
+      SlowReports:
+        routes: ['/reports/.*']
+        threshold: 5
+        window: 15m
+        for: 20m
+        severity: critical
+        tier: P4
+        summary: '${SERVICE_NAME} ${ENV} {{ $labels.http_route }} is slow'
+        description: 'Check {{ $value }} in ${NAMESPACE}'
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[0].expr
+      pattern: '\[15m\]\)\)\) > 5$'
+  - equal:
+      path: spec.groups[0].rules[0].for
+      value: 20m
+  - equal:
+      path: spec.groups[0].rules[0].labels.severity
+      value: critical
+  - equal:
+      path: spec.groups[0].rules[0].labels.tier
+      value: P4
+  - equal:
+      path: spec.groups[0].rules[0].annotations.summary
+      value: 'example-api dev {{ $labels.http_route }} is slow'
+  - equal:
+      path: spec.groups[0].rules[0].annotations.description
+      value: 'Check {{ $value }} in alerts-test'
+  - equal:
+      path: spec.groups[0].rules[0].annotations.runbook_url
+      value: https://runbooks.example.com/dev
+- it: excludes other tiers and excludeRoutes from the remainder tier
+  set:
+    httpLatency.excludeRoutes: ['/metrics', '/health']
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+      DefaultRoutes: {routes: ['.*'], remainder: true, threshold: 1}
+      FastReads: {routes: ['/items', '/items/{id}'], threshold: 0.3}
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[0].expr
+      value: 'histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{namespace="alerts-test",service_name="example-api",http_route=~".*",http_route!~"/items|/items/{id}|/reports/.*|/metrics|/health"}[5m]))) > 1'
+  - notMatchRegex:
+      path: spec.groups[0].rules[1].expr
+      pattern: 'http_route!~'
+- it: omits the exclusion matcher when the remainder has nothing to exclude
+  set:
+    httpLatency.tiers:
+      DefaultRoutes: {routes: ['.*'], remainder: true, threshold: 1}
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[0].expr
+      value: 'histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{namespace="alerts-test",service_name="example-api",http_route=~".*"}[5m]))) > 1'
+- it: escapes regex backslashes and quotes for PromQL
+  set:
+    httpLatency.tiers:
+      Files: {routes: ['/files/.*\.csv', '/a"b'], threshold: 2.5}
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[0].expr
+      pattern: 'http_route=~"/files/\.\*\\\\\.csv\|/a\\"b"\}'
+- it: changing only one threshold keeps the routes of that tier
+  values:
+  - ../files/tests/latency-tiers-values.yaml
+  set:
+    httpLatency.tiers.SlowReports.threshold: 8
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[1].expr
+      value: 'histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{namespace="alerts-test",service_name="example-api",http_route=~"/reports/.*"}[5m]))) > 8'
+- it: a tier set to null returns its routes to the remainder
+  values:
+  - ../files/tests/latency-tiers-values.yaml
+  set:
+    httpLatency.tiers.SlowReports: null
+  asserts:
+  - lengthEqual:
+      path: spec.groups[0].rules
+      count: 1
+  - equal:
+      path: spec.groups[0].rules[0].expr
+      value: 'histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{namespace="alerts-test",service_name="example-api",http_route=~".*"}[5m]))) > 1'
+- it: renders nothing when every tier is null
+  set:
+    httpLatency.tiers:
+      SlowReports: null
+  asserts:
+  - hasDocuments:
+      count: 0
+- it: a null optional tier field falls back to its default
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5, severity: null, window: null}
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[0].labels.severity
+      value: warning
+  - matchRegex:
+      path: spec.groups[0].rules[0].expr
+      pattern: '\[5m\]'
+- it: renders exact explore and trace queries
+  set:
+    httpLatency.excludeRoutes: ['/metrics']
+    httpLatency.tiers:
+      DefaultRoutes: {routes: ['.*'], remainder: true, threshold: 1.5, window: 10m}
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[0].annotations.explore_expr
+      value: 'histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{namespace="alerts-test",service_name="example-api",http_route="{{ $labels.http_route }}"}[10m])))'
+  - equal:
+      path: spec.groups[0].rules[0].annotations.trace_query
+      value: '{resource.service.name="example-api" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && span.http.route="{{ $labels.http_route }}" && duration > 1.5s}'
+- it: trace query names the service of the HTTP metric, not the durable override
+  set:
+    catalogue.serviceName: '${NAMESPACE}-telemetry'
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[0].annotations.trace_query
+      pattern: '^\{resource\.service\.name="example-api" '
+- it: falls back to catalogue.httpSelector with expanded tokens
+  set:
+    catalogue.httpSelector: 'job="${SERVICE_NAME}"'
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[0].expr
+      pattern: '_bucket\{job="example-api",http_route=~'
+  - matchRegex:
+      path: spec.groups[0].rules[0].annotations.explore_expr
+      pattern: '_bucket\{job="example-api",http_route='
+- it: prefers httpLatency.selector over catalogue.httpSelector
+  set:
+    catalogue.httpSelector: 'job="other"'
+    httpLatency.selector: 'app="${SERVICE_NAME}",ns="${NAMESPACE}"'
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[0].expr
+      pattern: '_bucket\{app="example-api",ns="alerts-test",http_route=~'
+- it: rejects an unknown token in the selector
+  set:
+    httpLatency.selector: 'app="${NOPE}"'
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+  asserts:
+  - failedTemplate:
+      errorMessage: 'httpLatency.selector: unknown group token: ${NOPE}'
+- it: rejects an unknown httpLatency key even without tiers
+  set:
+    httpLatency.tier: {}
+  asserts:
+  - failedTemplate:
+      errorMessage: 'unknown httpLatency key: tier'
+- it: rejects an unknown tier field
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5, treshold: 6}
+  asserts:
+  - failedTemplate:
+      errorMessage: 'unknown httpLatency.tiers.SlowReports field: treshold'
+- it: rejects missing routes
+  set:
+    httpLatency.tiers:
+      SlowReports: {threshold: 5}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.routes must be a non-empty list
+- it: rejects empty routes
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: [], threshold: 5}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.routes must be a non-empty list
+- it: rejects routes that are not a list
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: /reports, threshold: 5}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.routes must be a non-empty list
+- it: rejects an empty route entry
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: [''], threshold: 5}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.routes must not contain an empty route
+- it: rejects a missing threshold
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*']}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.threshold must be above 0
+- it: rejects a zero threshold
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 0}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.threshold must be above 0
+- it: rejects a negative threshold
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: -1}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.threshold must be above 0
+- it: rejects a bad severity
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5, severity: page}
+  asserts:
+  - failedTemplate:
+      errorMessage: bad httpLatency.tiers.SlowReports.severity
+- it: rejects a bad tier
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5, tier: P5}
+  asserts:
+  - failedTemplate:
+      errorMessage: bad httpLatency.tiers.SlowReports.tier
+- it: rejects a quoted remainder
+  set:
+    httpLatency.tiers:
+      SlowReports: {routes: ['.*'], threshold: 5, remainder: "false"}
+  asserts:
+  - failedTemplate:
+      errorMessage: httpLatency.tiers.SlowReports.remainder must be true or false
+- it: rejects a second remainder tier
+  set:
+    httpLatency.tiers:
+      One: {routes: ['.*'], remainder: true, threshold: 1}
+      Two: {routes: ['.*'], remainder: true, threshold: 2}
+  asserts:
+  - failedTemplate:
+      errorMessage: only one httpLatency.tiers entry can set remainder
+- it: rejects nameSuffix latency when tiers render
+  set:
+    nameSuffix: latency
+    httpLatency.tiers:
+      SlowReports: {routes: ['/reports/.*'], threshold: 5}
+  asserts:
+  - failedTemplate:
+      errorMessage: nameSuffix must not be latency
+- it: leaves a latency nameSuffix alone without tiers
+  set:
+    nameSuffix: latency
+  asserts:
+  - hasDocuments:
+      count: 0

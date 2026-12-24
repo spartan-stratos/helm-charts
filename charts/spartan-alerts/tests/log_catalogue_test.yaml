@@ -8,6 +8,47 @@ set:
   env: dev
   catalogue.alertPrefix: Api
 tests:
+  - it: keeps the default text expression and annotation
+    asserts:
+      - matchRegex:
+          path: 'data["log-catalogue.yaml"]'
+          pattern: 'expr: sum\(count_over_time\(\{service_name=~"\.\+"\} \| k8s_namespace_name="tenant-dev"\s+\|~ "\(\?i\)\(\\\\bERROR\\\\b\|\\\\bFATAL\\\\b\|Exception\)" \[10m\]\)\) > 200'
+      - notMatchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'explore_log_level'}
+  - it: matches detected levels with the exact expression and exclusive annotation
+    set:
+      logCatalogue.errorMatch: level
+    asserts:
+      - matchRegex:
+          path: 'data["log-catalogue.yaml"]'
+          pattern: 'expr: sum\(count_over_time\(\{service_name=~"\.\+"\} \| k8s_namespace_name="tenant-dev"\s+\| detected_level=~"error\|fatal\|critical" \[10m\]\)\) > 200'
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'explore_log_level: error\|fatal\|critical'}
+      - notMatchRegex: {path: 'data["log-catalogue.yaml"]', pattern: '(?s)alert: ApiLogErrorBurst.*explore_log_filter'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'explore_log_filter: OutOfMemoryError\|StackOverflowError'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'expr: sum by \(service_name\).*'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: '(?s)alert: ApiLogVolumeHigh.*\[1h\]\)\) > 1e\+08.*alert: ApiLogVolumeHigh.*\[1h\]\)\) > 5e\+08.*alert: ApiLogVolumeSpike.*offset 1d'}
+  - it: uses custom levels selector namespace and threshold
+    release:
+      namespace: custom-prod
+    set:
+      logCatalogue.errorMatch: level
+      logCatalogue.errorLevels: 'warn|error'
+      logCatalogue.selector: '{service_name="custom"}'
+      logCatalogue.errorBurstThreshold: 42
+    asserts:
+      - matchRegex:
+          path: 'data["log-catalogue.yaml"]'
+          pattern: 'expr: sum\(count_over_time\(\{service_name="custom"\} \| k8s_namespace_name="custom-prod"\s+\| detected_level=~"warn\|error" \[10m\]\)\) > 42'
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'explore_log_level: warn\|error'}
+  - it: rejects an unknown error matching mode
+    set:
+      logCatalogue.errorMatch: regex
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue.errorMatch: must be text or level'}
+  - it: rejects empty error levels even in text mode
+    set:
+      logCatalogue.errorLevels: ''
+    asserts:
+      - failedTemplate: {errorMessage: 'logCatalogue.errorLevels: must be a non-empty string'}
   - it: renders all five dev rules with labels and default thresholds
     asserts:
       - hasDocuments: {count: 1}
