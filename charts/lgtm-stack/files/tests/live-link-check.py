@@ -32,6 +32,7 @@ class NoLinksChecked(Exception):
 TENANT_ORG = re.compile(r'eq\s+\.Labels\.tenant\s+"([^"]+)"\s*-?\}\}\s*\{\{-?\s*\$org\s*=\s*"([0-9]+)"')
 PLATFORM_ORG = "1"
 RECENT_SECONDS = 6 * 3600
+QUIET_LOOKBACK_SECONDS = 24 * 3600
 QUERY_TIMEOUT = 20
 FORWARD_TIMEOUT_SECONDS = 60
 # A silence longer than the history step and the evaluation interval means the alert fired again.
@@ -129,7 +130,7 @@ def nonempty(doc, kind):
     return any(item.get("values") or item.get("value") for item in doc.get("data", {}).get("result", []))
 
 
-def check_link(url, sample, dashboards, query, now):
+def check_link(url, sample, dashboards, query, now, recent_logs=None):
     parsed = urllib.parse.urlparse(url)
     if parsed.path != "/explore" and not parsed.path.startswith("/d/"):
         return None
@@ -146,7 +147,7 @@ def check_link(url, sample, dashboards, query, now):
         if not org.isdecimal():
             raise LinkError("invalid-link")
         panes = json.loads(params["panes"][0])
-        results = []
+        results, queries = [], []
         for pane in panes.values():
             start = timestamp(pane["range"]["from"], now)
             end = timestamp(pane["range"]["to"], now)
@@ -159,11 +160,14 @@ def check_link(url, sample, dashboards, query, now):
                 uid = ds.get("uid") if isinstance(ds, dict) else ds
                 current = item.get("expr") or item.get("query") or ""
                 expressions.append(current)
+                queries.append((org, uid, item))
                 results.append(query(org, uid, item, start, end))
         if not results:
             raise LinkError("invalid-link")
         if any(results):
             return "PASS", "", {}
+        if not sample["synthetic"] and recent_logs is not None and any(recent_logs(*args) for args in queries):
+            return "UNPROVEN", "quiet-window", {}
         return ("UNPROVEN" if sample["synthetic"] else "FAIL"), "empty-result", {"query": "\n".join(dict.fromkeys(expressions))}
     except SourceError:
         raise
@@ -174,7 +178,7 @@ def check_link(url, sample, dashboards, query, now):
         return "FAIL", "query-error", {"query": current, **status}
 
 
-def evaluate(samples, rendered, dashboards, query, now, emit=print):
+def evaluate(samples, rendered, dashboards, query, now, emit=print, recent_logs=None):
     verdicts = {}
     rank = {"PASS": 0, "UNPROVEN": 1, "FAIL": 2}
     for row in rendered:
@@ -182,7 +186,7 @@ def evaluate(samples, rendered, dashboards, query, now, emit=print):
         links = [(row["titleLink"], "title")]
         links.extend(re.findall(r"<([^<>]+)\|([^<>]+)>", row["text"]))
         for url, kind in links:
-            checked = check_link(url.replace("&amp;", "&"), sample, dashboards, query, now)
+            checked = check_link(url.replace("&amp;", "&"), sample, dashboards, query, now, recent_logs)
             if checked is None:
                 continue
             labels = sample["data"]["commonLabels"]
@@ -434,8 +438,20 @@ def run(cluster, days):
             if isinstance(result, BaseException):
                 raise result
             return result
+        recent_results = {}
+        def recent_logs(org, uid, item):
+            expression = item.get("expr") or item.get("query") or ""
+            key = org, uid, expression
+            if key not in recent_results:
+                try:
+                    kind, target, prefix, headers = resolve(org, uid, output["datasources"], tenants, names, prometheus)
+                    recent_results[key] = kind == "loki" and probe(
+                        forwards[target], kind, prefix, headers, expression, now - QUIET_LOOKBACK_SECONDS, now)
+                except (LinkError, urllib.error.HTTPError):
+                    recent_results[key] = False
+            return recent_results[key]
         cluster.begin("links")
-        status = evaluate(samples, output["rendered"], dashboards, query, now)
+        status = evaluate(samples, output["rendered"], dashboards, query, now, recent_logs=recent_logs)
         if status == 2:
             raise NoLinksChecked()
         cluster.progress("done")
