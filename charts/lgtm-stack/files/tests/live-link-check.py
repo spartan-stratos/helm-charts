@@ -33,6 +33,7 @@ TENANT_ORG = re.compile(r'eq\s+\.Labels\.tenant\s+"([^"]+)"\s*-?\}\}\s*\{\{-?\s*
 PLATFORM_ORG = "1"
 RECENT_SECONDS = 6 * 3600
 QUERY_TIMEOUT = 20
+FORWARD_TIMEOUT_SECONDS = 60
 # A silence longer than the history step and the evaluation interval means the alert fired again.
 FIRING_GAP_SECONDS = 90
 WORKERS = 8
@@ -326,7 +327,8 @@ class Cluster:
                 process.kill()
                 process.wait()
         self.stack.callback(close)
-        for _ in range(100):
+        deadline = time.monotonic() + FORWARD_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
             if process.poll() is not None:
                 break
             try:
