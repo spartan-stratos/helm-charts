@@ -8,6 +8,8 @@ set:
   catalogue.enabled: true
   catalogue.container: app
   catalogue.podRegex: app-.+
+values:
+- values/new-sources-off.yaml
 tests:
 - it: only HTTP latency links to slow server traces using the default service
   asserts:
@@ -715,10 +717,97 @@ tests:
   asserts:
   - failedTemplate:
       errorMessage: 'bad severity for CpuHigh'
-- it: requires a pod selector when only pods missing is enabled
+- it: renders without PodsMissing when podRegex is empty
   set:
     catalogue.podRegex: ''
-    catalogue.sources: {kubeState: false, cadvisor: false, http: false, probe: false, podsMissing: true}
+    catalogue.sources: {kubeState: false, cadvisor: false, http: false, probe: true, podsMissing: true}
   asserts:
-  - failedTemplate:
-      errorMessage: catalogue.podRegex is required
+  - notFailedTemplate: {}
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "PodsMissing")]
+---
+suite: default-on catalogue rules
+templates:
+- templates/catalogue-rules.yaml
+release:
+  namespace: alerts-test
+set:
+  service.name: svc
+  catalogue.enabled: true
+  catalogue.container: app
+  catalogue.podRegex: app-.+
+tests:
+- it: renders pods missing and both error budget burns by default
+  asserts:
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "PodsMissing")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetFastBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetSlowBurn")]
+- it: leaves a prefixed pods missing alert to the tenant that already writes it
+  set:
+    catalogue.alertPrefix: Svc
+    groups: [{name: own, rules: [{alert: SvcPodsMissing, expr: up == 0}]}]
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "SvcPodsMissing")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "SvcApiErrorBudgetFastBurn")]
+- it: skips pods missing only for the workload whose prefixed name the tenant writes
+  set:
+    catalogue.container: ''
+    catalogue.podRegex: ''
+    catalogue.workloads: [{name: alpha, container: app, podRegex: 'app-.*', alertPrefix: Alpha}, {name: beta, container: worker, podRegex: 'worker-.*', alertPrefix: Beta}]
+    groups: [{name: own, rules: [{alert: AlphaPodsMissing, expr: up == 0}]}]
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "AlphaPodsMissing")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "BetaPodsMissing")]
+- it: leaves both error budget burns to the tenant that already writes them
+  set:
+    groups: [{name: fast, rules: [{alert: ApiErrorBudgetFastBurn, expr: up == 0}]}, {name: slow, rules: [{alert: ApiErrorBudgetSlowBurn, expr: up == 0}]}]
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetSlowBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "PodsMissing")]
+- it: keeps the default rules beside tenant alerts with other names
+  set:
+    catalogue.alertPrefix: Svc
+    groups: [{name: own, rules: [{alert: PodsMissing, expr: up == 0}, {alert: SvcErrorBudget, expr: up == 0}]}]
+  asserts:
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "SvcPodsMissing")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "SvcApiErrorBudgetFastBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "SvcApiErrorBudgetSlowBurn")]
+- it: keeps other catalogue rules even when the tenant writes the same name
+  set:
+    catalogue.alertPrefix: Svc
+    groups: [{name: own, rules: [{alert: SvcContainerRestarting, expr: up == 0}]}]
+  asserts:
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "SvcContainerRestarting")]
+- it: gates pods missing on kube state metrics
+  set:
+    catalogue.sources.kubeState: false
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "PodsMissing")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetFastBurn")]
+- it: gates error budget burns on http metrics
+  set:
+    catalogue.sources.http: false
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetSlowBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "PodsMissing")]

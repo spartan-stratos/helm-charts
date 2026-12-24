@@ -16,9 +16,12 @@ project() {
   yq -o=json -I=0 '{"kind": .kind, "name": .metadata.name, "labels": [.spec.groups[]?.rules[]?.labels]}' "$1"
 }
 
+# The default-on sources are the one intended rule difference from the base.
+new_sources_off=(--set catalogue.sources.podsMissing=false --set catalogue.sources.errorBudget=false)
+
 render_pair() {
-  helm template compatibility "$base" --namespace example-dev -f "$1" --set grafanaOrgId=7 > "$tmp/base.yaml"
-  helm template compatibility "$chart" --namespace example-dev -f "$2" --set grafanaOrgId=7 "${@:3}" > "$tmp/current.yaml"
+  helm template compatibility "$base" --namespace example-dev -f "$1" --set grafanaOrgId=7 "${new_sources_off[@]}" > "$tmp/base.yaml"
+  helm template compatibility "$chart" --namespace example-dev -f "$2" --set grafanaOrgId=7 "${new_sources_off[@]}" "${@:3}" > "$tmp/current.yaml"
   project "$tmp/base.yaml" > "$tmp/base.json"
   project "$tmp/current.yaml" > "$tmp/current.json"
 }
@@ -28,15 +31,15 @@ count=0
 for fixture in "$base"/files/tests/*values*.yaml; do
   [ -f "$fixture" ] || continue
   name=$(basename "$fixture")
-  render_pair "$fixture" "$chart/files/tests/$name"
+  render_pair "$fixture" "$fixture"
   diff -u "$tmp/base.json" "$tmp/current.json"
   helm template compatibility "$base" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/log-catalogue-rules.yaml > "$tmp/base-log-catalogue.yaml"
-  helm template compatibility "$chart" --namespace example-dev -f "$chart/files/tests/$name" --set grafanaOrgId=7 -s templates/log-catalogue-rules.yaml > "$tmp/current-log-catalogue.yaml"
+  helm template compatibility "$chart" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/log-catalogue-rules.yaml > "$tmp/current-log-catalogue.yaml"
   # The chart label changes on every release and is not rule content.
   sed -i.bak '/^    helm\.sh\/chart: /d' "$tmp/base-log-catalogue.yaml" "$tmp/current-log-catalogue.yaml"
   diff -u "$tmp/base-log-catalogue.yaml" "$tmp/current-log-catalogue.yaml"
   helm template compatibility "$base" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/alertmanager.yaml > "$tmp/base-alertmanager.yaml"
-  helm template compatibility "$chart" --namespace example-dev -f "$chart/files/tests/$name" --set grafanaOrgId=7 -s templates/alertmanager.yaml > "$tmp/current-alertmanager.yaml"
+  helm template compatibility "$chart" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/alertmanager.yaml > "$tmp/current-alertmanager.yaml"
   # Known intended change vs base: the pod log filter matches either pod label.
   sed -i.bak 's/| k8s_pod_name=%q" \("[^"]*"\) \.Labels\.pod/| pod=%q or k8s_pod_name=%q" \1 .Labels.pod .Labels.pod/' "$tmp/base-alertmanager.yaml"
   # Known intended change vs base: level annotations add a detected-level matcher.

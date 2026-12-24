@@ -16,7 +16,7 @@
 {{- if $workloads -}}
 {{/* WHY: workloads own container and podRegex; a scalar beside them would be silently ignored. */}}
 {{- if or $cfg.container $cfg.podRegex -}}{{- fail "catalogue.container and catalogue.podRegex must be empty when catalogue.workloads is set" -}}{{- end -}}
-{{- else if or $cfg.sources.kubeState $cfg.sources.cadvisor $cfg.sources.podsMissing -}}
+{{- else if or $cfg.sources.kubeState $cfg.sources.cadvisor -}}
 {{- $_ := required "catalogue.container is required" $cfg.container -}}
 {{- $_ := required "catalogue.podRegex is required" $cfg.podRegex -}}
 {{- end -}}
@@ -56,6 +56,12 @@
 {{- end -}}
 {{- if and (hasKey $override "tier") (not (has $override.tier (list "P1" "P2" "P3"))) -}}{{- fail (printf "bad tier for %s" $name) -}}{{- end -}}
 {{- if not (hasKey $perWorkload $name) -}}{{- fail (printf "workload override requires perWorkload alert: %s" $name) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $ownAlerts := dict -}}
+{{- range (default (list) .Values.groups) -}}
+{{- range (default (list) .rules) -}}
+{{- if .alert -}}{{- $_ := set $ownAlerts (toString .alert) true -}}{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $rules := list -}}
@@ -112,11 +118,15 @@
 {{- if and $podDashboard (has $entry.catalogueId $podDashboardIds) -}}{{- $_ := set $annotations "dashboard_url" $podDashboard -}}{{- end -}}
 {{- $name := $entry.alert -}}
 {{- if $entry.prefixable -}}{{- $name = printf "%s%s" (default $cfg.alertPrefix (index $target "alertPrefix")) $entry.alert -}}{{- end -}}
+{{/* WHY: a tenant that already writes one of these alerts keeps its own, so it never fires twice. */}}
+{{- $yields := or (has "podsMissing" $entry.sources) (has "errorBudget" $entry.sources) -}}
 {{- $duration := $entry.for -}}{{- if hasKey $override "for" -}}{{- $duration = $override.for -}}{{- end -}}
 {{- $labels := dict "namespace" $.Release.Namespace "severity" $severity "tier" (ternary "P2" "P3" (eq $severity "critical")) "catalogue_id" $entry.catalogueId -}}
 {{- if hasKey $override "tier" -}}{{- $_ := set $labels "tier" $override.tier -}}{{- end -}}
 {{- if $target.name -}}{{- $_ := set $labels "workload" $target.name -}}{{- end -}}
+{{- if not (and $yields (hasKey $ownAlerts $name)) -}}
 {{- $rules = append $rules (dict "alert" $name "expr" $texts.expr "for" $duration "labels" $labels "annotations" $annotations) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
