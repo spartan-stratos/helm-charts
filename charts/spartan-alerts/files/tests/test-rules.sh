@@ -13,7 +13,9 @@ yq '.tests |= map(select(.name | test("^Workloads ") | not))' catalogue-rules.te
 yq '.rule_files = ["catalogue-workloads-rules.yaml"] | .tests |= map(select(.name | test("^Workloads ")))' catalogue-rules.test.yaml > "$tmp/catalogue-workloads-rules.test.yaml"
 helm template t ../.. -f rds-derived-values.yaml -s templates/catalogue-rules.yaml | yq '.spec' > "$tmp/rds-derived-rules.yaml"
 cp rds-derived-rules.test.yaml "$tmp/rds-derived-rules.test.yaml"
-(cd "$tmp" && go run "$here/explore-fixtures.go" catalogue-rules.yaml catalogue-rules.test.yaml catalogue-workloads-rules.yaml catalogue-workloads-rules.test.yaml rds-derived-rules.yaml rds-derived-rules.test.yaml)
+helm template t ../.. -f slo-values.yaml -s templates/catalogue-rules.yaml | yq '.spec' > "$tmp/slo-rules.yaml"
+cp slo-rules.test.yaml "$tmp/slo-rules.test.yaml"
+(cd "$tmp" && go run "$here/explore-fixtures.go" catalogue-rules.yaml catalogue-rules.test.yaml catalogue-workloads-rules.yaml catalogue-workloads-rules.test.yaml rds-derived-rules.yaml rds-derived-rules.test.yaml slo-rules.yaml slo-rules.test.yaml)
 cd "$tmp"
 "${PROMTOOL:-promtool}" check rules catalogue-rules.yaml
 "${PROMTOOL:-promtool}" check rules catalogue-workloads-rules.yaml
@@ -21,4 +23,6 @@ cd "$tmp"
 "${PROMTOOL:-promtool}" test rules catalogue-workloads-rules.test.yaml
 "${PROMTOOL:-promtool}" check rules rds-derived-rules.yaml
 "${PROMTOOL:-promtool}" test rules rds-derived-rules.test.yaml
+"${PROMTOOL:-promtool}" check rules slo-rules.yaml
+"${PROMTOOL:-promtool}" test rules slo-rules.test.yaml
 [[ -n "${SKIP_MUTATION_CHECK:-}" ]] || bash "$here/mutation-check.sh"

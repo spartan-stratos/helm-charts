@@ -1,0 +1,10 @@
+grafanaOrgId: 2
+service:
+  name: catalogue-test
+  short: Test
+catalogue:
+  enabled: true
+  workloads:
+  - {name: alpha, container: app, podRegex: 'app-.*', alertPrefix: Alpha}
+  - {name: beta, container: worker, podRegex: 'worker-.*', alertPrefix: Beta}
+  sources: {kubeState: false, cadvisor: false, http: false, probe: false, podsMissing: true, errorBudget: true}
