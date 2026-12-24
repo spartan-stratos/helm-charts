@@ -182,6 +182,37 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.stdout = out.getvalue()
         return status, calls, requests, err.getvalue()
 
+    def test_forward_waits_with_a_wall_clock_deadline(self):
+        for listening, exited in ((30, None), (None, None), (None, 2)):
+            with self.subTest(listening=listening, exited=exited):
+                clock = [0.0]
+                process = mock.Mock()
+                process.poll.side_effect = lambda: 1 if exited is not None and clock[0] >= exited else None
+                def sleep(seconds):
+                    self.assertEqual(seconds, 0.1)
+                    clock[0] += seconds
+                def connect(address, timeout):
+                    self.assertEqual(timeout, 0.1)
+                    if listening is not None and clock[0] >= listening:
+                        return mock.MagicMock()
+                    clock[0] += timeout
+                    raise OSError()
+                with mock.patch.object(CHECK.time, "monotonic", side_effect=lambda: clock[0]), \
+                        mock.patch.object(CHECK.time, "sleep", side_effect=sleep), \
+                        mock.patch.object(CHECK.subprocess, "Popen", return_value=process), \
+                        mock.patch.object(CHECK.socket, "socket") as sock, \
+                        mock.patch.object(CHECK.socket, "create_connection", side_effect=connect):
+                    sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 4000)
+                    cluster = CHECK.Cluster("example")
+                    with cluster.stack:
+                        if listening is not None:
+                            self.assertEqual(cluster.forward("monitoring", "tempo", 3200), "http://127.0.0.1:4000")
+                        else:
+                            with self.assertRaisesRegex(CHECK.SourceError, "^port-forward unavailable$"):
+                                cluster.forward("monitoring", "tempo", 3200)
+                self.assertAlmostEqual(clock[0], listening if listening is not None else exited if exited is not None else 60, delta=0.21)
+                process.terminate.assert_called_once()
+
     def test_no_kubectl_call_asks_for_a_secret(self):
         status, calls, requests, _ = self.run_main(self.rows)
         self.assertEqual(status, 0)

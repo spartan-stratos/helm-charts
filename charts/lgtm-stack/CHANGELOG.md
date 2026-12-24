@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.10 (2026-12-24)
+
+### Bug Fixes
+
+* The live Slack link check waits up to 60 seconds for a port-forward, so a slow connection no longer ends it without verdicts.
+
 ## 0.54.9 (2026-12-24)
 
 ### Bug Fixes
