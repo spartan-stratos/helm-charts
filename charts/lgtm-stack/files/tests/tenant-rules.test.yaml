@@ -72,6 +72,8 @@ tests:
         values: '1x30'
       - series: 'probe_success{tenant="shop",namespace="shop-prod"}'
         values: '1x30'
+      - series: 'prober_probe_total{tenant="shop",namespace="shop-prod"}'
+        values: '1x30'
       - series: 'aws_ec2_cpuutilization_average{tenant="shop",namespace="shop-prod"}'
         values: '1x30'
       - series: 'up{tenant="shop",namespace="shop-prod"}'

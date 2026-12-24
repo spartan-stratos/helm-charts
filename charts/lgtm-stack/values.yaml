@@ -129,7 +129,7 @@ grafana:
 
 alerting:
   tenantNoTelemetry:
-    excludeMetricNames: 'ALERTS.*|up|scrape_.*|kube_.*|kubelet_.*|container_.*|probe_.*|aws_.*|.*:.*'
+    excludeMetricNames: 'ALERTS.*|up|scrape_.*|kube_.*|kubelet_.*|container_.*|probe_.*|prober_.*|aws_.*|.*:.*'
   # AlertmanagerConfig sending warning and critical alerts to Slack. The webhook URL lives in a Secret created outside
   # git; reconciliation requires both that Secret and the slack AlertmanagerConfig.
   slack:

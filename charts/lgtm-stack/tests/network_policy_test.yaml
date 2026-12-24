@@ -37,7 +37,7 @@ tests:
             cluster: { name: example-cluster }
             alerting:
               tenantNoTelemetry:
-                excludeMetricNames: 'ALERTS.*|up|scrape_.*|kube_.*|kubelet_.*|container_.*|probe_.*|aws_.*|.*:.*'
+                excludeMetricNames: 'ALERTS.*|up|scrape_.*|kube_.*|kubelet_.*|container_.*|probe_.*|prober_.*|aws_.*|.*:.*'
               slack:
                 enabled: false
                 secretName: alert-slack
