@@ -2,6 +2,13 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.18.0 (2026-12-24)
+
+### Features
+
+* `podsMissing` and `errorBudget` are on by default, so every consumer with the catalogue enabled gains `PodsMissing`, `ApiErrorBudgetFastBurn` and `ApiErrorBudgetSlowBurn`. They also need the `kubeState` and `http` sources.
+* A consumer that defines an alert with the same final name under `groups` keeps its own, and the catalogue leaves that one out.
+
 ## 0.17.0 (2026-12-24)
 
 ### Features
