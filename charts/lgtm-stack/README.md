@@ -1,5 +1,16 @@
 # lgtm-stack
 
+## Tenant telemetry absence
+
+`TenantNoTelemetry` fires after 20 minutes without tenant metrics or trace-derived span metrics
+in a configured tenant namespace. `alerting.tenantNoTelemetry.excludeMetricNames` is one
+RE2 metric-name regex, fully anchored by Prometheus. Its default is
+`ALERTS.*|up|scrape_.*|kube_.*|kubelet_.*|container_.*|probe_.*|aws_.*|.*:.*`, excluding
+cluster-side metrics, probes, CloudWatch exporter metrics, alerts and recording rules.
+`traces_spanmetrics_calls_total` still counts. Set the value to `""` to restore the
+unfiltered selector. Logs-only namespaces now alert unless this value is adjusted to
+count their available series or tenant namespace configuration excludes them.
+
 ## Log environments and retention
 
 Set `logEnvironment: dev` on Kubernetes receivers or under `receiverDefaults.<name>`.

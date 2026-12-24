@@ -148,7 +148,7 @@ spec:
 {{- end }}
 {{- if or (not $stampedElsewhere) $preserved }}
         - alert: TenantNoTelemetry
-          expr: 'absent_over_time({tenant="{{ $tenant.id }}", namespace="{{ . }}"}[15m])'
+          expr: {{ printf "absent_over_time({tenant=%s, namespace=%s%s}[15m])" ($tenant.id | toJson) (. | toJson) (ternary (printf ", __name__!~%s" ($.Values.alerting.tenantNoTelemetry.excludeMetricNames | toJson)) "" (not (empty $.Values.alerting.tenantNoTelemetry.excludeMetricNames))) | squote }}
           for: 5m
           labels:
             severity: warning
@@ -156,8 +156,8 @@ spec:
             namespace: {{ $.Values.namespace }}
             tenant_namespace: {{ . | quote }}
           annotations:
-            summary: 'No telemetry from tenant {{ $tenant.id }} in {{ . }} for 20m.'
-            description: 'The OTLP stream for this namespace stopped. Check the tenant collector and app in {{ . }} first, then the OTLP gateway receiver for tenant {{ $tenant.id }}.'
+            summary: 'No tenant metrics or span metrics from tenant {{ $tenant.id }} in {{ . }} for 20m.'
+            description: 'No matching metrics arrived for this namespace. Check the tenant collector and app in {{ . }} first, then the OTLP gateway receiver for tenant {{ $tenant.id }}.'
 {{- end }}
 {{- end }}
 {{- end }}
