@@ -148,7 +148,7 @@ spec:
 {{- end }}
 {{- if or (not $stampedElsewhere) $preserved }}
         - alert: TenantNoTelemetry
-          expr: {{ printf "absent_over_time({tenant=%s, namespace=%s%s}[15m])" ($tenant.id | toJson) (. | toJson) (ternary (printf ", __name__!~%s" ($.Values.alerting.tenantNoTelemetry.excludeMetricNames | toJson)) "" (not (empty $.Values.alerting.tenantNoTelemetry.excludeMetricNames))) | squote }}
+          expr: {{ printf "absent_over_time({tenant=%s, namespace=%s%s}[15m])" ($tenant.id | toString | toJson) (. | toString | toJson) (ternary (printf ", __name__!~%s" ($.Values.alerting.tenantNoTelemetry.excludeMetricNames | toJson)) "" (not (empty $.Values.alerting.tenantNoTelemetry.excludeMetricNames))) | squote }}
           for: 5m
           labels:
             severity: warning
