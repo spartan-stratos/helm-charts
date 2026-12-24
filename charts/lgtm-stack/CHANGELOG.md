@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.11 (2026-12-25)
+
+### Bug Fixes
+
+* The live Slack link check reports an empty Logs link as UNPROVEN, `quiet-window`, when the same query finds logs in the last 24 hours. It stays FAIL when there are none.
+
 ## 0.54.10 (2026-12-24)
 
 ### Bug Fixes

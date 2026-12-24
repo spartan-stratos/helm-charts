@@ -145,12 +145,12 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.assertEqual(self.evaluate(query), 1)
         self.assertEqual(json.loads(self.output[0])["reason"], "unknown-org-tenant")
 
-    def run_main(self, rows, options=(), search=None):
+    def run_main(self, rows, options=(), search=None, datasources=None):
         calls, requests, self.params = [], [], []
         def service(name, port):
             return {"metadata": {"namespace": "monitoring", "name": name}, "spec": {"ports": [{"port": port}]}}
         kube = {
-            "services": [service("alertmanager", 9093), service("prometheus", 9090), service("tempo", 3200)],
+            "services": [service("alertmanager", 9093), service("prometheus", 9090), service("tempo", 3200), service("loki", 3100)],
             "configmaps": [{"metadata": {"namespace": "monitoring", "labels": {"grafana_datasource": "1"}}, "data": {"tempo.yaml": "datasources: []"}}, *self.configmaps],
         }
         def command(args, payload=None, cwd=None):
@@ -158,7 +158,7 @@ class LiveLinkCheckTest(unittest.TestCase):
             if args[0] == "kubectl":
                 return json.dumps({"items": kube[args[args.index("get") + 1]]})
             self.payload = json.loads(payload)
-            return json.dumps({"rendered": rows, "datasources": FIXTURE["datasources"], "templateErrors": [],
+            return json.dumps({"rendered": rows, "datasources": datasources or FIXTURE["datasources"], "templateErrors": [],
                                "templates": ['{{ if eq .Labels.tenant "example" }}{{ $org = "9" }}{{ end }}']})
         def popen(args, **kwargs):
             calls.append(args)
@@ -181,6 +181,54 @@ class LiveLinkCheckTest(unittest.TestCase):
             status = CHECK.main()
         self.stdout = out.getvalue()
         return status, calls, requests, err.getvalue()
+
+    def test_quiet_window_lookback_and_failures(self):
+        cases = [
+            ("loki", False, False, True, None, 0, "UNPROVEN", "quiet-window", [900, 21600]),
+            ("loki", False, False, False, None, 1, "FAIL", "empty-result", [900, 21600, 86400]),
+            ("tempo", False, False, True, None, 1, "FAIL", "empty-result", [900]),
+            ("prometheus", False, False, True, None, 1, "FAIL", "empty-result", [900]),
+            ("loki", True, False, True, None, 0, "UNPROVEN", "empty-result", [900]),
+            ("loki", False, True, True, None, 0, "PASS", None, [900]),
+            ("loki", False, False, False, TimeoutError(), 1, "FAIL", "empty-result", [900, 21600]),
+            ("loki", False, False, False, CHECK.urllib.error.URLError(TimeoutError()), 1, "FAIL", "empty-result", [900, 21600]),
+            ("loki", False, False, False, CHECK.urllib.error.HTTPError("http://localhost", 500, "private", {}, None), 1, "FAIL", "empty-result", [900, 21600]),
+            ("loki", False, False, False, CHECK.urllib.error.URLError(ConnectionRefusedError()), 2, None, None, [900, 21600]),
+        ]
+        for kind, synthetic, initial, recent, error, expected, verdict, reason, windows in cases:
+            with self.subTest(kind=kind, synthetic=synthetic, initial=initial, recent=recent, error=error):
+                pane = copy.deepcopy(FIXTURE["tracePane"])
+                pane["a"]["datasource"] = kind
+                pane["a"]["queries"] = [{"datasource": {"uid": kind}, "expr": '{service="api"}'}]
+                pane["a"]["queries"].append({"hide": True, "datasource": {"uid": "broken"}, "expr": "hidden"})
+                url = "https://grafana.example.com/explore?" + urllib.parse.urlencode({"orgId": "1", "panes": json.dumps(pane)})
+                rows = [{"sample": 0, "titleLink": url, "text": "<" + url + "|Logs>"}] * 2
+                sample = copy.deepcopy(self.sample)
+                sample["synthetic"] = synthetic
+                sample["data"]["alerts"] = [{"startsAt": CHECK.iso(1700000000), "endsAt": CHECK.iso(1700000900)}]
+                datasources = [*FIXTURE["datasources"], {"org": "1", "uid": "loki", "type": "loki",
+                               "url": "http://loki.monitoring:3100", "tenant": "platform", "namespace": "monitoring"}]
+                seen = []
+                def search(base, backend, prefix, headers, expression, start, end):
+                    seen.append(round(end - start))
+                    self.assertEqual((backend, expression), (kind, '{service="api"}'))
+                    if len(seen) > 1 and error is not None:
+                        raise error
+                    return initial if len(seen) == 1 else recent
+                with mock.patch.object(CHECK, "collect", return_value=[sample]), \
+                        mock.patch.object(CHECK, "search", side_effect=search) as searched:
+                    status, calls, _, err = self.run_main(rows, datasources=datasources)
+                self.assertEqual(status, expected)
+                self.assertEqual(seen, windows)
+                self.assertEqual(searched.call_count, len(windows))
+                if expected == 2:
+                    self.assertIn("UNREADABLE: stage=links error=SourceError", err)
+                else:
+                    for row in map(json.loads, self.stdout.splitlines()):
+                        self.assertEqual((row["verdict"], row.get("reason")), (verdict, reason))
+                        if verdict == "UNPROVEN":
+                            self.assertNotIn("query", row)
+                self.assertEqual(sum("service/loki" in call for call in calls), int(kind == "loki"))
 
     def test_forward_waits_with_a_wall_clock_deadline(self):
         for listening, exited in ((30, None), (None, None), (None, 2)):

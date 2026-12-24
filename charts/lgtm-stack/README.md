@@ -1190,7 +1190,7 @@ stdout holds the verdicts, and a FAIL carries the `query` expression.
 
 Output is one JSON verdict per alert name, namespace and link kind: PASS for data or a
 dashboard UID found in a ConfigMap, FAIL for query errors or empty real-alert queries, and
-UNPROVEN for empty synthetic queries. A dashboard UID in no ConfigMap may exist only in
+UNPROVEN for empty synthetic queries. An empty real-alert Logs window is UNPROVEN, `quiet-window`, when the same query finds logs in the last 24 hours. A dashboard UID in no ConfigMap may exist only in
 Grafana's database: UNPROVEN, `dashboard-not-in-config`, with the UID in `dashboard`. A
 `query-error` carries the HTTP `status` when there is one. Any FAIL exits 1; zero checked links
 exits 2. Silence, alert-list and external documentation links are excluded.
