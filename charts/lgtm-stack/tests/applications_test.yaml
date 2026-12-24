@@ -266,7 +266,7 @@ tests:
           value: lgtm-cluster-info
       - equal:
           path: spec.source.targetRevision
-          value: 0.54.7
+          value: 0.54.8
         documentSelector:
           path: metadata.name
           value: lgtm-cluster-info
@@ -486,7 +486,17 @@ tests:
           pattern: "secretAnnotations:\\n\\s+helm.sh/hook: null\\n\\s+helm.sh/hook-delete-policy: null"
       - lengthEqual:
           path: spec.ignoreDifferences
-          count: 3
+          count: 4
+      - contains:
+          path: spec.ignoreDifferences
+          content:
+            group: apiextensions.k8s.io
+            kind: CustomResourceDefinition
+            name: opentelemetrycollectors.opentelemetry.io
+            jsonPointers: [/spec/conversion/webhook/clientConfig/caBundle]
+      - contains:
+          path: spec.syncPolicy.syncOptions
+          content: RespectIgnoreDifferences=true
 
   - it: renders the global Slack route with continuing tenant routing
     template: templates/addon.yaml

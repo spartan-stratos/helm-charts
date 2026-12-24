@@ -214,6 +214,10 @@ opentelemetryOperator:
     - kind: Secret
       name: opentelemetry-operator-controller-manager-service-cert
       jsonPointers: [/data]
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+      name: opentelemetrycollectors.opentelemetry.io
+      jsonPointers: [/spec/conversion/webhook/clientConfig/caBundle]
 {{- end -}}
 
 {{/* Addons: Application name, sync wave, manifest files (or dashboards: ConfigMaps from files/dashboards) */}}

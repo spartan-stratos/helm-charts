@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.8 (2026-12-24)
+
+### Bug Fixes
+
+* The OTel operator Application keeps the CA of the collector CRD conversion webhook, so it matches the serving certificate and the Application stays Synced.
+
+### Upgrade Notes
+
+* On a cluster that already runs the operator, copy the CA once, or conversion between collector API versions keeps failing. Set `spec.conversion.webhook.clientConfig.caBundle` of the `opentelemetrycollectors.opentelemetry.io` CRD to `ca.crt` of the Secret `opentelemetry-operator-controller-manager-service-cert`.
+
 ## 0.54.7 (2026-12-24)
 
 ### Bug Fixes
