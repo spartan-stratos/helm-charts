@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.2.0 (2026-12-26)
+
+### Features
+
+- Add opt-in `javaExtensions` with required image digests and directories; requires `javaImage`.
+
 ## 0.1.3 (2026-11-26)
 
 ### Fixes

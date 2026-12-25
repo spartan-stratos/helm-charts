@@ -1,0 +1,9 @@
+micronaut:
+  application:
+    name: route-test
+  server:
+    host: 127.0.0.1
+endpoints:
+  health:
+    enabled: true
+    sensitive: false

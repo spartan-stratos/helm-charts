@@ -1,3 +1,5 @@
 .idea
 __pycache__/
 *.pyc
+/images/otel-java-route-extension/.gradle/
+/images/otel-java-route-extension/build/

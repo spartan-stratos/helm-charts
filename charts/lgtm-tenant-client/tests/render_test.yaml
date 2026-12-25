@@ -114,6 +114,91 @@ tests:
     asserts:
       - notExists:
           path: spec.java
+  - it: renders no extensions by default
+    template: templates/instrumentation.yaml
+    asserts:
+      - notExists:
+          path: spec.java.extensions
+  - it: renders one extension without changing exporter or headers
+    template: templates/instrumentation.yaml
+    set:
+      javaExtensions:
+        - image: ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          dir: /extensions
+    asserts:
+      - equal:
+          path: spec.java.extensions
+          value:
+            - image: ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              dir: /extensions
+      - equal:
+          path: spec.exporter
+          value:
+            endpoint: http://example-receiver.example-namespace.svc.cluster.local:4318
+      - equal:
+          path: spec.env
+          value:
+            - name: OTEL_EXPORTER_OTLP_HEADERS
+              valueFrom:
+                secretKeyRef: { name: otlp-basic-auth, key: otlp-headers, optional: true }
+      - equal:
+          path: metadata
+          value: { name: example, namespace: example-app }
+  - it: renders two extensions in order
+    template: templates/instrumentation.yaml
+    set:
+      javaExtensions:
+        - image: ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          dir: /extensions
+        - image: ghcr.io/example/second@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          dir: /extra
+    asserts:
+      - equal:
+          path: spec.java.extensions
+          value:
+            - image: ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              dir: /extensions
+            - image: ghcr.io/example/second@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              dir: /extra
+  - it: rejects an extension without an image
+    template: templates/instrumentation.yaml
+    set:
+      javaExtensions: [{ dir: /extensions }]
+    asserts:
+      - failedTemplate:
+          errorMessage: javaExtensions entry image is required
+  - it: rejects an extension without a directory
+    template: templates/instrumentation.yaml
+    set:
+      javaExtensions:
+        - image: ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - failedTemplate:
+          errorMessage: javaExtensions entry dir is required
+  - it: rejects an extension without a digest
+    template: templates/instrumentation.yaml
+    set:
+      javaExtensions: [{ image: 'ghcr.io/example/extension:1.0.0', dir: /extensions }]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'javaExtensions entry image must be pinned by @sha256: digest'
+  - it: rejects an incomplete digest
+    template: templates/instrumentation.yaml
+    set:
+      javaExtensions: [{ image: 'ghcr.io/example/extension@sha256:abc', dir: /extensions }]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'javaExtensions entry image must be pinned by @sha256: digest'
+  - it: rejects extensions without a Java image
+    template: templates/instrumentation.yaml
+    set:
+      javaImage: ""
+      javaExtensions:
+        - image: ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          dir: /extensions
+    asserts:
+      - failedTemplate:
+          errorMessage: javaExtensions requires javaImage
   - it: supports an instrumentation name override
     template: templates/instrumentation.yaml
     set:

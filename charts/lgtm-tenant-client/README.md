@@ -21,7 +21,7 @@ The default refresh is `1h`. Apply a rotated value now with
 
 ## Values
 
-All defaults are empty strings except `javaImage` and `headersSecretOptional`. Every required value fails rendering with `<key> is required` when empty or missing.
+All defaults are empty strings except `javaImage`, `javaExtensions` and `headersSecretOptional`. Every required value fails rendering with `<key> is required` when empty or missing.
 
 | Key | Required | Meaning |
 | --- | --- | --- |
@@ -34,6 +34,7 @@ All defaults are empty strings except `javaImage` and `headersSecretOptional`. E
 | `instrumentationName` | No | Instrumentation name; defaults to the value of `tenant`. |
 | `headersSecretOptional` | No | Defaults to `true`: the credential Secret reference is optional, so pods start before the ExternalSecret has created it. Exports return an auth error until the Secret exists. Set `false` to require it. |
 | `javaImage` | No | Java auto-instrumentation agent image, pinned by default. Set to an empty string to use the operator default. |
+| `javaExtensions` | No | Defaults to `[]`. Each entry requires `image` pinned by `@sha256:` digest and `dir`. Requires nonempty `javaImage`; renders as `spec.java.extensions`. Overrides pod `OTEL_JAVAAGENT_EXTENSIONS`, so workloads with their own extension must not use this setting. |
 
 Dev uses in-cluster port `4320` and path `/<tenant>`. Prod uses its own port and path
 `/<tenant>/<env>`, for example `:4321/example/prod`. Public receivers use the ingress host.
@@ -49,6 +50,15 @@ region: <region>
 roleArn: arn:aws:iam::<account-id>:role/example-otlp-secrets
 secretName: lgtm/tenants/example-dev/otlp-basic-auth
 receiverUrl: http://alloy-gateway.monitoring.svc.cluster.local:4320/example
+```
+
+To opt into the route extension, add the following values. Replace the placeholder digest with
+the published image digest; `/extensions` is the directory inside the image:
+
+```yaml
+javaExtensions:
+  - image: ghcr.io/<owner>/<repo>/otel-java-route-extension@sha256:<64-hex-digest>
+    dir: /extensions
 ```
 
 Install this chart with those values and configure the workload's operator injection annotation to
