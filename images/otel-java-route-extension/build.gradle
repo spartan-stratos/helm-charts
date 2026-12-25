@@ -1,0 +1,111 @@
+plugins {
+    id 'java'
+}
+
+version = file('VERSION').text.trim()
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.compilerArgs.add('-parameters')
+}
+
+def agentVersions = ['2.22.0', '2.31.1']
+def micronautVersions = ['4.6.3', '4.10.7']
+def appSourceSets = [:]
+
+micronautVersions.each { v ->
+    def app = sourceSets.create('app' + v.replace('.', '_')) {
+        java.srcDir 'src/testApp/java'
+        resources.srcDir 'src/testApp/resources'
+    }
+    appSourceSets[v] = app
+}
+
+agentVersions.each { v ->
+    configurations.create('agent' + v.replace('.', '_')) {
+        canBeConsumed = false
+    }
+}
+
+dependencies {
+    compileOnly platform('io.micronaut.platform:micronaut-platform:4.6.3')
+    compileOnly 'io.micronaut:micronaut-http-server-netty'
+    compileOnly 'io.micronaut:micronaut-router'
+    compileOnly 'io.opentelemetry.javaagent:opentelemetry-javaagent-extension-api:2.22.0-alpha'
+    compileOnly 'io.opentelemetry.javaagent:opentelemetry-javaagent-bootstrap:2.22.0-alpha'
+    compileOnly 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-api:2.22.0'
+    compileOnly 'io.opentelemetry:opentelemetry-api:1.45.0'
+    compileOnly 'net.bytebuddy:byte-buddy:1.15.10'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    agentVersions.each { v ->
+        add('agent' + v.replace('.', '_'), "io.opentelemetry.javaagent:opentelemetry-javaagent:${v}")
+    }
+    appSourceSets.each { v, app ->
+        add(app.implementationConfigurationName, enforcedPlatform("io.micronaut.platform:micronaut-platform:${v}"))
+        add(app.annotationProcessorConfigurationName, enforcedPlatform("io.micronaut.platform:micronaut-platform:${v}"))
+        add(app.annotationProcessorConfigurationName, 'io.micronaut:micronaut-inject-java')
+        add(app.implementationConfigurationName, 'io.micronaut:micronaut-http-server-netty')
+        add(app.implementationConfigurationName, 'io.micronaut:micronaut-management')
+        add(app.implementationConfigurationName, 'io.micronaut:micronaut-jackson-databind')
+        add(app.runtimeOnlyConfigurationName, 'org.yaml:snakeyaml:2.3')
+        add(app.runtimeOnlyConfigurationName, 'ch.qos.logback:logback-classic:1.5.16')
+    }
+}
+
+jar {
+    archiveFileName = 'micronaut-route-extension.jar'
+}
+
+def verifyRouteJar = tasks.register('verifyRouteJar') {
+    dependsOn tasks.named('jar')
+    def artifact = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file artifact
+    doLast {
+        new java.util.zip.ZipFile(artifact.get().asFile).withCloseable { zip ->
+            ['io/spartan/otel/micronaut/MicronautRouteModule.class',
+             'io/spartan/otel/micronaut/RouteExecutorInstrumentation.class',
+             'META-INF/services/io.opentelemetry.javaagent.extension.instrumentation.InstrumentationModule'].each { entry ->
+                if (zip.getEntry(entry) == null) {
+                    throw new GradleException("Extension jar is missing ${entry}")
+                }
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn verifyRouteJar
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    dependsOn verifyRouteJar
+    appSourceSets.values().each { app -> dependsOn tasks.named(app.classesTaskName) }
+    inputs.files(agentVersions.collect { v -> configurations.getByName('agent' + v.replace('.', '_')) })
+    inputs.files(appSourceSets.values().collect { it.runtimeClasspath })
+    doFirst {
+        systemProperty 'otel.test.agentVersions', agentVersions.join(',')
+        systemProperty 'otel.test.micronautVersions', micronautVersions.join(',')
+        systemProperty 'otel.test.extensionJar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath
+        agentVersions.each { v ->
+            systemProperty "otel.test.agentJar.${v}", configurations.getByName('agent' + v.replace('.', '_')).singleFile.absolutePath
+        }
+        appSourceSets.each { v, app ->
+            systemProperty "otel.test.appClasspath.${v}", app.runtimeClasspath.asPath
+        }
+        systemProperty 'otel.test.plainClasspath', sourceSets.test.runtimeClasspath.asPath
+    }
+}
