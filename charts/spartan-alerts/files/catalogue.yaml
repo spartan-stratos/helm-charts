@@ -398,9 +398,9 @@ rules:
   threshold: 0.144
   for: 2m
   expr: |-
-    (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le="1"}[1h]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) > ${THRESHOLD}
-    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le="1"}[5m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) > ${THRESHOLD}
-    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le="1"}[1h]))) >= 5
+    (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[1h]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[5m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[1h]))) >= 5
   summary: '${SERVICE_SHORT} API latency budget burning fast, slow share above ${THRESHOLD} over 1h and 5m (value: {{ $value | humanizePercentage }})'
   description: "At the default threshold this is a 14.4x burn of a 99% under 1 second SLO, so the 30-day latency budget is gone in about 2 days. Needs at least 5 slow requests in 1 hour; /health routes are ignored. Check slow requests and downstream dependencies."
 - alert: ApiLatencyBudgetSlowBurn
@@ -412,8 +412,8 @@ rules:
   threshold: 0.06
   for: 15m
   expr: |-
-    (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le="1"}[6h]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) > ${THRESHOLD}
-    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le="1"}[30m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) > ${THRESHOLD}
-    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le="1"}[6h]))) >= 10
+    (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[6h]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[30m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[6h]))) >= 10
   summary: '${SERVICE_SHORT} API latency budget burning slowly, slow share above ${THRESHOLD} over 6h and 30m (value: {{ $value | humanizePercentage }})'
   description: "At the default threshold this is a 6x burn of a 99% under 1 second SLO, so the 30-day latency budget is gone in about 5 days. Needs at least 10 slow requests in 6 hours; /health routes are ignored. Check slow requests and downstream dependencies."
