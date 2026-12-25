@@ -1201,6 +1201,7 @@ sample receive one synthetic sample. The existing Alertmanager engine harness re
 deployed receiver templates and matches the deployed routes, without sending notifications.
 Explore queries run with the URL's time range directly against Loki, Tempo and Prometheus over
 loopback port-forwards. It reads no Secret and does not authenticate to Grafana.
+It also reads alerting rules from every Thanos ruler across all namespaces, one pod at a time on port 10902; an unreadable ruler exits 2 at stage `ruler-rules`.
 
 The backend and `X-Scope-OrgID` header of organization 1 come from the `grafana_datasource`
 ConfigMaps. A tenant organization maps to its tenant ID through the lookup in the live Slack

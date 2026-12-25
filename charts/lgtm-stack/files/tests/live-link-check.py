@@ -315,12 +315,12 @@ class Cluster:
         scope = ["-n", namespace] if namespace else ["-A"]
         return json.loads(command(["kubectl", "--context", self.context, "get", resource, *scope, "-o", "json"]))
 
-    def forward(self, namespace, name, port):
+    def forward(self, namespace, name, port, *, kind="service"):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             local = sock.getsockname()[1]
         process = subprocess.Popen(["kubectl", "--context", self.context, "-n", namespace,
-                                    "port-forward", "service/" + name,
+                                    "port-forward", kind + "/" + name,
                                     f"{local}:{port}", "--address", "127.0.0.1"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         def close():
@@ -386,6 +386,15 @@ def run(cluster, days):
         history = request(prom, "/api/v1/query_range", {"query": 'max_over_time(ALERTS{alertstate="firing"}[1m])', "start": now - days * 86400, "end": now, "step": 60})["data"]["result"]
         cluster.begin("alert-rules")
         groups = request(prom, "/api/v1/rules", {"type": "alert"})["data"]["groups"]
+        cluster.begin("ruler-rules")
+        rulers = cluster.get("thanosrulers.monitoring.coreos.com")["items"]
+        for ruler in rulers:
+            metadata = ruler["metadata"]
+            ruler_cluster = Cluster(cluster.context)
+            with ruler_cluster.stack:
+                base = ruler_cluster.forward(metadata["namespace"], "thanos-ruler-" + metadata["name"] + "-0", 10902, kind="pod")
+                groups.extend(request(base, "/api/v1/rules", {"type": "alert"})["data"]["groups"])
+        cluster.progress(f"rulers read={len(rulers)}")
         collected = collect(active, history, groups, now)
         samples = newest(collected)
         found, kept = (sum(not s["synthetic"] for s in group) for group in (collected, samples))

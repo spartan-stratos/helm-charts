@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.56.1 (2026-12-26)
+
+### Bug Fixes
+
+* The live Slack link check now includes alerting rules from every Thanos ruler and reports unreadable rulers instead of leaving their links unchecked.
+
 ## 0.56.0 (2026-12-25)
 
 ### Features
