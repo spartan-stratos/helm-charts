@@ -41,6 +41,10 @@ echo "control: unmutated copy passes (exit 0)"
 tmpl="$work/charts/spartan-alerts/files/slack-explore.tmpl"
 
 fresh
+replace "$tmpl" '{{- if and .Annotations.explore_log_selector (not .Labels.pod) -}}' '{{- if and .Annotations.explore_log_selector .Labels.pod -}}'
+expect_fail 'Logs link ignores rule selector' 'Logs link ignores explore_log_selector'
+
+fresh
 replace "$tmpl" '{{- if .Labels.namespace -}}{{- $sel = printf "%s,namespace=%q" $sel .Labels.namespace -}}{{- end -}}' '{{- $sel = printf "%s,namespace=%q" $sel $ns -}}'
 expect_fail 'namespace injected for a namespace-less alert' 'on a label the alert lacks'
 

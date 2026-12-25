@@ -120,7 +120,26 @@ func corpus() (map[string][]Alert, int) {
 }
 
 func logAlerts() []Alert {
-	raw := command(nil, "helm", "template", "t", "charts/spartan-alerts", "--namespace", "acme", "-f", testsDir+"log-rules-values.yaml", "-s", "templates/log-catalogue-rules.yaml")
+	var alerts []Alert
+	for _, mode := range []string{"text", "level"} {
+		for _, source := range []string{"log-catalogue", "log-volume"} {
+			for _, selector := range []string{`{service_name=~".+"}`, `{service_name="worker-${ENV}"}`} {
+				alerts = append(alerts, renderedLogAlerts(mode, source, selector)...)
+			}
+		}
+	}
+	return alerts
+}
+
+func renderedLogAlerts(mode, source, selector string) []Alert {
+	args := []string{"template", "t", "charts/spartan-alerts", "--namespace", "acme", "-f", testsDir + "log-rules-values.yaml", "--set", "env=dev", "--set", "logCatalogue.errorMatch=" + mode, "--set", "logVolume.enabled=true", "-s", "templates/" + source + "-rules.yaml"}
+	field := "logCatalogue"
+	if source == "log-volume" {
+		field = "logVolume"
+	}
+	values, err := json.Marshal(map[string]any{field: map[string]string{"selector": selector}})
+	must(err)
+	raw := command(values, "helm", append(args, "-f", "-")...)
 	var rendered struct{ Data map[string]string }
 	must(json.Unmarshal(command(raw, "yq", "-o=json", "."), &rendered))
 	var rules struct {
@@ -131,23 +150,41 @@ func logAlerts() []Alert {
 			}
 		}
 	}
-	must(json.Unmarshal(command([]byte(rendered.Data["log-catalogue.yaml"]), "yq", "-o=json", "."), &rules))
+	must(json.Unmarshal(command([]byte(rendered.Data[source+".yaml"]), "yq", "-o=json", "."), &rules))
 	want := map[string]string{"LogErrorBurst": `(?i)(\bERROR\b|"acme"|Exception)`, "LogOutOfMemory": `OutOfMemoryError|StackOverflowError`}
+	if mode == "level" {
+		delete(want, "LogErrorBurst")
+	}
 	var alerts []Alert
 	filtered := 0
 	for _, g := range rules.Groups {
 		for _, r := range g.Rules {
+			expanded := r.Annotations["explore_log_selector"]
+			check(expanded != "" && !strings.Contains(expanded, "${") && strings.Contains(r.Expr, expanded), "log selector annotation differs from rule selector: "+r.Alert)
+			expected := strings.ReplaceAll(selector, "${ENV}", "dev")
+			if source == "log-catalogue" {
+				expected += " | k8s_namespace_name=" + strconv.Quote("acme")
+			}
+			check(expanded == expected, "log selector annotation differs from configured selector")
 			pattern := r.Annotations["explore_log_filter"]
 			check(pattern == want[r.Alert], "log annotation differs from expanded raw pattern: "+r.Alert)
 			if pattern != "" {
 				filtered++
 				check(strings.Contains(r.Expr, "|~ "+strconv.Quote(pattern)+" ["), "log annotation differs from rule pattern")
 			}
+			if mode == "level" && r.Alert == "LogErrorBurst" {
+				level := r.Annotations["explore_log_level"]
+				check(level != "" && strings.Contains(r.Expr, "| detected_level=~"+strconv.Quote(level)+" ["), "log level annotation differs from rule level")
+			}
 			r.Labels["alertname"] = r.Alert
 			alerts = append(alerts, Alert{Status: "firing", Labels: r.Labels, Annotations: r.Annotations})
 		}
 	}
-	check(filtered == 2 && len(alerts) == 5, "expected exactly two pattern annotations among five log rules")
+	wantFiltered, wantRules := len(want), 5
+	if source == "log-volume" {
+		wantFiltered, wantRules = 0, 2
+	}
+	check(filtered == wantFiltered && len(alerts) == wantRules, "unexpected log rule or pattern annotation count")
 	return alerts
 }
 

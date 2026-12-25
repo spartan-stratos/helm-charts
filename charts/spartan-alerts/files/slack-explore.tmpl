@@ -4,6 +4,7 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 {{- define "explore.logs" -}}
 {{- $service := or .Labels.service "${SERVICE_NAME}" -}}
 {{- $query := printf "{service_name=%q} | k8s_namespace_name=%q" $service "${NAMESPACE}" -}}
+{{- if and .Annotations.explore_log_selector (not .Labels.pod) -}}{{- $query = .Annotations.explore_log_selector -}}{{- end -}}
 {{- if .Labels.pod -}}
 {{- if match "kube-state-metrics-" .Labels.pod -}}
 {{- $query = printf "{service_name=~\".+\"} | k8s_namespace_name=%q" "${NAMESPACE}" -}}

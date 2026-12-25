@@ -30,6 +30,8 @@
 {{- $high := dict "alert" "LogVolumeHourlyHigh" "expr" (printf "%s > %s" $bytes $ceiling) "for" $cfg.for "labels" $labels "annotations" (dict "summary" "Hourly log byte ceiling exceeded" "description" (printf "Hourly log volume exceeds %s bytes." $ceiling)) -}}
 {{- $surge := dict "alert" "LogVolumeHourlySurge" "expr" (printf "(%s > %v * %s) and (%s > %s)" $bytes $cfg.surgeFactor $mean $bytes $floor) "for" $cfg.surgeFor "labels" $labels "annotations" (dict "summary" "Hourly log byte surge" "description" (printf "Hourly log volume exceeds %v times the previous seven-day hourly mean and %s bytes." $cfg.surgeFactor $floor)) -}}
 {{- $context := deepCopy . -}}
+{{- $_ := set $high.annotations "explore_log_selector" $selector -}}
+{{- $_ := set $surge.annotations "explore_log_selector" $selector -}}
 {{- $_ := set $context.Values "logRules" (dict "configMaps" (list (dict "name" "log-volume" "groups" (list (dict "name" $group "rules" (list $high $surge)))))) -}}
 {{ include (print .Template.BasePath "/loki-rules.yaml") $context }}
 {{- end -}}
