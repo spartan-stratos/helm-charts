@@ -36,7 +36,7 @@ rules:
     sum by (k8s_pod_name) (jvm_memory_used_bytes{namespace="${NAMESPACE}",jvm_memory_type="heap"})
     / on(k8s_pod_name) sum by (k8s_pod_name) (jvm_memory_limit_bytes{namespace="${NAMESPACE}",jvm_memory_type="heap"}) > ${THRESHOLD}
     and on(k8s_pod_name) sum by (k8s_pod_name) (jvm_memory_limit_bytes{namespace="${NAMESPACE}",jvm_memory_type="heap"}) > 0
-  summary: '${SERVICE_SHORT} pod {{ $labels.k8s_pod_name }} heap above ${THRESHOLD} of its limit'
+  summary: '${SERVICE_SHORT} pod {{ $labels.k8s_pod_name }} heap above ${THRESHOLD} of its limit (value: {{ $value | humanizePercentage }})'
   description: Heap stayed near its limit for 15 minutes, so the pod is close to an out-of-memory restart. Check for a leak or a change in load before raising the memory limit.
 - alert: DbPoolHigh
   prefixable: false
@@ -51,7 +51,7 @@ rules:
       sum by (k8s_pod_name, pool_name) (db_client_connections_usage{namespace="${NAMESPACE}",state!="idle"})
       / on(k8s_pod_name, pool_name) max by (k8s_pod_name, pool_name) (db_client_connections_max{namespace="${NAMESPACE}"})
     ) > ${THRESHOLD}
-  summary: '${SERVICE_SHORT} pod {{ $labels.k8s_pod_name }} database pool above ${THRESHOLD} in use'
+  summary: '${SERVICE_SHORT} pod {{ $labels.k8s_pod_name }} database pool above ${THRESHOLD} in use (value: {{ $value | humanizePercentage }})'
   description: The connection pool stayed near capacity for 10 minutes. Requests will start to queue; look for slow queries or a leaked connection.
 - alert: MigrationJobFailed
   prefixable: false
@@ -120,9 +120,9 @@ rules:
   threshold: 0
   for: 5m
   expr: |-
-    (sum(kube_pod_status_phase{namespace="${NAMESPACE}",${POD_SELECTOR},phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}))) == ${THRESHOLD}
-  summary: "${SERVICE_SHORT} has no running pods"
-  description: "No pod has been Running for 5 minutes. Check kubectl -n ${NAMESPACE} get pods and describe the newest pod for the scheduling or image error."
+    (sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}) and on() count(last_over_time(kube_pod_status_ready{namespace="${NAMESPACE}"}[1d])))) == ${THRESHOLD}
+  summary: "${SERVICE_SHORT} has no ready pods"
+  description: "No pod has been Ready for 5 minutes, so the service cannot take traffic even if pods are Running. Check kubectl -n ${NAMESPACE} get pods and describe the newest pod for a failing readiness probe, scheduling or image error."
 - alert: MemoryNearLimit
   prefixable: true
   perWorkload: true
@@ -136,7 +136,7 @@ rules:
   expr: |-
     max by (pod, container) (container_memory_working_set_bytes{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}})
     / on(pod, container) max by (pod, container) (container_spec_memory_limit_bytes{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}} > 0) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} pod {{ $labels.pod }} memory above ${THRESHOLD} of its limit"
+  summary: '${SERVICE_SHORT} pod {{ $labels.pod }} memory above ${THRESHOLD} of its limit (value: {{ $value | humanizePercentage }})'
   description: "Working-set memory stayed above ${THRESHOLD} of the container limit for 5 minutes (configured threshold), so an out-of-memory kill is near. Check for growth in heap or off-heap use before raising the limit."
 - alert: CpuHigh
   prefixable: true
@@ -152,7 +152,7 @@ rules:
   expr: |-
     sum by (pod, container) (rate(container_cpu_usage_seconds_total{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}}[5m]))
     / on(pod, container) max by (pod, container) (kube_pod_container_resource_limits{namespace="${NAMESPACE}",resource="cpu",container="${CONTAINER}",${POD_SELECTOR}} > 0) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} pod {{ $labels.pod }} CPU above ${THRESHOLD} of its limit"
+  summary: '${SERVICE_SHORT} pod {{ $labels.pod }} CPU above ${THRESHOLD} of its limit (value: {{ $value | humanizePercentage }})'
   description: "CPU use stayed above ${THRESHOLD} of the container limit for 5 minutes (configured threshold). Check for a load spike or a busy loop before raising the limit."
 - alert: CpuThrottled
   prefixable: true
@@ -167,7 +167,7 @@ rules:
   expr: |-
     sum by (pod, container) (increase(container_cpu_cfs_throttled_periods_total{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}}[15m]))
     / sum by (pod, container) (increase(container_cpu_cfs_periods_total{namespace="${NAMESPACE}",container="${CONTAINER}",${POD_SELECTOR}}[15m])) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} pod {{ $labels.pod }} CPU throttled above ${THRESHOLD} of periods"
+  summary: '${SERVICE_SHORT} pod {{ $labels.pod }} CPU throttled above ${THRESHOLD} of periods (value: {{ $value | humanizePercentage }})'
   description: "The kernel throttled the container above ${THRESHOLD} of scheduling periods for 15 minutes, so requests slow down even when CPU use looks low. Raise the CPU limit or reduce load."
 - alert: OomKilled
   prefixable: true
@@ -194,7 +194,7 @@ rules:
   for: 5m
   expr: |-
     histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR}}[5m]))) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} HTTP p95 above ${THRESHOLD} seconds"
+  summary: '${SERVICE_SHORT} HTTP p95 above ${THRESHOLD} seconds (value: {{ $value | humanizeDuration }})'
   description: "Service-wide HTTP p95 stayed above ${THRESHOLD} seconds for 5 minutes. Check slow requests and downstream dependency latency."
 - alert: Http5xx
   prefixable: true
@@ -208,7 +208,7 @@ rules:
   expr: |-
     sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_response_status_code=~"5.."}[5m])) >= 2
     and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_response_status_code=~"5.."}[5m])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR}}[5m])) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} HTTP 5xx above ${THRESHOLD} with more than 1 error"
+  summary: '${SERVICE_SHORT} HTTP 5xx above ${THRESHOLD} of requests, {{ $value | printf "%.0f" }} errors in 5 minutes'
   description: "HTTP 5xx exceeded 1 error per 5 minutes and a ${THRESHOLD} ratio of requests for 5 minutes. The ratio guard suppresses quiet-cluster noise. Check server errors and dependencies."
 - alert: UptimeProbeFailed
   prefixable: true
@@ -234,7 +234,7 @@ rules:
   for: 5m
   expr: |-
     max by (dimension_DBInstanceIdentifier) (aws_rds_cpuutilization_average{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} CPU above ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} CPU above ${THRESHOLD} (value: {{ $value | printf "%.0f" }}%)'
   description: "Database CPU stayed above ${THRESHOLD} for 5 minutes (configured threshold). Look for a slow query or a load spike before resizing the instance."
 - alert: RdsCpuCritical
   prefixable: false
@@ -247,7 +247,7 @@ rules:
   for: 5m
   expr: |-
     max by (dimension_DBInstanceIdentifier) (aws_rds_cpuutilization_average{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} CPU above ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} CPU above ${THRESHOLD} (value: {{ $value | printf "%.0f" }}%)'
   description: "Database CPU stayed above ${THRESHOLD} for 5 minutes (configured threshold). Look for a slow query or a load spike before resizing the instance."
 - alert: RdsStorageLow
   prefixable: false
@@ -260,7 +260,7 @@ rules:
   for: 15m
   expr: |-
     min by (dimension_DBInstanceIdentifier) (aws_rds_free_storage_space_minimum{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) < ${THRESHOLD}
-  summary: "${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} free storage below ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} free storage below ${THRESHOLD} (value: {{ $value | humanize1024 }}B)'
   description: "Database free storage stayed below ${THRESHOLD} for 15 minutes. Check storage growth and autoscaling."
 - alert: RdsStorageCritical
   prefixable: false
@@ -273,7 +273,7 @@ rules:
   for: 15m
   expr: |-
     min by (dimension_DBInstanceIdentifier) (aws_rds_free_storage_space_minimum{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) < ${THRESHOLD}
-  summary: "${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} free storage below ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} database {{ $labels.dimension_DBInstanceIdentifier }} free storage below ${THRESHOLD} (value: {{ $value | humanize1024 }}B)'
   description: "Database free storage stayed below ${THRESHOLD} for 15 minutes. Check storage growth and autoscaling."
 - alert: ElasticacheCpuHigh
   prefixable: false
@@ -286,7 +286,7 @@ rules:
   for: 5m
   expr: |-
     max by (dimension_CacheClusterId) (aws_elasticache_engine_cpuutilization_average{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} engine CPU above ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} engine CPU above ${THRESHOLD} (value: {{ $value | printf "%.0f" }}%)'
   description: "The cache engine thread stayed above ${THRESHOLD} CPU for 5 minutes (configured threshold). Check for hot keys or a burst of commands before resizing the node."
 - alert: ElasticacheCpuCritical
   prefixable: false
@@ -299,7 +299,7 @@ rules:
   for: 5m
   expr: |-
     max by (dimension_CacheClusterId) (aws_elasticache_engine_cpuutilization_average{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} engine CPU above ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} engine CPU above ${THRESHOLD} (value: {{ $value | printf "%.0f" }}%)'
   description: "The cache engine thread stayed above ${THRESHOLD} CPU for 5 minutes (configured threshold). Check for hot keys or a burst of commands before resizing the node."
 - alert: ElasticacheMemoryHigh
   prefixable: false
@@ -312,7 +312,7 @@ rules:
   for: 5m
   expr: |-
     max by (dimension_CacheClusterId) (aws_elasticache_database_memory_usage_percentage_maximum{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} memory above ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} memory above ${THRESHOLD} (value: {{ $value | printf "%.0f" }}%)'
   description: "Cache memory stayed above ${THRESHOLD} for 5 minutes (configured threshold). Keys will start to be evicted near 100%; check key growth and TTLs."
 - alert: ElasticacheMemoryCritical
   prefixable: false
@@ -325,7 +325,7 @@ rules:
   for: 5m
   expr: |-
     max by (dimension_CacheClusterId) (aws_elasticache_database_memory_usage_percentage_maximum{namespace="${NAMESPACE}",name!="global",tag_Project="${TAG_PROJECT}"}) > ${THRESHOLD}
-  summary: "${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} memory above ${THRESHOLD}"
+  summary: '${SERVICE_SHORT} cache {{ $labels.dimension_CacheClusterId }} memory above ${THRESHOLD} (value: {{ $value | printf "%.0f" }}%)'
   description: "Cache memory stayed above ${THRESHOLD} for 5 minutes (configured threshold). Keys will start to be evicted near 100%; check key growth and TTLs."
 - alert: ElasticacheEvictions
   prefixable: false
@@ -371,7 +371,7 @@ rules:
     sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[1h])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) > ${THRESHOLD}
     and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[5m])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) > ${THRESHOLD}
     and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[1h])) >= 5
-  summary: "${SERVICE_SHORT} API error budget burning fast, 5xx ratio above ${THRESHOLD} over 1h and 5m"
+  summary: '${SERVICE_SHORT} API error budget burning fast, 5xx ratio above ${THRESHOLD} over 1h and 5m (value: {{ $value | humanizePercentage }})'
   description: "At the default threshold this is a 14.4x burn of a 99.5% SLO, so the 30-day error budget is gone in about 2 days. Needs at least 5 failures in 1 hour; /health routes are ignored. Check server errors, recent deploys and dependencies."
 - alert: ApiErrorBudgetSlowBurn
   prefixable: true
@@ -387,5 +387,33 @@ rules:
     sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[6h])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) > ${THRESHOLD}
     and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[30m])) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) > ${THRESHOLD}
     and sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*",http_response_status_code=~"5.."}[6h])) >= 10
-  summary: "${SERVICE_SHORT} API error budget burning slowly, 5xx ratio above ${THRESHOLD} over 6h and 30m"
+  summary: '${SERVICE_SHORT} API error budget burning slowly, 5xx ratio above ${THRESHOLD} over 6h and 30m (value: {{ $value | humanizePercentage }})'
   description: "At the default threshold this is a 6x burn of a 99.5% SLO, so the 30-day error budget is gone in about 5 days. Needs at least 10 failures in 6 hours; /health routes are ignored. Check server errors, recent deploys and dependencies."
+- alert: ApiLatencyBudgetFastBurn
+  prefixable: true
+  catalogueId: api-latency-budget-fast-burn
+  sources: [http, latencyBudget]
+  severity: critical
+  unit: ratio
+  threshold: 0.144
+  for: 2m
+  expr: |-
+    (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[1h]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[5m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[1h]))) >= 5
+  summary: '${SERVICE_SHORT} API latency budget burning fast, slow share above ${THRESHOLD} over 1h and 5m (value: {{ $value | humanizePercentage }})'
+  description: "At the default threshold this is a 14.4x burn of a 99% under 1 second SLO, so the 30-day latency budget is gone in about 2 days. Needs at least 5 slow requests in 1 hour; /health routes are ignored. Check slow requests and downstream dependencies."
+- alert: ApiLatencyBudgetSlowBurn
+  prefixable: true
+  catalogueId: api-latency-budget-slow-burn
+  sources: [http, latencyBudget]
+  severity: warning
+  unit: ratio
+  threshold: 0.06
+  for: 15m
+  expr: |-
+    (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[6h]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[30m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[30m])) > ${THRESHOLD}
+    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[6h]))) >= 10
+  summary: '${SERVICE_SHORT} API latency budget burning slowly, slow share above ${THRESHOLD} over 6h and 30m (value: {{ $value | humanizePercentage }})'
+  description: "At the default threshold this is a 6x burn of a 99% under 1 second SLO, so the 30-day latency budget is gone in about 5 days. Needs at least 10 slow requests in 6 hours; /health routes are ignored. Check slow requests and downstream dependencies."

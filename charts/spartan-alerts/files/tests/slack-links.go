@@ -72,7 +72,7 @@ func configs(raw []byte) []Config {
 			result = append(result, *c)
 		}
 	}
-	check(len(result) == 2, "expected both receivers")
+	check(len(result) == 1, "expected the namespace receiver")
 	return result
 }
 func execute(source string, data Data) string {
@@ -380,5 +380,5 @@ func main() {
 		check(strings.Contains(execute(c.Text, Data{"firing", Alerts{named}, d.CommonLabels}), "`cluster= namespace=acme service_name=service-example`"), "service_name label must show")
 		check(!strings.Contains(execute(c.Text, d), "service_name="), "absent service_name must not show")
 	}
-	fmt.Println("PASS Slack Explore links: both receivers, firing, resolved, pod, fallback, escaping, mixed and four-alert groups, required org, service_name")
+	fmt.Println("PASS Slack Explore links: namespace receiver, firing, resolved, pod, fallback, escaping, mixed and four-alert groups, required org, service_name")
 }

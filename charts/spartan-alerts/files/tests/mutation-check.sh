@@ -38,6 +38,18 @@ run
 [[ $rc -eq 0 ]] || { echo "unmutated control failed (exit $rc)"; tail -8 "$work/out.txt"; exit 1; }
 echo "control: unmutated copy passes (exit 0)"
 
+fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" '{{ $value | printf "%.0f" }}%' '{{ $value | humanizePercentage }}'
+expect_fail 'percent value multiplied by one hundred' 'RdsCpuHigh summary must format measured value for unit percent'
+
+fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" '(sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}) and on() count(last_over_time(kube_pod_status_ready{namespace="${NAMESPACE}"}[1d])))) == ${THRESHOLD}' '(sum(kube_pod_status_phase{namespace="${NAMESPACE}",${POD_SELECTOR},phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}))) == ${THRESHOLD}'
+expect_fail 'Running pods mistaken for Ready pods' 'NoReadyPods fires just beyond threshold'
+
+fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" 'count(last_over_time(kube_pod_status_ready{namespace="${NAMESPACE}"}[1d]))' 'count(kube_pod_status_ready{namespace="${NAMESPACE}"})'
+expect_fail 'readiness presence forgets stale series' 'NoReadyPods fires when the only pod is unschedulable after readiness goes stale'
+
 tmpl="$work/charts/spartan-alerts/files/slack-explore.tmpl"
 
 fresh
@@ -72,4 +84,7 @@ run
 echo "control: same-name workload copies pass (exit 0)"
 replace "$t/explore-fixtures.go" 'return name + "/" + labels["workload"]' 'return name'
 expect_fail 'explore expression keyed by alert name only' 'clamp_max(count('
+fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" '    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le=~"1|1[.]0"}[5m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) > ${THRESHOLD}' ''
+expect_fail 'latency fast burn ignores its short window' 'Latency fast burn is silent when only the long window is high'
 echo "PASS mutation check: every mutation was rejected"

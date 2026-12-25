@@ -30,7 +30,14 @@
 {{- range $name, $override := $cfg.overrides -}}
 {{- if not (hasKey $known $name) -}}{{- fail (printf "unknown override key: %s" $name) -}}{{- end -}}
 {{- range $field, $value := $override -}}
-{{- if not (has $field (list "threshold" "for" "severity" "enabled" "tier")) -}}{{- fail (printf "unknown override field: %s" $field) -}}{{- end -}}
+{{- if not (has $field (list "threshold" "for" "severity" "enabled" "tier" "runbookUrl" "dashboardUrl")) -}}{{- fail (printf "unknown override field: %s for %s" $field $name) -}}{{- end -}}
+{{- if eq $field "runbookUrl" -}}
+{{- if not (and (kindIs "string" $value) (hasPrefix "https://" (toString $value))) -}}{{- fail (printf "bad runbookUrl for %s: must start with https://" $name) -}}{{- end -}}
+{{- end -}}
+{{- if eq $field "dashboardUrl" -}}
+{{- if not (and (kindIs "string" $value) (hasPrefix "/" (toString $value))) -}}{{- fail (printf "bad dashboardUrl for %s: must start with /" $name) -}}{{- end -}}
+{{- $_ := include "spartan-alerts.expandFixed" (dict "root" $ "field" (printf "overrides.%s.dashboardUrl" $name) "text" $value) -}}
+{{- end -}}
 {{- end -}}
 {{- if and (hasKey $override "tier") (not (has $override.tier (list "P1" "P2" "P3"))) -}}{{- fail (printf "bad tier for %s" $name) -}}{{- end -}}
 {{- end -}}
@@ -52,7 +59,14 @@
 {{- range $name, $override := (default (dict) $workload.overrides) -}}
 {{- if not (hasKey $known $name) -}}{{- fail (printf "unknown override key: %s" $name) -}}{{- end -}}
 {{- range $field, $value := $override -}}
-{{- if not (has $field (list "threshold" "for" "severity" "enabled" "tier")) -}}{{- fail (printf "unknown override field: %s" $field) -}}{{- end -}}
+{{- if not (has $field (list "threshold" "for" "severity" "enabled" "tier" "runbookUrl" "dashboardUrl")) -}}{{- fail (printf "unknown override field: %s for %s" $field $name) -}}{{- end -}}
+{{- if eq $field "runbookUrl" -}}
+{{- if not (and (kindIs "string" $value) (hasPrefix "https://" (toString $value))) -}}{{- fail (printf "bad runbookUrl for %s: must start with https://" $name) -}}{{- end -}}
+{{- end -}}
+{{- if eq $field "dashboardUrl" -}}
+{{- if not (and (kindIs "string" $value) (hasPrefix "/" (toString $value))) -}}{{- fail (printf "bad dashboardUrl for %s: must start with /" $name) -}}{{- end -}}
+{{- $_ := include "spartan-alerts.expandFixed" (dict "root" $ "field" (printf "overrides.%s.dashboardUrl" $name) "text" $value) -}}
+{{- end -}}
 {{- end -}}
 {{- if and (hasKey $override "tier") (not (has $override.tier (list "P1" "P2" "P3"))) -}}{{- fail (printf "bad tier for %s" $name) -}}{{- end -}}
 {{- if not (hasKey $perWorkload $name) -}}{{- fail (printf "workload override requires perWorkload alert: %s" $name) -}}{{- end -}}
@@ -114,12 +128,19 @@
 {{- if eq $entry.alert "HttpP95Slow" -}}
 {{- $_ := set $annotations "trace_query" (printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && duration > %ss}" $.Values.service.name $.Release.Namespace $.Release.Namespace $formatted) -}}
 {{- end -}}
+{{- if has "latencyBudget" $entry.sources -}}
+{{- $_ := set $annotations "trace_query" (printf "{resource.service.name=%q && (resource.k8s.namespace.name=%q || resource.service.namespace=%q) && kind=server && duration > 1s}" $.Values.service.name $.Release.Namespace $.Release.Namespace) -}}
+{{- end -}}
 {{- if $cfg.runbookUrl -}}{{- $_ := set $annotations "runbook_url" $cfg.runbookUrl -}}{{- end -}}
 {{- if and $podDashboard (has $entry.catalogueId $podDashboardIds) -}}{{- $_ := set $annotations "dashboard_url" $podDashboard -}}{{- end -}}
+{{- if hasKey $override "runbookUrl" -}}{{- $_ := set $annotations "runbook_url" $override.runbookUrl -}}{{- end -}}
+{{- if hasKey $override "dashboardUrl" -}}
+{{- $_ := set $annotations "dashboard_url" (include "spartan-alerts.expandFixed" (dict "root" $ "field" (printf "overrides.%s.dashboardUrl" $entry.alert) "text" $override.dashboardUrl)) -}}
+{{- end -}}
 {{- $name := $entry.alert -}}
 {{- if $entry.prefixable -}}{{- $name = printf "%s%s" (default $cfg.alertPrefix (index $target "alertPrefix")) $entry.alert -}}{{- end -}}
 {{/* WHY: a tenant that already writes one of these alerts keeps its own, so it never fires twice. */}}
-{{- $yields := or (has "podsMissing" $entry.sources) (has "errorBudget" $entry.sources) -}}
+{{- $yields := or (has "podsMissing" $entry.sources) (has "errorBudget" $entry.sources) (has "latencyBudget" $entry.sources) -}}
 {{- $duration := $entry.for -}}{{- if hasKey $override "for" -}}{{- $duration = $override.for -}}{{- end -}}
 {{- $labels := dict "namespace" $.Release.Namespace "severity" $severity "tier" (ternary "P2" "P3" (eq $severity "critical")) "catalogue_id" $entry.catalogueId -}}
 {{- if hasKey $override "tier" -}}{{- $_ := set $labels "tier" $override.tier -}}{{- end -}}

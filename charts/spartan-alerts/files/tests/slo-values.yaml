@@ -7,4 +7,4 @@ catalogue:
   workloads:
   - {name: alpha, container: app, podRegex: 'app-.*', alertPrefix: Alpha}
   - {name: beta, container: worker, podRegex: 'worker-.*', alertPrefix: Beta}
-  sources: {kubeState: true, cadvisor: false, http: true, probe: false, podsMissing: true, errorBudget: true}
+  sources: {kubeState: true, cadvisor: false, http: true, probe: false, podsMissing: true, errorBudget: true, latencyBudget: true}

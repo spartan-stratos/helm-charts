@@ -79,16 +79,16 @@ tests:
   - matchRegex:
       path: spec.groups[0].rules[2].expr
       pattern: 'job_name=~"hook-.\+"'
-- it: NoReadyPods fires when the Running series is absent
+- it: NoReadyPods gates absent workload readiness on namespace readiness metrics
   asserts:
   - matchRegex:
       path: spec.groups[0].rules[3].expr
-      pattern: '^\(sum\(kube_pod_status_phase\{.*phase="Running"\}\) or \(vector\(0\) and on\(\) count\(kube_pod_status_phase\{namespace="alerts-test"\}\)\)\) == 0$'
+      pattern: '^\(sum\(kube_pod_status_ready\{.*condition="true"\}\) or \(vector\(0\) and on\(\) count\(kube_pod_status_phase\{namespace="alerts-test"\}\) and on\(\) count\(last_over_time\(kube_pod_status_ready\{namespace="alerts-test"\}\[1d\]\)\)\)\) == 0$'
 - it: every rule exposes its own expression as explore_expr
   asserts:
   - equal:
       path: spec.groups[0].rules[3].annotations.explore_expr
-      value: '(sum(kube_pod_status_phase{namespace="alerts-test",pod=~"app-.+",phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="alerts-test"}))) == 0'
+      value: '(sum(kube_pod_status_ready{namespace="alerts-test",pod=~"app-.+",condition="true"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="alerts-test"}) and on() count(last_over_time(kube_pod_status_ready{namespace="alerts-test"}[1d])))) == 0'
   - matchRegex:
       path: spec.groups[0].rules[8].annotations.explore_expr
       pattern: '^histogram_quantile\(0.95, .*> 1$'
@@ -412,7 +412,7 @@ tests:
     catalogue.overrides.Http5xx.noSuchField: 1
   asserts:
   - failedTemplate:
-      errorMessage: 'unknown override field: noSuchField'
+      errorMessage: 'unknown override field: noSuchField for Http5xx'
 - it: rejects bad severity
   set:
     catalogue.overrides.Http5xx.severity: info
@@ -700,7 +700,7 @@ tests:
     catalogue.podRegex: ''
   asserts:
   - failedTemplate:
-      errorMessage: 'unknown override field: noSuchField'
+      errorMessage: 'unknown override field: noSuchField for Http5xx'
 - it: rejects unknown workload field
   set:
     catalogue.workloads: [{"name": "alpha", "container": "api", "podRegex": "api-.+", "alertPrefix": "Alpha", "noSuchField": "1"}, {"name": "beta", "container": "worker", "podRegex": "worker-.+", "alertPrefix": "Beta"}]
@@ -811,3 +811,62 @@ tests:
       path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetSlowBurn")]
   - exists:
       path: spec.groups[0].rules[?(@.alert == "PodsMissing")]
+- it: leaves latency budget burns off by default
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+- it: enables both latency budget burns with slow trace links
+  set:
+    catalogue.sources.latencyBudget: true
+  asserts:
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")].annotations.trace_query
+      value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 1s}'
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")].annotations.trace_query
+      value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 1s}'
+- it: gates latency budget burns on http metrics
+  set:
+    catalogue.sources.latencyBudget: true
+    catalogue.sources.http: false
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+- it: leaves both latency budget burns to consumer rules with the same final names
+  set:
+    catalogue.sources.latencyBudget: true
+    groups: [{name: own, rules: [{alert: ApiLatencyBudgetFastBurn, expr: up == 0}, {alert: ApiLatencyBudgetSlowBurn, expr: up == 0}]}]
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+- it: prefixes latency budget burns and yields only on the final name
+  set:
+    catalogue.sources.latencyBudget: true
+    catalogue.alertPrefix: Svc
+    groups: [{name: own, rules: [{alert: SvcApiLatencyBudgetFastBurn, expr: up == 0}, {alert: ApiLatencyBudgetSlowBurn, expr: up == 0}]}]
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "SvcApiLatencyBudgetFastBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "SvcApiLatencyBudgetSlowBurn")]
+- it: keeps the one second trace boundary when the slow share threshold is overridden
+  set:
+    catalogue.sources.latencyBudget: true
+    catalogue.overrides.ApiLatencyBudgetFastBurn.threshold: 0.2
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")].expr
+      pattern: '> 0\.2'
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")].annotations.trace_query
+      value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 1s}'
