@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.14 (2026-12-25)
+
+### Bug Fixes
+
+* Grafana runs 13.2.9 instead of 13.2.2. It fixes CVE-2026-142621, where a Viewer can run code on the server through SQL expressions, and the other security fixes released since 13.2.2.
+
 ## 0.54.13 (2026-12-25)
 
 ### Features
