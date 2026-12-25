@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.12 (2026-12-25)
+
+### Bug Fixes
+
+* With `alerting.heartbeat.enabled`, only a `Watchdog` from the platform Prometheus reaches `watchdog-sns`. A `Watchdog` from any other source is dropped, so it cannot keep the heartbeat alive.
+* The Slack title, Logs and grouped Logs links of `TenantNoTelemetry` search the tenant namespace instead of the monitoring namespace. A group that mixes tenant namespaces has no grouped link.
+
 ## 0.54.11 (2026-12-25)
 
 ### Bug Fixes

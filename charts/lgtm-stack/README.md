@@ -1067,8 +1067,9 @@ Rendering fails when an input is missing or inconsistent, when `alerting.slack.e
 annotation or `create: false`.
 
 The chart adds a `watchdog-sns` receiver (`sigv4.region` only) and a first child route matching `alertname = Watchdog`
-(`continue: false`, group by `alertname`, group wait `0s`, interval `1m`), ahead of the route that drops `info|none`
-alerts. It sets the Alertmanager ServiceAccount annotation `eks.amazonaws.com/role-arn` to `roleArn`, keeping other
+from the platform Prometheus only (`prometheus =~ <namespace>/.+`; `continue: false`, group by `alertname`, group wait
+`0s`, interval `1m`), followed by a route that drops every other `Watchdog`, both ahead of the route that drops
+`info|none` alerts. It sets the Alertmanager ServiceAccount annotation `eks.amazonaws.com/role-arn` to `roleArn`, keeping other
 annotations. No access key, secret key, profile or Secret is used: the pod's web identity supplies credentials.
 
 The role needs `sns:Publish` on the topic and a trust policy for the `monitoring` Alertmanager ServiceAccount
