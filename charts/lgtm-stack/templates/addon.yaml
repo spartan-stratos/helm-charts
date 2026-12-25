@@ -154,7 +154,8 @@ data:
 {{- $matchers = append $matchers (dict "name" $label "matchType" "=" "value" $value) }}
 {{- end }}
 {{- $receiverName := printf "slack-tenant-%s" $name }}
-{{- $route := dict "receiver" $receiverName "continue" true "matchers" $matchers }}
+{{- if and (hasKey . "exclusive") (not (kindIs "bool" .exclusive)) }}{{ fail "alerting.slack.tenantRoutes exclusive must be a boolean" }}{{ end }}
+{{- $route := dict "receiver" $receiverName "continue" (not (.exclusive | default false)) "matchers" $matchers }}
 {{- $routes = printf "%s%s\n" $routes (toYaml (list $route) | indent 6) }}
 {{- /* Clone the shared body so future message changes reach every tenant receiver. */}}
 {{- $receiver := replace "- name: slack\n" (printf "- name: %s\n" ($receiverName | quote)) $sharedReceiver }}

@@ -136,7 +136,7 @@ alerting:
     enabled: false
     secretName: alert-slack
     secretKey: webhook-url
-    # Platform-owned routes reach tenants whose alerts have no Kubernetes namespace.
+    # Platform-owned routes reach tenants whose alerts have no Kubernetes namespace; exclusive: true prevents shared delivery (default false).
     # Each webhook Secret must already exist in monitoring, just like the shared webhook Secret.
     tenantRoutes: []
     unrouted:

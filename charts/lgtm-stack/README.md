@@ -56,7 +56,9 @@ Dropped lines cannot trigger log alerts; configure retention separately from fil
 
 Configure `alerting.slack.tenantRoutes` in platform values to route namespace-less tenant alerts
 through the global `monitoring/slack` AlertmanagerConfig. Routes precede shared Slack routes
-and use `continue: true`, preserving shared delivery. The default `[]` preserves existing output.
+and default to `continue: true`, preserving shared delivery. The default `[]` preserves existing output.
+Set the optional boolean `exclusive: true` on a list route or `tenantsById.<id>.alerting` to render
+`continue: false` and keep matching alerts out of the shared channel; the default is `false`.
 Each unique `name` supplies a receiver suffix. `matchers` must be a non-empty map of plain strings
 including `tenant`; configured matches use exact equality, including values containing regex characters.
 Each route also requires severity `warning` or `critical`, excluding `info` and `none` alerts.
