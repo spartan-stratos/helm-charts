@@ -57,26 +57,46 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.route.routes
-          count: 3
+          count: 4
       - equal:
           path: spec.route.routes[0]
           value:
             receiver: watchdog-sns
             continue: false
-            matchers: [{ name: alertname, matchType: "=", value: Watchdog }]
+            matchers:
+              - { name: alertname, matchType: "=", value: Watchdog }
+              - { name: prometheus, matchType: "=~", value: "monitoring/.+" }
             groupBy: [alertname]
             groupWait: 0s
             groupInterval: 1m
             repeatInterval: 5m
       - equal:
-          path: spec.route.routes[1].receiver
+          path: spec.route.routes[1]
+          value:
+            receiver: "null"
+            continue: false
+            matchers: [{ name: alertname, matchType: "=", value: Watchdog }]
+      - equal:
+          path: spec.route.routes[2].receiver
           value: slack
       - equal:
-          path: spec.route.routes[2]
+          path: spec.route.routes[3]
           value:
             receiver: "null"
             continue: true
             matchers: [{ name: severity, matchType: "=~", value: "info|none" }]
+
+  - it: "takes the platform Prometheus matcher from the namespace value"
+    template: templates/addon.yaml
+    set:
+      mode: addon
+      addon: alertmanagerConfig
+      namespace: observability
+      alerting.heartbeat: *hb
+    asserts:
+      - equal:
+          path: spec.route.routes[0].matchers[1]
+          value: { name: prometheus, matchType: "=~", value: "observability/.+" }
 
   - it: "renders the SNS receiver with the region only"
     template: templates/addon.yaml
@@ -129,12 +149,15 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.route.routes
-          count: 2
+          count: 3
       - equal:
           path: spec.route.routes[0].repeatInterval
           value: 2m
       - equal:
           path: spec.route.routes[1].receiver
+          value: "null"
+      - equal:
+          path: spec.route.routes[2].receiver
           value: slack
       - equal:
           path: spec.route.receiver

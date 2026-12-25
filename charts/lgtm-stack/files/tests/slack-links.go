@@ -194,6 +194,12 @@ func checkTitlePriority(config slackConfig, start time.Time, from string) {
 	require(strings.Contains(got, "/d/7d57716318ee0dddbac5a7f451fb7753/node-exporter-nodes?") && strings.Contains(got, "var-instance=node-1%3A9100"), "tenant node-exporter alert must keep the node title link: %s", got)
 	got, _ = title(map[string]string{"tenant":"acme", "namespace":"acme"}, map[string]string{"log_filter":"|= \"boom\""})
 	checkLink(got, "loki", `{service_name=~".+"} | k8s_namespace_name="acme" |= "boom"`, from, "now")
+	noTelemetry := map[string]string{"tenant":"acme", "namespace":"monitoring", "tenant_namespace":"acme"}
+	got, text = title(noTelemetry, map[string]string{})
+	checkLink(got, "loki", `{service_name=~".+"} | k8s_namespace_name="acme"`, from, "now")
+	require(strings.Contains(text, "<"+got+"|Logs>") && !strings.Contains(got, "monitoring"), "no-telemetry alert must search the tenant namespace: %s", text)
+	got, _ = title(map[string]string{"tenant":"unknown", "namespace":"monitoring", "tenant_namespace":"tenant-rules"}, map[string]string{})
+	checkNsDash(got, "tenant-rules", from, "now")
 	got, text = title(map[string]string{"tenant":"unknown", "namespace":"tenant-rules"}, map[string]string{})
 	checkNsDash(got, "tenant-rules", from, "now")
 	require(!strings.Contains(text, "|Logs>"), "tenant without an org must not gain Logs: %s", text)
@@ -229,6 +235,14 @@ func checkGroupLinks(config slackConfig, start time.Time, from string) {
 	mixed := groupOf(4, map[string]string{"tenant":"acme"}, start)
 	for i := range mixed.Alerts { mixed.Alerts[i].Labels["namespace"] = fmt.Sprintf("ns-%d", i) }
 	require(len(groupLink.FindAllStringSubmatch(execute(config.Text, mixed), -1)) == 0, "mixed-namespace group got a link")
+	silent := groupOf(4, map[string]string{"tenant":"acme", "namespace":"monitoring", "tenant_namespace":"acme"}, start)
+	silent.CommonLabels["tenant_namespace"] = "acme"
+	found = groupLink.FindAllStringSubmatch(execute(config.Text, silent), -1)
+	require(len(found) == 1, "no-telemetry group link count: %d", len(found))
+	checkLink(found[0][1], "loki", `{service_name=~".+"} | k8s_namespace_name="acme"`, earliest, "now")
+	delete(silent.CommonLabels, "tenant_namespace")
+	silent.Alerts[1].Labels["tenant_namespace"] = "acme-other"
+	require(len(groupLink.FindAllStringSubmatch(execute(config.Text, silent), -1)) == 0, "mixed-tenant-namespace group got a link")
 	resolved := groupOf(4, map[string]string{"tenant":"acme", "namespace":"acme"}, start)
 	resolved.Status = "resolved"
 	var latest time.Time
