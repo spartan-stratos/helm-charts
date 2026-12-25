@@ -1,0 +1,67 @@
+suite: Gateway span URL redaction
+templates:
+  - templates/gateway-config.yaml
+set:
+  mode: addon
+  addon: gatewayConfig
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  tenantIsolation.enabled: true
+  tenants:
+    - id: example
+      namespaces: [example-prod]
+      port: 4320
+      htpasswdSecret: {name: example-otlp, key: htpasswd}
+tests:
+  - it: redacts all four span URL attributes without namespace stamping
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)context = "span".*replace_pattern.*url.full.*replace_pattern.*url.query.*replace_pattern.*http.url.*replace_pattern.*http.target'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '\$\{1\}REDACTED'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'access_token\|refresh_token\|id_token\|input_token\|fb_exchange_token\|client_secret\|api_secret\|api_key\|apikey\|key\|token\|code\|state\|secret\|password\|email\|sig\|signature\|X-Amz-'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '\(\?i\)\(\(\?:\^\|\[\?&\]\)'
+  - it: redacts with namespace stamping
+    set:
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          stampNamespace: example-prod
+          port: 4320
+          htpasswdSecret: {name: example-otlp, key: htpasswd}
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'replace_pattern.*url.full'
+  - it: leaves non isolated lanes unchanged
+    set:
+      tenantIsolation.enabled: false
+    asserts:
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'replace_pattern.*REDACTED'
+  - it: leaves ECS lanes unchanged
+    set:
+      tenants:
+        - id: example
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4320
+              htpasswdSecret: {name: example-otlp, key: htpasswd}
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/example-cluster
+                serviceNames: [example-api]
+    asserts:
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'replace_pattern.*REDACTED'

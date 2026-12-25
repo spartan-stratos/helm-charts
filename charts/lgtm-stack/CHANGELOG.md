@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.56.0 (2026-12-25)
+
+### Features
+
+* Isolated Kubernetes gateway lanes redact credential query values in span attributes `url.full`, `url.query`, `http.url` and `http.target` by default. Secrets in the URL path are not covered.
+
 ## 0.55.1 (2026-12-25)
 
 ### Bug Fixes

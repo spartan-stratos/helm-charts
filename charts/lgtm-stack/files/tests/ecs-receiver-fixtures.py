@@ -20,6 +20,8 @@ IDENTITY = ("cloud.account.id", "aws.ecs.cluster.arn", "service.name", "aws.ecs.
 CLAIMS = {"tenant": "other", "env": "prod", "deployment.environment": "prod",
           "deployment.environment.name": "prod", "service.instance.id": "other-task",
           "namespace": "other", "k8s.namespace.name": "other"}
+SPAN_URLS = {"url.full": "https://example.com/p?access_token=abc&page=2&monkey=ok",
+             "url.query": "client_secret=abc&x=1"}
 ALIASES = {"cloud_account_id": "other", "aws_ecs_cluster_arn": "other",
            "aws_ecs_task_arn": "other", "service_name": "other",
            "service_instance_id": "other", "deployment_environment": "other",
