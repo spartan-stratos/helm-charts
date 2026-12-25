@@ -120,7 +120,7 @@ rules:
   threshold: 0
   for: 5m
   expr: |-
-    (sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_ready{namespace="${NAMESPACE}"}))) == ${THRESHOLD}
+    (sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}) and on() count(last_over_time(kube_pod_status_ready{namespace="${NAMESPACE}"}[1d])))) == ${THRESHOLD}
   summary: "${SERVICE_SHORT} has no ready pods"
   description: "No pod has been Ready for 5 minutes, so the service cannot take traffic even if pods are Running. Check kubectl -n ${NAMESPACE} get pods and describe the newest pod for a failing readiness probe, scheduling or image error."
 - alert: MemoryNearLimit

@@ -83,12 +83,12 @@ tests:
   asserts:
   - matchRegex:
       path: spec.groups[0].rules[3].expr
-      pattern: '^\(sum\(kube_pod_status_ready\{.*condition="true"\}\) or \(vector\(0\) and on\(\) count\(kube_pod_status_ready\{namespace="alerts-test"\}\)\)\) == 0$'
+      pattern: '^\(sum\(kube_pod_status_ready\{.*condition="true"\}\) or \(vector\(0\) and on\(\) count\(kube_pod_status_phase\{namespace="alerts-test"\}\) and on\(\) count\(last_over_time\(kube_pod_status_ready\{namespace="alerts-test"\}\[1d\]\)\)\)\) == 0$'
 - it: every rule exposes its own expression as explore_expr
   asserts:
   - equal:
       path: spec.groups[0].rules[3].annotations.explore_expr
-      value: '(sum(kube_pod_status_ready{namespace="alerts-test",pod=~"app-.+",condition="true"}) or (vector(0) and on() count(kube_pod_status_ready{namespace="alerts-test"}))) == 0'
+      value: '(sum(kube_pod_status_ready{namespace="alerts-test",pod=~"app-.+",condition="true"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="alerts-test"}) and on() count(last_over_time(kube_pod_status_ready{namespace="alerts-test"}[1d])))) == 0'
   - matchRegex:
       path: spec.groups[0].rules[8].annotations.explore_expr
       pattern: '^histogram_quantile\(0.95, .*> 1$'

@@ -138,7 +138,27 @@ tests:
         tier: P2
         catalogue_id: no-ready-pods
       exp_annotations:
-        explore_expr: "(sum(kube_pod_status_ready{namespace=\"default\",pod=~\"app-.*\",condition=\"true\"}) or (vector(0) and on() count(kube_pod_status_ready{namespace=\"default\"}))) == 0"
+        explore_expr: "(sum(kube_pod_status_ready{namespace=\"default\",pod=~\"app-.*\",condition=\"true\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}) and on() count(last_over_time(kube_pod_status_ready{namespace=\"default\"}[1d])))) == 0"
+        summary: Test has no ready pods
+        description: No pod has been Ready for 5 minutes, so the service cannot take traffic even if pods are Running.
+          Check kubectl -n default get pods and describe the newest pod for a failing readiness probe, scheduling or image error.
+- name: NoReadyPods fires when the only pod is unschedulable after readiness goes stale
+  interval: 1m
+  input_series:
+  - {series: 'kube_pod_status_ready{namespace="default",pod="app-1",condition="true"}', values: '1x10 stale'}
+  - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Pending"}', values: '1x30'}
+  - {series: 'kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}', values: '0x30'}
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: TestNoReadyPods
+    exp_alerts:
+    - exp_labels:
+        namespace: default
+        severity: critical
+        tier: P2
+        catalogue_id: no-ready-pods
+      exp_annotations:
+        explore_expr: "(sum(kube_pod_status_ready{namespace=\"default\",pod=~\"app-.*\",condition=\"true\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}) and on() count(last_over_time(kube_pod_status_ready{namespace=\"default\"}[1d])))) == 0"
         summary: Test has no ready pods
         description: No pod has been Ready for 5 minutes, so the service cannot take traffic even if pods are Running.
           Check kubectl -n default get pods and describe the newest pod for a failing readiness probe, scheduling or image error.
@@ -657,6 +677,8 @@ tests:
   input_series:
   - series: kube_pod_status_ready{namespace="default",pod="other-1",condition="true"}
     values: 1x30
+  - series: kube_pod_status_phase{namespace="default",pod="other-1",phase="Running"}
+    values: 1x30
   alert_rule_test:
   - eval_time: 20m
     alertname: TestNoReadyPods
@@ -667,7 +689,7 @@ tests:
         tier: P2
         catalogue_id: no-ready-pods
       exp_annotations:
-        explore_expr: "(sum(kube_pod_status_ready{namespace=\"default\",pod=~\"app-.*\",condition=\"true\"}) or (vector(0) and on() count(kube_pod_status_ready{namespace=\"default\"}))) == 0"
+        explore_expr: "(sum(kube_pod_status_ready{namespace=\"default\",pod=~\"app-.*\",condition=\"true\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}) and on() count(last_over_time(kube_pod_status_ready{namespace=\"default\"}[1d])))) == 0"
         summary: Test has no ready pods
         description: No pod has been Ready for 5 minutes, so the service cannot take traffic even if pods are Running.
           Check kubectl -n default get pods and describe the newest pod for a failing readiness probe, scheduling or image error.

@@ -13,7 +13,7 @@ All notable changes to this chart will be documented in this file.
 ### Bug Fixes
 
 * `Http5xx` summaries show the error count over five minutes without formatting it as a percentage.
-* `NoReadyPods` now also fires for Running but unready pods. It stays silent when readiness metrics are missing from the namespace.
+* `NoReadyPods` now also fires for Running but unready pods. Absent readiness series count as zero only with current namespace pod-phase metrics and readiness metrics seen within the last day. It stays silent when readiness metrics were never collected or were last seen more than a day ago.
 * One unused `-service` AlertmanagerConfig per release is pruned on upgrade, with no change in alert delivery. The `-namespace` configuration is unchanged.
 
 ## 0.18.1 (2026-12-25)

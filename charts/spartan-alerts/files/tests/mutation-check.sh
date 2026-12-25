@@ -43,8 +43,12 @@ replace "$work/charts/spartan-alerts/files/catalogue.yaml" '{{ $value | printf "
 expect_fail 'percent value multiplied by one hundred' 'RdsCpuHigh summary must format measured value for unit percent'
 
 fresh
-replace "$work/charts/spartan-alerts/files/catalogue.yaml" '(sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_ready{namespace="${NAMESPACE}"}))) == ${THRESHOLD}' '(sum(kube_pod_status_phase{namespace="${NAMESPACE}",${POD_SELECTOR},phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}))) == ${THRESHOLD}'
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" '(sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}) and on() count(last_over_time(kube_pod_status_ready{namespace="${NAMESPACE}"}[1d])))) == ${THRESHOLD}' '(sum(kube_pod_status_phase{namespace="${NAMESPACE}",${POD_SELECTOR},phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}))) == ${THRESHOLD}'
 expect_fail 'Running pods mistaken for Ready pods' 'NoReadyPods fires just beyond threshold'
+
+fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" 'count(last_over_time(kube_pod_status_ready{namespace="${NAMESPACE}"}[1d]))' 'count(kube_pod_status_ready{namespace="${NAMESPACE}"})'
+expect_fail 'readiness presence forgets stale series' 'NoReadyPods fires when the only pod is unschedulable after readiness goes stale'
 
 tmpl="$work/charts/spartan-alerts/files/slack-explore.tmpl"
 
