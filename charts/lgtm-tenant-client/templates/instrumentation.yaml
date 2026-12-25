@@ -1,4 +1,14 @@
 {{- $tenant := required "tenant is required" .Values.tenant -}}
+{{- if and .Values.javaExtensions (not .Values.javaImage) -}}
+{{- fail "javaExtensions requires javaImage" -}}
+{{- end -}}
+{{- range .Values.javaExtensions -}}
+{{- $image := required "javaExtensions entry image is required" .image -}}
+{{- $dir := required "javaExtensions entry dir is required" .dir -}}
+{{- if not (regexMatch "@sha256:[a-fA-F0-9]{64}$" $image) -}}
+{{- fail "javaExtensions entry image must be pinned by @sha256: digest" -}}
+{{- end -}}
+{{- end -}}
 apiVersion: opentelemetry.io/v1alpha1
 kind: Instrumentation
 metadata:
@@ -19,4 +29,11 @@ spec:
 {{- with .Values.javaImage }}
   java:
     image: {{ . | quote }}
+{{- with $.Values.javaExtensions }}
+    extensions:
+{{- range . }}
+      - image: {{ .image | quote }}
+        dir: {{ .dir | quote }}
+{{- end }}
+{{- end }}
 {{- end }}
