@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.18.1 (2026-12-25)
+
+### Bug Fixes
+
+* Use each log rule's expanded selector in Slack Logs links so namespace-wide alerts include matching lines from every service.
+
 ## 0.18.0 (2026-12-24)
 
 ### Features

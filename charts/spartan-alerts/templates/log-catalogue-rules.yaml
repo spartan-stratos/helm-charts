@@ -60,6 +60,7 @@
 {{- $expr := $entry.expr -}}
 {{- range $token, $value := $texts -}}{{- $expr = replace $token $value $expr -}}{{- end -}}
 {{- $annotations := dict "summary" (replace "${NAMESPACE}" $.Release.Namespace $entry.summary) "description" $entry.description -}}
+{{- $_ := set $annotations "explore_log_selector" (printf "%s | k8s_namespace_name=%s" $selector ($.Release.Namespace | toJson)) -}}
 {{- if eq (default "" $entry.logPattern) "error" -}}
 {{- if eq $cfg.errorMatch "level" -}}
 {{- $expr = printf "sum(count_over_time(%s | k8s_namespace_name=%s | detected_level=~%s [10m])) > %.0f" $selector ($.Release.Namespace | toJson) ($cfg.errorLevels | toJson) (float64 $cfg.errorBurstThreshold) -}}

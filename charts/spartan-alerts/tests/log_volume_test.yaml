@@ -9,6 +9,16 @@ set:
   service.name: svc
   env: dev
 tests:
+  - it: carries the expanded selector on both volume rules
+    template: templates/log-volume-rules.yaml
+    set:
+      logVolume.enabled: true
+      logVolume.selector: '{service_name="worker-${ENV}"}'
+    asserts:
+      - matchRegex:
+          path: 'data["log-volume.yaml"]'
+          pattern: '(?s)alert: LogVolumeHourlyHigh.*explore_log_selector: ''\{service_name="worker-dev"\}''.*alert: LogVolumeHourlySurge.*explore_log_selector: ''\{service_name="worker-dev"\}'''
+      - notMatchRegex: {path: 'data["log-volume.yaml"]', pattern: 'k8s_namespace_name'}
   - it: leaves the default render unchanged by adding no documents
     template: templates/log-volume-rules.yaml
     asserts:

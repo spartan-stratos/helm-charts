@@ -8,6 +8,16 @@ set:
   env: dev
   catalogue.alertPrefix: Api
 tests:
+  - it: carries the expanded selector on all five catalogue rules
+    set:
+      logCatalogue.selector: '{service_name="worker-${ENV}"}'
+    asserts:
+      - matchRegex:
+          path: 'data["log-catalogue.yaml"]'
+          pattern: '(?s)(explore_log_selector: ''\{service_name="worker-dev"\} \| k8s_namespace_name="tenant-dev"''.*){5}'
+      - notMatchRegex:
+          path: 'data["log-catalogue.yaml"]'
+          pattern: '(?s)(explore_log_selector:.*){6}'
   - it: keeps the default text expression and annotation
     asserts:
       - matchRegex:
@@ -39,6 +49,7 @@ tests:
           path: 'data["log-catalogue.yaml"]'
           pattern: 'expr: sum\(count_over_time\(\{service_name="custom"\} \| k8s_namespace_name="custom-prod"\s+\| detected_level=~"warn\|error" \[10m\]\)\) > 42'
       - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: 'explore_log_level: warn\|error'}
+      - matchRegex: {path: 'data["log-catalogue.yaml"]', pattern: '(?s)(explore_log_selector: ''\{service_name="custom"\} \| k8s_namespace_name="custom-prod"''.*){5}'}
   - it: rejects an unknown error matching mode
     set:
       logCatalogue.errorMatch: regex

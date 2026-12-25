@@ -45,6 +45,8 @@ for rule in rules:
     assert rule['labels']['namespace'] == 'tenant-' + environment
     assert 'k8s_namespace_name="tenant-' + environment + '"' in rule['expr']
     assert '${' not in rule['expr']
+    assert rule['annotations']['explore_log_selector'] == '{service_name=~".+"} | k8s_namespace_name="tenant-' + environment + '"'
+    assert rule['annotations']['explore_log_selector'] in rule['expr']
 assert '|~ "OutOfMemoryError|StackOverflowError" [5m])) > 0' in rules[0]['expr']
 assert '|~ "(?i)(\\\\bERROR\\\\b|\\\\bFATAL\\\\b|Exception)" [10m])) > 200' in rules[1]['expr']
 assert float(rules[2]['expr'].rsplit(' > ', 1)[1]) == 100000000

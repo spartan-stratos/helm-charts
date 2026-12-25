@@ -37,6 +37,8 @@ for fixture in "$base"/files/tests/*values*.yaml; do
   helm template compatibility "$chart" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/log-catalogue-rules.yaml > "$tmp/current-log-catalogue.yaml"
   # The chart label changes on every release and is not rule content.
   sed -i.bak '/^    helm\.sh\/chart: /d' "$tmp/base-log-catalogue.yaml" "$tmp/current-log-catalogue.yaml"
+  # Known intended change vs base: log rules carry their expanded selector.
+  sed -i.bak '/^[[:space:]]*explore_log_selector:/d' "$tmp/base-log-catalogue.yaml" "$tmp/current-log-catalogue.yaml"
   diff -u "$tmp/base-log-catalogue.yaml" "$tmp/current-log-catalogue.yaml"
   helm template compatibility "$base" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/alertmanager.yaml > "$tmp/base-alertmanager.yaml"
   helm template compatibility "$chart" --namespace example-dev -f "$fixture" --set grafanaOrgId=7 -s templates/alertmanager.yaml > "$tmp/current-alertmanager.yaml"
@@ -44,6 +46,8 @@ for fixture in "$base"/files/tests/*values*.yaml; do
   sed -i.bak 's/| k8s_pod_name=%q" \("[^"]*"\) \.Labels\.pod/| pod=%q or k8s_pod_name=%q" \1 .Labels.pod .Labels.pod/' "$tmp/base-alertmanager.yaml"
   # Known intended change vs base: level annotations add a detected-level matcher.
   sed -i.bak -e '/^[[:space:]]*{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}$/d' -e 's/{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}//g' "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
+  # Known intended change vs base: selector annotations replace the service fallback.
+  sed -i.bak -e '/^[[:space:]]*{{- if and \.Annotations\.explore_log_selector (not \.Labels\.pod) -}}{{- [$]query = \.Annotations\.explore_log_selector -}}{{- end -}}$/d' -e 's/{{- if and \.Annotations\.explore_log_selector (not \.Labels\.pod) -}}{{- [$]query = \.Annotations\.explore_log_selector -}}{{- end -}}//g' "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   diff -u "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   echo "PASS existing fixture: $name"
   count=$((count + 1))

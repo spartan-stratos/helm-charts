@@ -118,6 +118,10 @@ func link(raw string, a Alert, kind string) {
 		check(query.QueryType == "traceql" && query.Query == expected, "trace query")
 	} else {
 		expected := fmt.Sprintf("{service_name=%q} | k8s_namespace_name=%q", service, "acme")
+		if selector := a.Annotations["explore_log_selector"]; selector != "" && a.Labels["pod"] == "" {
+			expected = selector
+			check(strings.HasPrefix(query.Expr, expected), "Logs link ignores explore_log_selector")
+		}
 		if isKSM(a) {
 			expected = fmt.Sprintf("{service_name=~\".+\"} | k8s_namespace_name=%q", "acme")
 		} else if a.Labels["pod"] != "" {
@@ -125,6 +129,9 @@ func link(raw string, a Alert, kind string) {
 		}
 		if pattern := a.Annotations["explore_log_filter"]; pattern != "" {
 			expected += fmt.Sprintf(" |~ %q", pattern)
+		}
+		if levels := a.Annotations["explore_log_level"]; levels != "" {
+			expected += fmt.Sprintf(" | detected_level=~%q", levels)
 		}
 		check(query.QueryType == "range" && query.Expr == expected, "log query")
 		if a.Annotations["explore_log_filter"] == "" {
@@ -261,6 +268,8 @@ func main() {
 	filteredPod.Annotations = map[string]string{"summary": "example", "description": "example", "runbook_url": "https://example.test/runbook", "dashboard_url": "/d/example", "explore_log_filter": `(?i)\bERROR\b|"failure"`}
 	filteredResolved := resolved
 	filteredResolved.Annotations = filteredPod.Annotations
+	selectorPod := pod
+	selectorPod.Annotations = map[string]string{"runbook_url": "https://example.test/runbook", "explore_log_selector": `{service_name="other"}`, "explore_log_filter": "failure", "explore_log_level": "error|fatal"}
 	route := a
 	route.Labels = map[string]string{"service": "service-example", "http_route": `/items/"quoted\path`}
 	trace := pod
@@ -274,7 +283,7 @@ func main() {
 	plainDashboard.Annotations = map[string]string{"dashboard_url": "/d/example", "runbook_url": "https://example.test/runbook"}
 	logs := fallback
 	logs.Annotations = map[string]string{"runbook_url": "https://example.test/runbook"}
-	groups := []Alerts{{svc}, {a}, {resolved}, {pod}, {filteredPod}, {filteredResolved}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}, {route}, {trace}, {dashboard}, {orgDashboard}, {plainDashboard}, {logs}}
+	groups := []Alerts{{svc}, {a}, {resolved}, {pod}, {filteredPod}, {filteredResolved}, {selectorPod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}, {route}, {trace}, {dashboard}, {orgDashboard}, {plainDashboard}, {logs}}
 	re := regexp.MustCompile(`<([^<>]+)\|(Metrics|Logs|Traces)>`)
 	reLogs := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
 	for _, c := range configs(enabled) {
