@@ -176,6 +176,17 @@ otelcol.processor.filter "trace_drop_{{ .index }}" {
 {{/* Kubernetes namespace and tenant stamping. Scope: lane and isolation. */}}
 {{- define "lgtm-stack.gateway.kubernetes.normalization" -}}
 {{- $lane := .lane -}}
+{{- if .isolation }}
+{{- $sensitive := "access_token|refresh_token|id_token|input_token|fb_exchange_token|client_secret|api_secret|api_key|apikey|key|token|code|state|secret|password|email|sig|signature|X-Amz-[^=&#?]*|X-Goog-[^=&#?]*" -}}
+trace_statements {
+  context = "span"
+  statements = [
+{{- range $attribute := list "url.full" "url.query" "http.url" "http.target" }}
+    {{ printf `replace_pattern(attributes[%s], %s, "${1}REDACTED") where attributes[%s] != nil` ($attribute | toJson) ((printf `(?i)((?:^|[?&])(?:%s)=)[^&#]*` $sensitive) | toRawJson) ($attribute | toJson) | quote }},
+{{- end }}
+  ]
+}
+{{- end }}
 {{- if and .isolation $lane.logEnvironment }}
 log_statements {
   context = "resource"

@@ -233,6 +233,13 @@ def run(results):
         send('logs', 'legacy', payload, serial, keep)
         log_level_cases += 1
     assert log_level_cases == 114, ('missing log level cases', log_level_cases)
+    serial += 1
+    url_serial = serial
+    payload = F['make_payload']('traces', lane='legacy', serial=serial)
+    payload['resourceSpans'][0]['scopeSpans'][0]['spans'][0]['attributes'].extend(
+        F['attributes'](F['SPAN_URLS']))
+    send('traces', 'legacy', payload, serial, True)
+    trace_urls_redacted = False
     trace_drop_cases = 0
     for db_key in ('db.system', 'db.system.name'):
         for case, kind, parent, status, database, keep in (
@@ -303,6 +310,11 @@ def run(results):
                         check_signal_attrs(signal, attrs(item.get('attributes', [])), lane, trace_paths.get(identity))
                     else:
                         assert rattrs['tenant'] == 'legacy' and rattrs['k8s.namespace.name'] == 'example-legacy'
+                        if signal == 'traces' and identity == url_serial:
+                            span_attrs = attrs(item.get('attributes', []))
+                            assert span_attrs['url.full'] == 'https://example.com/p?access_token=REDACTED&page=2&monkey=ok'
+                            assert span_attrs['url.query'] == 'client_secret=REDACTED&x=1'
+                            trace_urls_redacted = True
                         environment = {k: v for k, v in original.items() if k.startswith('deployment.environment')}
                         if signal == 'logs' and not environment:
                             environment = {'deployment.environment.name': 'dev'}
@@ -337,9 +349,10 @@ def run(results):
             assert labels['aws_ecs_cluster_arn'] == f'arn:aws:ecs:us-west-2:{account}:cluster/{cluster}'
             assert labels['aws_ecs_task_arn'] == labels['instance']
             assert not FORBIDDEN.intersection(labels) and 'forged' not in labels.values() and 'other' not in labels.values()
+    assert trace_urls_redacted, 'missing redacted URL span'
     sink.shutdown()
     proxy.shutdown()
-    return {'status': 'passed', 'requests': counter, 'required_positive_ids': len(required), 'seen_ids': len(seen), 'negative_ids': len(negative), 'drained': True, 'trace_paths_preserved': True, 'root_db_span_cases': trace_drop_cases, 'log_level_cases': log_level_cases, 'tempo_red_wiring_tested': False, 'prometheus_proxy': feedback}
+    return {'status': 'passed', 'requests': counter, 'required_positive_ids': len(required), 'seen_ids': len(seen), 'negative_ids': len(negative), 'drained': True, 'trace_paths_preserved': True, 'trace_urls_redacted': trace_urls_redacted, 'root_db_span_cases': trace_drop_cases, 'log_level_cases': log_level_cases, 'tempo_red_wiring_tested': False, 'prometheus_proxy': feedback}
 
 if __name__ == '__main__':
     directory = pathlib.Path('/results')
