@@ -78,3 +78,115 @@ tests:
   asserts:
   - failedTemplate:
       errorMessage: 'catalogue.serviceName: empty token ${ENV}'
+- it: rule links replace catalogue defaults and expand the namespace
+  set:
+    catalogue.runbookUrl: https://example.test/default
+    catalogue.dashboards.pod: /d/default
+    catalogue.overrides.MemoryNearLimit.runbookUrl: https://example.test/memory
+    catalogue.overrides.MemoryNearLimit.dashboardUrl: '/d/memory?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}'
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "MemoryNearLimit")].annotations.runbook_url
+      value: https://example.test/memory
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "MemoryNearLimit")].annotations.dashboard_url
+      value: '/d/memory?var-namespace=alerts-test&var-pod={{ $labels.pod }}'
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "CpuHigh")].annotations.runbook_url
+      value: https://example.test/default
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "CpuHigh")].annotations.dashboard_url
+      value: /d/default
+- it: workload links win over global rule links
+  set:
+    catalogue.container: ''
+    catalogue.podRegex: ''
+    catalogue.overrides.MemoryNearLimit: {runbookUrl: 'https://example.test/global', dashboardUrl: /d/global}
+    catalogue.workloads:
+    - name: alpha
+      container: app
+      podRegex: app-.+
+      alertPrefix: Alpha
+      overrides:
+        MemoryNearLimit: {runbookUrl: 'https://example.test/workload', dashboardUrl: '/d/workload?namespace=${NAMESPACE}'}
+    - name: beta
+      container: worker
+      podRegex: worker-.+
+      alertPrefix: Beta
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "AlphaMemoryNearLimit")].annotations.runbook_url
+      value: https://example.test/workload
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "AlphaMemoryNearLimit")].annotations.dashboard_url
+      value: /d/workload?namespace=alerts-test
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "BetaMemoryNearLimit")].annotations.runbook_url
+      value: https://example.test/global
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "BetaMemoryNearLimit")].annotations.dashboard_url
+      value: /d/global
+- it: shared rules may have dashboards without a pod dashboard
+  set:
+    catalogue.overrides.HttpP95Slow.dashboardUrl: /d/http
+  asserts:
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "HttpP95Slow")].annotations.dashboard_url
+      value: /d/http
+- it: rejects an HTTP rule runbook
+  set:
+    catalogue.overrides.MemoryNearLimit.runbookUrl: http://example.test/runbook
+  asserts:
+  - failedTemplate:
+      errorMessage: 'bad runbookUrl for MemoryNearLimit: must start with https://'
+- it: rejects a full dashboard URL
+  set:
+    catalogue.overrides.MemoryNearLimit.dashboardUrl: https://example.test/d/memory
+  asserts:
+  - failedTemplate:
+      errorMessage: 'bad dashboardUrl for MemoryNearLimit: must start with /'
+- it: rejects an empty rule runbook
+  set:
+    catalogue.overrides.MemoryNearLimit.runbookUrl: ''
+  asserts:
+  - failedTemplate:
+      errorMessage: 'bad runbookUrl for MemoryNearLimit: must start with https://'
+- it: rejects a non-string dashboard
+  set:
+    catalogue.overrides.MemoryNearLimit.dashboardUrl: 12
+  asserts:
+  - failedTemplate:
+      errorMessage: 'bad dashboardUrl for MemoryNearLimit: must start with /'
+- it: rejects unknown tokens in rule dashboards
+  set:
+    catalogue.overrides.MemoryNearLimit.dashboardUrl: '/d/memory?namespace=${BOGUS}'
+  asserts:
+  - failedTemplate:
+      errorMessage: 'catalogue.overrides.MemoryNearLimit.dashboardUrl: unknown token ${BOGUS}'
+- it: rejects an HTTP workload runbook even if the workload is disabled
+  set:
+    catalogue.container: ''
+    catalogue.podRegex: ''
+    catalogue.workloads:
+    - name: alpha
+      container: app
+      podRegex: app-.+
+      enabled: false
+      overrides:
+        MemoryNearLimit: {runbookUrl: 'http://example.test/runbook'}
+  asserts:
+  - failedTemplate:
+      errorMessage: 'bad runbookUrl for MemoryNearLimit: must start with https://'
+- it: rejects a full workload dashboard URL
+  set:
+    catalogue.container: ''
+    catalogue.podRegex: ''
+    catalogue.workloads:
+    - name: alpha
+      container: app
+      podRegex: app-.+
+      overrides:
+        MemoryNearLimit: {dashboardUrl: 'https://example.test/d/memory'}
+  asserts:
+  - failedTemplate:
+      errorMessage: 'bad dashboardUrl for MemoryNearLimit: must start with /'

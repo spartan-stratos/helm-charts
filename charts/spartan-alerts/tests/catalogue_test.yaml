@@ -412,7 +412,7 @@ tests:
     catalogue.overrides.Http5xx.noSuchField: 1
   asserts:
   - failedTemplate:
-      errorMessage: 'unknown override field: noSuchField'
+      errorMessage: 'unknown override field: noSuchField for Http5xx'
 - it: rejects bad severity
   set:
     catalogue.overrides.Http5xx.severity: info
@@ -700,7 +700,7 @@ tests:
     catalogue.podRegex: ''
   asserts:
   - failedTemplate:
-      errorMessage: 'unknown override field: noSuchField'
+      errorMessage: 'unknown override field: noSuchField for Http5xx'
 - it: rejects unknown workload field
   set:
     catalogue.workloads: [{"name": "alpha", "container": "api", "podRegex": "api-.+", "alertPrefix": "Alpha", "noSuchField": "1"}, {"name": "beta", "container": "worker", "podRegex": "worker-.+", "alertPrefix": "Beta"}]

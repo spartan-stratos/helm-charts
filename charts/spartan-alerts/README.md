@@ -423,7 +423,7 @@ Consumer `groups` remain independent.
 | `rds.storageWarningBytes` | `0` | Free storage warning threshold in bytes. Zero omits the rule. |
 | `rds.storageCriticalBytes` | `0` | Free storage critical threshold in bytes. Zero omits the rule. |
 | `inhibit` | `true` | Add critical-to-warning inhibition when the catalogue is enabled. |
-| `overrides` | `{}` | Map base alert names to `threshold`, `for`, `severity`, or `enabled`. |
+| `overrides` | `{}` | Map base alert names to `threshold`, `for`, `severity`, `enabled`, `tier`, `runbookUrl`, or `dashboardUrl`. `runbookUrl` must start with `https://` and replaces the catalogue runbook for that rule. `dashboardUrl` must start with `/` and replaces the rule dashboard, including `dashboards.pod`; `${NAMESPACE}` expands in it. Slack prefixes the Grafana address. Workload overrides accept the same fields and take precedence. |
 
 ### catalogue.workloads
 

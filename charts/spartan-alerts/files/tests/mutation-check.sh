@@ -39,6 +39,10 @@ run
 echo "control: unmutated copy passes (exit 0)"
 
 fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" '{{ $value | printf "%.0f" }}%' '{{ $value | humanizePercentage }}'
+expect_fail 'percent value multiplied by one hundred' 'RdsCpuHigh summary must format measured value for unit percent'
+
+fresh
 replace "$work/charts/spartan-alerts/files/catalogue.yaml" '(sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_ready{namespace="${NAMESPACE}"}))) == ${THRESHOLD}' '(sum(kube_pod_status_phase{namespace="${NAMESPACE}",${POD_SELECTOR},phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}))) == ${THRESHOLD}'
 expect_fail 'Running pods mistaken for Ready pods' 'NoReadyPods fires just beyond threshold'
 

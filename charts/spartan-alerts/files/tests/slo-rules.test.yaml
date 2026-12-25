@@ -89,7 +89,7 @@ tests:
     - exp_labels: &fastLabels {namespace: default, catalogue_id: api-error-budget-fast-burn, severity: critical, tier: P2}
       exp_annotations: &fastAnnotations
         explore_expr: "sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",http_response_status_code=~\"5..\"}[1h])) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[1h])) > 0.072\nand sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",http_response_status_code=~\"5..\"}[5m])) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[5m])) > 0.072\nand sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",http_response_status_code=~\"5..\"}[1h])) >= 5"
-        summary: Test API error budget burning fast, 5xx ratio above 0.072 over 1h and 5m
+        summary: 'Test API error budget burning fast, 5xx ratio above 0.072 over 1h and 5m (value: 10%)'
         description: At the default threshold this is a 14.4x burn of a 99.5% SLO, so the 30-day error budget is gone in about 2 days. Needs at least 5 failures in 1 hour; /health routes are ignored. Check server errors, recent deploys and dependencies.
 - name: Fast burn fires from the fifth failure
   interval: 1m
@@ -97,7 +97,7 @@ tests:
   - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api",http_response_status_code="500"}', values: '0x60 1+1x5 6x10'}
   - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api",http_response_status_code="200"}', values: '100x80'}
   alert_rule_test:
-  - {eval_time: 68m, alertname: ApiErrorBudgetFastBurn, exp_alerts: [{exp_labels: *fastLabels, exp_annotations: *fastAnnotations}]}
+  - {eval_time: 68m, alertname: ApiErrorBudgetFastBurn, exp_alerts: [{exp_labels: *fastLabels, exp_annotations: {<<: *fastAnnotations, summary: 'Test API error budget burning fast, 5xx ratio above 0.072 over 1h and 5m (value: 100%)'}}]}
 - name: Fast burn is silent with fewer than 5 failures
   interval: 1m
   input_series:
@@ -157,7 +157,7 @@ tests:
     - exp_labels: &slowLabels {namespace: default, catalogue_id: api-error-budget-slow-burn, severity: warning, tier: P3}
       exp_annotations: &slowAnnotations
         explore_expr: "sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",http_response_status_code=~\"5..\"}[6h])) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[6h])) > 0.03\nand sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",http_response_status_code=~\"5..\"}[30m])) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[30m])) > 0.03\nand sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",http_response_status_code=~\"5..\"}[6h])) >= 10"
-        summary: Test API error budget burning slowly, 5xx ratio above 0.03 over 6h and 30m
+        summary: 'Test API error budget burning slowly, 5xx ratio above 0.03 over 6h and 30m (value: 5%)'
         description: At the default threshold this is a 6x burn of a 99.5% SLO, so the 30-day error budget is gone in about 5 days. Needs at least 10 failures in 6 hours; /health routes are ignored. Check server errors, recent deploys and dependencies.
 - name: Slow burn fires with 12 failures
   interval: 1m
@@ -165,7 +165,7 @@ tests:
   - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api",http_response_status_code="500"}', values: '0x360 1+1x11 12x40'}
   - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api",http_response_status_code="200"}', values: '100x420'}
   alert_rule_test:
-  - {eval_time: 390m, alertname: ApiErrorBudgetSlowBurn, exp_alerts: [{exp_labels: *slowLabels, exp_annotations: *slowAnnotations}]}
+  - {eval_time: 390m, alertname: ApiErrorBudgetSlowBurn, exp_alerts: [{exp_labels: *slowLabels, exp_annotations: {<<: *slowAnnotations, summary: 'Test API error budget burning slowly, 5xx ratio above 0.03 over 6h and 30m (value: 100%)'}}]}
 - name: Slow burn is silent with fewer than 10 failures
   interval: 1m
   input_series:

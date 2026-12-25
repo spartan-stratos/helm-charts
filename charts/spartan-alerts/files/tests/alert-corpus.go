@@ -59,6 +59,9 @@ func fixtureAlerts(files []string, annotations map[string]map[string]string) []A
 					labels["alertname"] = art.Alertname
 					notes := text(e.ExpAnnotations)
 					for k, v := range annotations[art.Alertname] {
+						if k == "summary" || k == "description" {
+							continue
+						}
 						notes[k] = v
 					}
 					out = append(out, Alert{Status: "firing", Labels: labels, Annotations: notes})
@@ -235,7 +238,27 @@ func corpusMetrics(raw string, a Alert, who string) {
 	}
 }
 
+func checkCatalogueSummaries() {
+	var catalogue struct {
+		Rules []struct{ Alert, Unit, Summary string }
+	}
+	readJSON("charts/spartan-alerts/files/catalogue.yaml", &catalogue)
+	check(len(catalogue.Rules) > 0, "empty catalogue summary coverage")
+	formats := map[string]string{
+		"ratio":   `{{ $value | humanizePercentage }}`,
+		"percent": `{{ $value | printf "%.0f" }}%`,
+		"bytes":   `{{ $value | humanize1024 }}B`,
+		"seconds": `{{ $value | humanizeDuration }}`,
+	}
+	for _, r := range catalogue.Rules {
+		if format, measured := formats[r.Unit]; measured {
+			check(strings.Contains(r.Summary, format), fmt.Sprintf("%s summary must format measured value for unit %s", r.Alert, r.Unit))
+		}
+	}
+}
+
 func corpusChecks(configs []Config) {
+	checkCatalogueSummaries()
 	sources, total := corpus()
 	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	var names []string

@@ -6,6 +6,8 @@ All notable changes to this chart will be documented in this file.
 
 ### Bug Fixes
 
+* Catalogue summaries show the measured value in the rule's unit alongside the configured threshold. CloudWatch percentages stay on their 0-100 scale.
+* Catalogue and workload overrides accept per-rule `runbookUrl` (HTTPS) and `dashboardUrl` (Grafana path, with namespace expansion). Workload values take precedence.
 * `NoReadyPods` now also fires for Running but unready pods. It stays silent when readiness metrics are missing from the namespace.
 * One unused `-service` AlertmanagerConfig per release is pruned on upgrade, with no change in alert delivery. The `-namespace` configuration is unchanged.
 
