@@ -4,7 +4,7 @@ Provide namespace-scoped alert routing with optional webhook secret synchronizat
 
 ## Introduction
 
-This chart creates two AlertmanagerConfig objects: one matches the namespace label, and one matches the service label on alerts from outside the release namespace, so an alert carrying both labels posts once.
+This chart creates one AlertmanagerConfig object that matches the namespace label. The operator's OnNamespace matcher strategy scopes every route to the release namespace.
 Both route warning and critical alerts to Slack. Metric rules come from consumer-supplied `groups` or the opt-in catalogue. The log catalogue renders by default.
 
 ## Prerequisites
@@ -84,8 +84,9 @@ catalogue:
 
 Here voice and bench may scale to zero (`minReplicas: 0` in their workload configuration).
 Disable `NoReadyPods` only for those workloads; keep it for always-on workloads.
-The chart does not read replica settings. This rule checks Running phase, not readiness, and is
-silent when matching series are absent; it is not a complete absence detector.
+The chart does not read replica settings. This rule checks Ready condition, including Running but
+unready pods. It also fires when workload readiness series are absent but another pod in the
+namespace has readiness metrics; it stays silent when the namespace has no readiness metrics.
 
 Put environment differences in `helm/alerts/values-dev.yaml`, for example:
 
@@ -418,7 +419,7 @@ Consumer `groups` remain independent.
 | `tagProject` | `""` | RDS and ElastiCache `tag_Project` selector. Empty uses `service.name`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
 | `runbookUrl` | `""` | Optional `runbook_url` annotation on every catalogue rule. Every rule also gets an `explore_expr` annotation (its expression) that feeds the Slack Metrics link. |
 | `dashboards.pod` | `""` | Grafana path template (for example `/d/<uid>?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}&orgId=1`) set as the `dashboard_url` annotation on pod-level rules (not NoReadyPods). Slack prefixes it with `grafanaUrl`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`; `{{ $labels.pod }}` stays a Prometheus template. |
-| `sources` | `{kubeState: true, cadvisor: true, http: true, probe: true, rds: false, elasticache: false, durable: false, otelJvm: false, otelDbPool: false, migration: false, podsMissing: true, errorBudget: true}` | Render a rule only when all its sources are enabled. `podsMissing` alerts when a workload has no Running pod at all, which `NoReadyPods` cannot see once every pod is gone; it needs `kube_namespace_status_phase` for the namespace, so a stopped kube-state-metrics does not page. `errorBudget` adds fast and slow burn alerts for a 99.5% SLO on 5xx responses; turn one off through `overrides`. For these two sources only, an alert with the same final name under `groups` replaces the catalogue one. |
+| `sources` | `{kubeState: true, cadvisor: true, http: true, probe: true, rds: false, elasticache: false, durable: false, otelJvm: false, otelDbPool: false, migration: false, podsMissing: true, errorBudget: true}` | Render a rule only when all its sources are enabled. `podsMissing` alerts when a workload has no Running pod at all; it needs `kube_namespace_status_phase` for the namespace, so a stopped kube-state-metrics does not page. `NoReadyPods` separately checks readiness and requires readiness metrics somewhere in the namespace. `errorBudget` adds fast and slow burn alerts for a 99.5% SLO on 5xx responses; turn one off through `overrides`. For these two sources only, an alert with the same final name under `groups` replaces the catalogue one. |
 | `rds.storageWarningBytes` | `0` | Free storage warning threshold in bytes. Zero omits the rule. |
 | `rds.storageCriticalBytes` | `0` | Free storage critical threshold in bytes. Zero omits the rule. |
 | `inhibit` | `true` | Add critical-to-warning inhibition when the catalogue is enabled. |
@@ -494,7 +495,8 @@ The tier follows the final severity: critical is P2 and warning is P3.
 | ElasticacheEvictions | false | elasticache | count | 0 | 0m | warning | P3 |
 
 CpuHigh requires both cadvisor and kubeState. It cannot fire for a container without a positive CPU limit.
-NoReadyPods checks Running phase, not readiness, and stays silent when no matching series exists.
+NoReadyPods checks Ready condition and fires even for Running but unready pods. Missing workload
+readiness series count as zero only when the namespace has readiness metrics; otherwise it stays silent.
 PodFailed excludes Evicted pods. Scope `podRegex` to app pods to exclude jobs.
 HTTP rules assume stable OTel metric names `http_server_request_duration_seconds` and label `http_response_status_code`.
 Http5xx also requires at least two errors in five minutes. It stays silent at zero traffic or a single error.

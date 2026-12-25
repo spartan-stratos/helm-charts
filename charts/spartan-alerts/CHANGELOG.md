@@ -2,6 +2,13 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.19.0 (2026-12-25)
+
+### Bug Fixes
+
+* `NoReadyPods` now also fires for Running but unready pods. It stays silent when readiness metrics are missing from the namespace.
+* One unused `-service` AlertmanagerConfig per release is pruned on upgrade, with no change in alert delivery. The `-namespace` configuration is unchanged.
+
 ## 0.18.1 (2026-12-25)
 
 ### Bug Fixes

@@ -22,7 +22,9 @@ new_sources_off=(--set catalogue.sources.podsMissing=false --set catalogue.sourc
 render_pair() {
   helm template compatibility "$base" --namespace example-dev -f "$1" --set grafanaOrgId=7 "${new_sources_off[@]}" > "$tmp/base.yaml"
   helm template compatibility "$chart" --namespace example-dev -f "$2" --set grafanaOrgId=7 "${new_sources_off[@]}" "${@:3}" > "$tmp/current.yaml"
-  project "$tmp/base.yaml" > "$tmp/base.json"
+  # Known intended change vs base: the unreachable service configuration is removed.
+  yq 'select(.kind != "AlertmanagerConfig" or ([.spec.route.matchers[] | select(.name == "namespace" and .matchType == "!=")] | length) == 0)' "$tmp/base.yaml" > "$tmp/base-compatible.yaml"
+  project "$tmp/base-compatible.yaml" > "$tmp/base.json"
   project "$tmp/current.yaml" > "$tmp/current.json"
 }
 
@@ -48,7 +50,10 @@ for fixture in "$base"/files/tests/*values*.yaml; do
   sed -i.bak -e '/^[[:space:]]*{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}$/d' -e 's/{{- if \.Annotations\.explore_log_level -}}{{- [$]query = printf "%s | detected_level=~%q" [$]query \.Annotations\.explore_log_level -}}{{- end -}}//g' "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
   # Known intended change vs base: selector annotations replace the service fallback.
   sed -i.bak -e '/^[[:space:]]*{{- if and \.Annotations\.explore_log_selector (not \.Labels\.pod) -}}{{- [$]query = \.Annotations\.explore_log_selector -}}{{- end -}}$/d' -e 's/{{- if and \.Annotations\.explore_log_selector (not \.Labels\.pod) -}}{{- [$]query = \.Annotations\.explore_log_selector -}}{{- end -}}//g' "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
-  diff -u "$tmp/base-alertmanager.yaml" "$tmp/current-alertmanager.yaml"
+  # Known intended change vs base: only the namespace configuration can match OnNamespace routes.
+  yq -o=json 'select([.spec.route.matchers[] | select(.name == "namespace" and .matchType == "!=")] | length == 0)' "$tmp/base-alertmanager.yaml" > "$tmp/base-alertmanager-namespace.yaml"
+  yq -o=json '.' "$tmp/current-alertmanager.yaml" > "$tmp/current-alertmanager-namespace.yaml"
+  diff -u "$tmp/base-alertmanager-namespace.yaml" "$tmp/current-alertmanager-namespace.yaml"
   echo "PASS existing fixture: $name"
   count=$((count + 1))
 done

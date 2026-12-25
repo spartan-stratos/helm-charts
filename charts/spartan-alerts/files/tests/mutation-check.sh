@@ -38,6 +38,10 @@ run
 [[ $rc -eq 0 ]] || { echo "unmutated control failed (exit $rc)"; tail -8 "$work/out.txt"; exit 1; }
 echo "control: unmutated copy passes (exit 0)"
 
+fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" '(sum(kube_pod_status_ready{namespace="${NAMESPACE}",${POD_SELECTOR},condition="true"}) or (vector(0) and on() count(kube_pod_status_ready{namespace="${NAMESPACE}"}))) == ${THRESHOLD}' '(sum(kube_pod_status_phase{namespace="${NAMESPACE}",${POD_SELECTOR},phase="Running"}) or (vector(0) and on() count(kube_pod_status_phase{namespace="${NAMESPACE}"}))) == ${THRESHOLD}'
+expect_fail 'Running pods mistaken for Ready pods' 'NoReadyPods fires just beyond threshold'
+
 tmpl="$work/charts/spartan-alerts/files/slack-explore.tmpl"
 
 fresh

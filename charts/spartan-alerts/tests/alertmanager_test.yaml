@@ -44,9 +44,6 @@ tests:
                   value: warning
               equal: [namespace, catalogue_id, pod, dimension_DBInstanceIdentifier, dimension_CacheClusterId]
         documentIndex: 0
-      - notExists:
-          path: spec.inhibitRules
-        documentIndex: 1
   - it: "should omit inhibition when explicitly disabled"
     set:
       catalogue.enabled: true
@@ -58,15 +55,13 @@ tests:
           path: spec.inhibitRules
   - it: "should keep default routing names and matchers unchanged"
     asserts:
+      - hasDocuments:
+          count: 1
       - equal:
           path: metadata.name
           value: service-namespace
         documentIndex: 0
       - equal:
-          path: metadata.name
-          value: service-service
-        documentIndex: 1
-      - equal:
           path: spec.route.matchers
           value:
             - name: namespace
@@ -75,19 +70,7 @@ tests:
               matchType: "=~"
               value: warning|critical
         documentIndex: 0
-      - equal:
-          path: spec.route.matchers
-          value:
-            - name: service
-              value: service
-            - name: namespace
-              matchType: "!="
-              value: alerts-test
-            - name: severity
-              matchType: "=~"
-              value: warning|critical
-        documentIndex: 1
-  - it: "should append matchers with optional matchType to both routes"
+  - it: "should append matchers with optional matchType to the namespace route"
     set:
       routeMatchers:
         - name: env
@@ -99,6 +82,11 @@ tests:
           value: west
           matchType: ""
     asserts:
+      - hasDocuments:
+          count: 1
+      - notMatchRegex:
+          path: metadata.name
+          pattern: '-service$'
       - contains:
           path: spec.route.matchers
           content:
@@ -121,28 +109,20 @@ tests:
       - notExists:
           path: spec.route.matchers[4].matchType
         documentIndex: 0
-      - notExists:
-          path: spec.route.matchers[3].matchType
-        documentIndex: 1
-      - notExists:
-          path: spec.route.matchers[5].matchType
-        documentIndex: 1
-  - it: "should suffix both routing names"
+  - it: "should suffix the namespace routing name"
     set:
       nameSuffix: dev
     asserts:
+      - hasDocuments:
+          count: 1
       - equal:
           path: metadata.name
           value: service-namespace-dev
         documentIndex: 0
-      - equal:
-          path: metadata.name
-          value: service-service-dev
-        documentIndex: 1
-  - it: "should namespace both routing objects and omit an empty channel"
+  - it: "should namespace the routing object and omit an empty channel"
     asserts:
       - hasDocuments:
-          count: 2
+          count: 1
       - isKind:
           of: AlertmanagerConfig
       - equal:
@@ -150,14 +130,14 @@ tests:
           value: alerts-test
       - notExists:
           path: spec.receivers[0].slackConfigs[0].channel
-  - it: "should render a configured channel on both routing objects"
+  - it: "should render a configured channel on the namespace routing object"
     set:
       slack.channel: alerts
     asserts:
       - equal:
           path: spec.receivers[0].slackConfigs[0].channel
           value: '#alerts'
-  - it: "should preserve literal Alertmanager templates in both routing objects"
+  - it: "should preserve literal Alertmanager templates in the namespace routing object"
     set:
       grafanaUrl: https://grafana.example
     asserts:
@@ -180,22 +160,18 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: grafanaOrgId is required for Slack evidence links
-  - it: "should keep the service route off alerts the namespace route already sends"
+  - it: "should never render a service routing object"
     set:
       service.name: svc
-    documentIndex: 1
     asserts:
-      - contains:
-          path: spec.route.matchers
-          content:
-            name: service
-            value: svc
-      - contains:
-          path: spec.route.matchers
-          content:
-            name: namespace
-            matchType: "!="
-            value: alerts-test
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: svc-namespace
+      - notMatchRegex:
+          path: metadata.name
+          pattern: '-service$'
   - it: "should add workload to inhibition, grouping and Slack text when workloads are set"
     set:
       catalogue.enabled: true
@@ -215,36 +191,34 @@ tests:
           path: spec.receivers[0].slackConfigs[0].text
           pattern: 'workload=\{\{ \.Labels\.workload \}\}'
         documentIndex: 0
-  - it: "should show service_name in both Slack texts only through a guard on the label"
+  - it: "should show service_name in Slack text only through a guard on the label"
     asserts:
       - matchRegex:
           path: spec.receivers[0].slackConfigs[0].text
           pattern: '\{\{ if \.Labels\.service_name \}\} service_name=\{\{ \.Labels\.service_name \}\}\{\{ end \}\}'
         documentIndex: 0
-      - matchRegex:
-          path: spec.receivers[0].slackConfigs[0].text
-          pattern: '\{\{ if \.Labels\.service_name \}\} service_name=\{\{ \.Labels\.service_name \}\}\{\{ end \}\}'
-        documentIndex: 1
-  - it: "should show the tier in both titles only through a guard on the label"
+  - it: "should show the tier in the title only through a guard on the label"
     asserts:
       - matchRegex:
           path: spec.receivers[0].slackConfigs[0].title
           pattern: '\] \{\{ if \.CommonLabels\.tier \}\}\[\{\{ \.CommonLabels\.tier \}\}\] \{\{ end \}\}\{\{ \.CommonLabels\.alertname \}\}'
-        documentIndex: 1
+        documentIndex: 0
   - it: "should render no nested routes without tierRoutes"
     asserts:
       - notExists:
           path: spec.route.routes
         documentIndex: 0
-      - notExists:
-          path: spec.route.routes
-        documentIndex: 1
-  - it: "should render one nested route per tier with the same receiver in both documents"
+  - it: "should render one nested route per tier with the namespace receiver"
     set:
       env: dev
       alerting.tierRoutes.P1.repeatInterval: 1h
       alerting.tierRoutes.P2.repeatInterval: 2h
     asserts:
+      - hasDocuments:
+          count: 1
+      - notMatchRegex:
+          path: metadata.name
+          pattern: '-service$'
       - equal:
           path: spec.route.routes
           value:
@@ -264,11 +238,11 @@ tests:
       - equal:
           path: spec.route.routes[1].repeatInterval
           value: 2h
-        documentIndex: 1
+        documentIndex: 0
       - equal:
           path: spec.receivers[0].name
           value: slack-service-dev
-        documentIndex: 1
+        documentIndex: 0
   - it: "should reject an unknown tier"
     set:
       alerting.tierRoutes.P4.repeatInterval: 1h

@@ -111,6 +111,8 @@ tests:
   interval: 1m
   input_series:
   - series: kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}
+    values: 1x30
+  - series: kube_pod_status_ready{namespace="default",pod="app-1",condition="true"}
     values: '0x30'
   alert_rule_test:
   - eval_time: 20m
@@ -122,15 +124,17 @@ tests:
         tier: P2
         catalogue_id: no-ready-pods
       exp_annotations:
-        explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
-        summary: Test has no running pods
-        description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
-          for the scheduling or image error.
+        explore_expr: "(sum(kube_pod_status_ready{namespace=\"default\",pod=~\"app-.*\",condition=\"true\"}) or (vector(0) and on() count(kube_pod_status_ready{namespace=\"default\"}))) == 0"
+        summary: Test has no ready pods
+        description: No pod has been Ready for 5 minutes, so the service cannot take traffic even if pods are Running.
+          Check kubectl -n default get pods and describe the newest pod for a failing readiness probe, scheduling or image error.
 - name: NoReadyPods silent at threshold
   interval: 1m
   input_series:
-  - series: kube_pod_status_phase{namespace="default",pod="app-1",phase="Running"}
+  - series: kube_pod_status_ready{namespace="default",pod="app-1",condition="true"}
     values: 1x30
+  - series: kube_pod_status_ready{namespace="default",pod="app-2",condition="true"}
+    values: '0x30'
   alert_rule_test:
   - eval_time: 20m
     alertname: TestNoReadyPods
@@ -634,10 +638,10 @@ tests:
   - eval_time: 20m
     alertname: TestPodStuckWaiting
     exp_alerts: []
-- name: Only another application is Running
+- name: Only another application has readiness metrics
   interval: 1m
   input_series:
-  - series: kube_pod_status_phase{namespace="default",pod="other-1",phase="Running"}
+  - series: kube_pod_status_ready{namespace="default",pod="other-1",condition="true"}
     values: 1x30
   alert_rule_test:
   - eval_time: 20m
@@ -649,11 +653,11 @@ tests:
         tier: P2
         catalogue_id: no-ready-pods
       exp_annotations:
-        explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
-        summary: Test has no running pods
-        description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
-          for the scheduling or image error.
-- name: Namespace has other pod-phase series but none Running for the app
+        explore_expr: "(sum(kube_pod_status_ready{namespace=\"default\",pod=~\"app-.*\",condition=\"true\"}) or (vector(0) and on() count(kube_pod_status_ready{namespace=\"default\"}))) == 0"
+        summary: Test has no ready pods
+        description: No pod has been Ready for 5 minutes, so the service cannot take traffic even if pods are Running.
+          Check kubectl -n default get pods and describe the newest pod for a failing readiness probe, scheduling or image error.
+- name: Namespace has pod-phase metrics but readiness metrics are hidden
   interval: 1m
   input_series:
   - series: kube_pod_status_phase{namespace="default",pod="app-1",phase="Pending"}
@@ -661,17 +665,7 @@ tests:
   alert_rule_test:
   - eval_time: 20m
     alertname: TestNoReadyPods
-    exp_alerts:
-    - exp_labels:
-        namespace: default
-        severity: critical
-        tier: P2
-        catalogue_id: no-ready-pods
-      exp_annotations:
-        explore_expr: "(sum(kube_pod_status_phase{namespace=\"default\",pod=~\"app-.*\",phase=\"Running\"}) or (vector(0) and on() count(kube_pod_status_phase{namespace=\"default\"}))) == 0"
-        summary: Test has no running pods
-        description: No pod has been Running for 5 minutes. Check kubectl -n default get pods and describe the newest pod
-          for the scheduling or image error.
+    exp_alerts: []
 - name: Evicted app and failed hook are excluded
   interval: 1m
   input_series:
