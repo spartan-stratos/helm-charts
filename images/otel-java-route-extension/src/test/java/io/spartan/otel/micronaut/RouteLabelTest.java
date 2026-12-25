@@ -46,6 +46,7 @@ class RouteLabelTest {
             assertEquals(200, get(app.port, "/items/1"));
             assertEquals(200, get(app.port, "/items/2"));
             assertEquals(200, get(app.port, "/async/7"));
+            assertEquals(200, get(app.port, "/search/books?page=2"));
             assertEquals(200, get(app.port, "/ping"));
             assertEquals(200, get(app.port, "/health"));
             assertEquals(200, get(app.port, "/health/liveness"));
@@ -56,6 +57,7 @@ class RouteLabelTest {
             assertEquals(1, items.size(), lines.toString());
             assertEquals(2.0, value(items.get(0)), lines.toString());
             assertFalse(route(lines, "/async/{id}").isEmpty(), lines.toString());
+            assertFalse(route(lines, "/search/{kind}").isEmpty(), lines.toString());
             assertFalse(route(lines, "/ping").isEmpty(), lines.toString());
             List<String> health = lines.stream().filter(l -> l.contains("http_route=\"/health")).toList();
             assertTrue(health.stream().allMatch(l -> l.matches(".*http_route=\"/health[^\"]*\".*")));

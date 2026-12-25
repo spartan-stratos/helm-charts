@@ -4,6 +4,6 @@ COPY --chown=gradle:gradle . .
 RUN gradle --no-daemon test --tests 'io.spartan.otel.micronaut.RouteLabelTest' build
 
 FROM busybox:1.37.0-musl@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d
-COPY --from=build --chmod=0444 /workspace/build/libs/micronaut-route-extension.jar /extensions/micronaut-route-extension.jar
+COPY --from=build --chmod=0755 /workspace/build/libs/micronaut-route-extension.jar /extensions/micronaut-route-extension.jar
 USER 10001:10001
 CMD ["/bin/cp", "--help"]

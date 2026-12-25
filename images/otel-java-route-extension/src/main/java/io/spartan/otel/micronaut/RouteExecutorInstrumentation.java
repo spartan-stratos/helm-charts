@@ -31,7 +31,7 @@ public class RouteExecutorInstrumentation implements TypeInstrumentation {
         public static void onExit(@Advice.Return UriRouteMatch<?, ?> match) {
             if (match != null) {
                 HttpServerRoute.update(Context.current(), HttpServerRouteSource.CONTROLLER,
-                        match.getRouteInfo().getUriMatchTemplate().toString());
+                        match.getRouteInfo().getUriMatchTemplate().toPathString());
             }
         }
     }

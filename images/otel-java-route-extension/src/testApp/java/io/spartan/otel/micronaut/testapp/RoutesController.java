@@ -1,5 +1,6 @@
 package io.spartan.otel.micronaut.testapp;
 
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Get;
@@ -15,6 +16,11 @@ public class RoutesController {
     @Get(value = "/items/{id}", produces = MediaType.TEXT_PLAIN)
     public String item(String id) {
         return id;
+    }
+
+    @Get(value = "/search/{kind}{?page}", produces = MediaType.TEXT_PLAIN)
+    public String search(String kind, @Nullable Integer page) {
+        return kind;
     }
 
     @Get(value = "/async/{id}", produces = MediaType.TEXT_PLAIN)
