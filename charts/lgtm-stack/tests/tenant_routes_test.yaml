@@ -6,6 +6,65 @@ set:
   addon: alertmanagerConfig
   cluster.name: example-cluster
 tests:
+  - it: renders an exclusive list route before shared Slack routes
+    set:
+      alerting.slack.sharedNamespaces: [platform]
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', secretName: slack, secretKey: url, exclusive: true }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].receiver
+          value: slack-tenant-example
+      - equal:
+          path: spec.route.routes[0].continue
+          value: false
+      - equal:
+          path: spec.route.routes[1].receiver
+          value: slack
+      - equal:
+          path: spec.route.routes[2].receiver
+          value: slack
+  - it: renders an exclusive map route
+    set:
+      tenantsById:
+        example:
+          alerting: { channel: '#alerts', secretName: slack, secretKey: url, exclusive: true }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].receiver
+          value: slack-tenant-example
+      - equal:
+          path: spec.route.routes[0].continue
+          value: false
+  - it: preserves shared delivery with exclusive false in both sources
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: legacy, matchers: { tenant: legacy }, channel: '#alerts', secretName: slack, secretKey: url, exclusive: false }
+      tenantsById:
+        example:
+          alerting: { channel: '#alerts', secretName: slack, secretKey: url, exclusive: false }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].continue
+          value: true
+      - equal:
+          path: spec.route.routes[1].continue
+          value: true
+  - it: rejects a string exclusive value in a list route
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', secretName: slack, secretKey: url, exclusive: 'true' }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes exclusive must be a boolean
+  - it: rejects a string exclusive value in a map route
+    set:
+      tenantsById:
+        example:
+          alerting: { channel: '#alerts', secretName: slack, secretKey: url, exclusive: 'true' }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes exclusive must be a boolean
   - it: renders a map route with the map key as tenant
     set:
       tenantsById:

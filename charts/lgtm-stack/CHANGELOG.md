@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.54.13 (2026-12-25)
+
+### Features
+
+* A tenant Slack route can set `exclusive: true` to keep the tenant's alerts out of the shared channel. The default keeps both.
+
 ## 0.54.12 (2026-12-25)
 
 ### Bug Fixes
