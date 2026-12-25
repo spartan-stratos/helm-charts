@@ -9,7 +9,10 @@ if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 image="ghcr.io/$repository/otel-java-route-extension"
-token=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --get \
+: "${REGISTRY_USER:?REGISTRY_USER is required}" "${REGISTRY_TOKEN:?REGISTRY_TOKEN is required}"
+# An anonymous request is denied while the package does not exist, which would block the first publish.
+token=$(curl --config <(printf 'user = "%s:%s"\n' "$REGISTRY_USER" "$REGISTRY_TOKEN") \
+  --fail --silent --show-error --connect-timeout 10 --max-time 30 --get \
   --data-urlencode 'service=ghcr.io' \
   --data-urlencode "scope=repository:$repository/otel-java-route-extension:pull" \
   https://ghcr.io/token | jq -er '.token | select(type == "string" and length > 0)')
