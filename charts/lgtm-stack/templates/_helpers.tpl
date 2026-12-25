@@ -1,3 +1,46 @@
+{{/* Mutate the shared tenants so validation and child Applications use the same defaults. */}}
+{{- define "lgtm-stack.expandTenants" -}}
+{{- $defaults := dict -}}
+{{- if hasKey .Values "tenantDefaults" -}}
+{{- if not (kindIs "map" .Values.tenantDefaults) -}}{{ fail "tenantDefaults must be a map" }}{{- end -}}
+{{- $defaults = .Values.tenantDefaults -}}
+{{- end -}}
+{{- range $key, $_ := $defaults -}}
+{{- if not (has $key (list "htpasswdSecretStore" "grafanaGroups")) -}}{{ fail (printf "unsupported key tenantDefaults.%s" $key) }}{{- end -}}
+{{- end -}}
+{{- if hasKey $defaults "htpasswdSecretStore" -}}
+{{- $store := $defaults.htpasswdSecretStore -}}
+{{- if not (kindIs "map" $store) -}}{{ fail "tenantDefaults.htpasswdSecretStore requires string name and kind" }}{{- end -}}
+{{- if or (ne (len $store) 2) (not (kindIs "string" $store.name)) (not (kindIs "string" $store.kind)) -}}{{ fail "tenantDefaults.htpasswdSecretStore requires string name and kind" }}{{- end -}}
+{{- if or (empty $store.name) (empty $store.kind) -}}{{ fail "tenantDefaults.htpasswdSecretStore requires string name and kind" }}{{- end -}}
+{{- end -}}
+{{- if and (hasKey $defaults "grafanaGroups") (not (kindIs "bool" $defaults.grafanaGroups)) -}}{{ fail "tenantDefaults.grafanaGroups must be a boolean" }}{{- end -}}
+{{- if $defaults -}}
+{{- $derived := dict -}}
+{{- range $tenant := .Values.tenants -}}
+{{- if kindIs "string" $tenant.id -}}
+{{- if hasKey $defaults "htpasswdSecretStore" -}}
+{{- range $receiver := $tenant.receivers -}}
+{{- if and (kindIs "string" $receiver.name) (not (hasKey $receiver "htpasswdSecret")) (not (hasKey $receiver "htpasswdExternalSecret")) -}}
+{{- $lane := printf "%s-%s" $tenant.id $receiver.name -}}
+{{- if ne (get $derived $lane | default $tenant.id) $tenant.id -}}{{ fail (printf "tenantDefaults derives the same credential %s for tenants %s and %s; set htpasswdSecret on one receiver" $lane (get $derived $lane) $tenant.id) }}{{- end -}}
+{{- $_ := set $derived $lane $tenant.id -}}
+{{- $_ := set $receiver "htpasswdSecret" (dict "name" (printf "%s-%s-otlp" $tenant.id $receiver.name) "key" "htpasswd") -}}
+{{- $_ := set $receiver "htpasswdExternalSecret" (dict "secretStore" (deepCopy $defaults.htpasswdSecretStore) "remoteKey" (printf "lgtm/tenants/%s-%s/otlp-basic-auth" $tenant.id $receiver.name) "property" "htpasswd") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and ($defaults.grafanaGroups | default false) (kindIs "map" $tenant.grafana) -}}
+{{- range $role := list "viewer" "editor" -}}
+{{- $key := printf "%ss" $role -}}
+{{- if not (hasKey $tenant.grafana $key) -}}{{- $_ := set $tenant.grafana $key (list (printf "%s-%s" $tenant.id $role)) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Reject removed switches even when explicitly set to false. */}}
 {{- define "lgtm-stack.validateRemovedGrafanaKeys" -}}
 {{- $flat := dig "flat" false .Values.grafana.orgMapping -}}

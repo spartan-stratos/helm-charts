@@ -2,6 +2,7 @@
 {{- $_ := include "lgtm-stack.gatewayLanes" . }}
 {{- end }}
 {{- if eq .Values.mode "applications" }}
+{{- include "lgtm-stack.expandTenants" . }}
 {{- include "lgtm-stack.validateRemovedGrafanaKeys" . }}
 {{- include "lgtm-stack.validateTenantDashboards" . }}
 {{- include "lgtm-stack.validateSettleSeconds" . }}

@@ -1,0 +1,400 @@
+suite: Tenant defaults
+templates:
+  - templates/applications.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  grafana.sso.provider: keycloak
+  grafana.sso.keycloak.url: https://sso.example.com
+  grafana.sso.keycloak.realm: example
+  tenantIsolation.enabled: true
+  tenants:
+    - &tenant
+      id: example
+      namespaces: [example-dev]
+      grafana: {}
+      receivers:
+        - &receiver
+          name: dev
+          namespaces: [example-dev]
+          port: 4320
+tests:
+  - it: expands credentials in the gatewayConfig child before validation
+    documentSelector: &alloy
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    set:
+      tenantDefaults: &defaults
+        htpasswdSecretStore: {name: example-store, kind: ClusterSecretStore}
+        grafanaGroups: true
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].receivers[0].htpasswdSecret
+          value: &secret {name: example-dev-otlp, key: htpasswd}
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].receivers[0].htpasswdExternalSecret
+          value: &external
+            secretStore: {name: example-store, kind: ClusterSecretStore}
+            remoteKey: lgtm/tenants/example-dev/otlp-basic-auth
+            property: htpasswd
+      - equal:
+          path: spec.sources[0].helm.valuesObject.controller.volumes.extra[0].secret.secretName
+          value: example-dev-otlp
+  - it: forwards expanded credentials to the gateway child with ingress disabled
+    documentSelector: &gateway
+      path: metadata.name
+      value: lgtm-gateway
+    set:
+      tenantDefaults: *defaults
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].receivers[0].htpasswdSecret
+          value: *secret
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].receivers[0].htpasswdExternalSecret
+          value: *external
+  - it: leaves a receiver with only htpasswdSecret exactly as written
+    documentSelector: *alloy
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          receivers:
+            - <<: *receiver
+              htpasswdSecret: {name: custom-auth, key: custom-key}
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].receivers[0]
+          value:
+            <<: *receiver
+            htpasswdSecret: {name: custom-auth, key: custom-key}
+      - notExists:
+          path: spec.sources[1].helm.valuesObject.tenants[0].receivers[0].htpasswdExternalSecret
+      - equal:
+          path: spec.sources[0].helm.valuesObject.controller.volumes.extra[0].secret.secretName
+          value: custom-auth
+  - it: leaves a receiver with only htpasswdExternalSecret exactly as written
+    documentSelector: &orgs
+      path: metadata.name
+      value: lgtm-grafana-tenant-orgs
+    set:
+      tenantDefaults: *defaults
+      components.alloyGateway.enabled: false
+      tenants:
+        - <<: *tenant
+          receivers:
+            - <<: *receiver
+              htpasswdExternalSecret: &customExternal
+                secretStore: {name: custom-store, kind: SecretStore}
+                remoteKey: custom/auth
+                property: custom-key
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].receivers[0]
+          value:
+            <<: *receiver
+            htpasswdExternalSecret: *customExternal
+      - notExists:
+          path: spec.source.helm.valuesObject.tenants[0].receivers[0].htpasswdSecret
+  - it: keeps both explicit credential keys
+    documentSelector: *gateway
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          receivers:
+            - <<: *receiver
+              htpasswdSecret: {name: custom-auth, key: custom-key}
+              htpasswdExternalSecret: *customExternal
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].receivers[0]
+          value:
+            <<: *receiver
+            htpasswdSecret: {name: custom-auth, key: custom-key}
+            htpasswdExternalSecret: *customExternal
+  - it: derives credentials for an ECS receiver before its profile validation
+    documentSelector: *alloy
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - id: example
+          receivers:
+            - name: dev
+              mode: ecs
+              environment: dev
+              port: 4320
+              ecs:
+                accountId: "123456789012"
+                clusterArn: arn:aws:ecs:us-west-2:123456789012:cluster/example-cluster
+                serviceNames: [example-api]
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].receivers[0].htpasswdSecret
+          value: *secret
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].receivers[0].htpasswdExternalSecret
+          value: *external
+      - equal:
+          path: spec.sources[0].helm.valuesObject.controller.volumes.extra[0].secret.secretName
+          value: example-dev-otlp
+  - it: leaves a legacy tenant without receivers unchanged
+    documentSelector: *alloy
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - &legacy
+          id: example
+          namespaces: [example-dev]
+          port: 4320
+          htpasswdSecret: {name: legacy-auth, key: htpasswd}
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0]
+          value: *legacy
+  - it: derives absent Grafana groups before org mapping validation
+    documentSelector: *orgs
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          grafana: {orgId: 2}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].grafana
+          value:
+            orgId: 2
+            viewers: [example-viewer]
+            editors: [example-editor]
+  - it: preserves explicit Grafana lists and empty lists independently
+    documentSelector: *orgs
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          grafana: {viewers: [custom-viewer], editors: []}
+        - id: other
+          port: 4321
+          htpasswdSecret: {name: other-auth, key: htpasswd}
+          grafana: {viewers: [], editors: [custom-editor]}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].grafana
+          value: {viewers: [custom-viewer], editors: []}
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[1].grafana
+          value: {viewers: [], editors: [custom-editor]}
+  - it: derives only the missing Grafana role
+    documentSelector: *orgs
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          grafana: {viewers: []}
+        - id: other
+          port: 4321
+          htpasswdSecret: {name: other-auth, key: htpasswd}
+          grafana: {editors: [custom-editor]}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].grafana
+          value: {viewers: [], editors: [example-editor]}
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[1].grafana
+          value: {viewers: [other-viewer], editors: [custom-editor]}
+  - it: leaves a tenant without a Grafana map unchanged
+    documentSelector: *orgs
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - id: example
+          namespaces: [example-dev]
+          receivers: [*receiver]
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.tenants[0].grafana
+  - it: permits false Grafana defaults without deriving groups
+    documentSelector: *orgs
+    set:
+      tenantDefaults:
+        htpasswdSecretStore: {name: example-store, kind: SecretStore}
+        grafanaGroups: false
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].grafana
+          value: {}
+  - it: derives nothing with empty tenantDefaults
+    documentSelector: *alloy
+    set:
+      tenantDefaults: {}
+      tenants:
+        - <<: *tenant
+          receivers:
+            - <<: *receiver
+              htpasswdSecret: *secret
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0]
+          value:
+            <<: *tenant
+            receivers:
+              - <<: *receiver
+                htpasswdSecret: *secret
+  - it: retains the missing secret error with empty tenantDefaults
+    set:
+      tenantDefaults: {}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenant htpasswdSecret.name is required
+  - it: retains the missing secret error without tenantDefaults
+    asserts:
+      - failedTemplate:
+          errorMessage: tenant htpasswdSecret.name is required
+  - it: never forwards tenantDefaults to any child valuesObject
+    set:
+      tenantDefaults: *defaults
+      alerting.slack.enabled: true
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.tenantDefaults
+      - notExists:
+          path: spec.sources[*].helm.valuesObject.tenantDefaults
+  - it: rejects non map tenantDefaults
+    set:
+      tenantDefaults: [example]
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults must be a map
+  - it: rejects unknown tenantDefaults keys
+    set:
+      tenantDefaults: {unknown: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: unsupported key tenantDefaults.unknown
+  - it: rejects non map secret store defaults
+    set:
+      tenantDefaults: {htpasswdSecretStore: example-store}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects an empty secret store map
+    set:
+      tenantDefaults: {htpasswdSecretStore: {}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects a missing store name
+    set:
+      tenantDefaults: {htpasswdSecretStore: {kind: ClusterSecretStore}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects a missing store kind
+    set:
+      tenantDefaults: {htpasswdSecretStore: {name: example-store}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects a non string store name
+    set:
+      tenantDefaults: {htpasswdSecretStore: {name: 42, kind: ClusterSecretStore}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects a non string store kind
+    set:
+      tenantDefaults: {htpasswdSecretStore: {name: example-store, kind: true}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects an empty store name
+    set:
+      tenantDefaults: {htpasswdSecretStore: {name: "", kind: ClusterSecretStore}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects an empty store kind
+    set:
+      tenantDefaults: {htpasswdSecretStore: {name: example-store, kind: ""}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects extra store keys
+    set:
+      tenantDefaults:
+        htpasswdSecretStore: {name: example-store, kind: ClusterSecretStore, unknown: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.htpasswdSecretStore requires string name and kind
+  - it: rejects non boolean Grafana defaults
+    set:
+      tenantDefaults: {grafanaGroups: "true"}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults.grafanaGroups must be a boolean
+  - it: retains validation for a missing receiver name
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          receivers:
+            - namespaces: [example-dev]
+              port: 4320
+    asserts:
+      - failedTemplate:
+          errorMessage: receiver name must be a DNS-1123 label of at most 63 characters
+  - it: retains validation for an invalid receiver name
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          receivers:
+            - <<: *receiver
+              name: INVALID
+    asserts:
+      - failedTemplate:
+          errorMessage: receiver name must be a DNS-1123 label of at most 63 characters
+  - it: retains validation for an invalid tenant id
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          id: INVALID
+    asserts:
+      - failedTemplate:
+          errorMessage: tenant id must be a DNS-1123 label of at most 30 characters
+  - it: retains validation for an empty tenant id
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - <<: *tenant
+          id: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: tenant id must be a DNS-1123 label of at most 30 characters
+  - it: rejects two tenants that derive the same credential
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - id: example
+          namespaces: [example-prod-eu]
+          receivers: [{name: prod-eu, port: 4320, namespaces: [example-prod-eu]}]
+        - id: example-prod
+          namespaces: [example-eu]
+          receivers: [{name: eu, port: 4321, namespaces: [example-eu]}]
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantDefaults derives the same credential example-prod-eu for tenants example and example-prod; set htpasswdSecret on one receiver
+  - it: accepts the same pair when one receiver sets its own secret
+    set:
+      tenantDefaults: *defaults
+      tenants:
+        - id: example
+          namespaces: [example-prod-eu]
+          receivers: [{name: prod-eu, port: 4320, namespaces: [example-prod-eu]}]
+        - id: example-prod
+          namespaces: [example-eu]
+          receivers: [{name: eu, port: 4321, namespaces: [example-eu], htpasswdSecret: {name: other-auth, key: htpasswd}}]
+    asserts:
+      - notFailedTemplate: {}
