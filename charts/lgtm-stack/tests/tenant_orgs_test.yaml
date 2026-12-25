@@ -139,13 +139,27 @@ tests:
           pattern: 'datasource loki .*"derivedFields":\[\{"name":"trace_id","matcherType":"regex","matcherRegex":"\\"trace_id\\":\\"\(\\\\w\+\)\\"","datasourceUid":"tempo","url":"\$\{__value.raw\}"\}\].*\}\}'' derivedFields\n'
       - matchRegex:
           path: data["provision.sh"]
-          pattern: 'datasource tempo .*"tracesToLogsV2":\{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","filterByTraceID":true,"tags":\[\{"key":"service.name","value":"service_name"\}\]\}.*\}\}'' tracesToLogsV2\n'
+          pattern: 'datasource tempo .*"serviceMap":\{"datasourceUid":"prometheus"\},"tracesToLogsV2":\{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","filterByTraceID":true,"tags":\[\{"key":"service.name","value":"service_name"\}\]\}.*\}\}'' serviceMap\n'
       - matchRegex:
           path: data["provision.sh"]
           pattern: '-X PUT -H "X-Grafana-Org-Id: \$org_id" \\\n\s+-H .Content-Type: application/json. -d "\$2" "\$base/api/datasources/uid/\$1"'
       - matchRegex:
           path: data["provision.sh"]
           pattern: 'datasource prometheus .*"isDefault":true\}''\n'
+  - it: keeps Tempo log linking without a service map when the proxy is disabled
+    template: templates/tenant-orgs.yaml
+    set:
+      tenantIsolation.enabled: true
+      components.promLabelProxy.enabled: false
+      tenants: [{ id: alpha }]
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'serviceMap'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'datasource tempo .*"jsonData":\{"httpHeaderName1":"X-Scope-OrgID","tracesToLogsV2":\{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","filterByTraceID":true,"tags":\[\{"key":"service.name","value":"service_name"\}\]\}\},"secureJsonData":\{"httpHeaderValue1":"alpha"\}\}'' tracesToLogsV2\n'
   - it: rejects non-boolean flat in the addon without groups
     template: templates/tenant-orgs.yaml
     set:

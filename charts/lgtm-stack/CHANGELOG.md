@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.55.1 (2026-12-25)
+
+### Bug Fixes
+
+* Tenant orgs now draw the service graph panel because their Tempo data source names the Prometheus data source. Existing orgs are updated on the next sync.
+
 ## 0.55.0 (2026-12-25)
 
 ### Features
