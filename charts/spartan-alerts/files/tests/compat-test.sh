@@ -17,7 +17,7 @@ project() {
 }
 
 # The default-on sources are the one intended rule difference from the base.
-new_sources_off=(--set catalogue.sources.podsMissing=false --set catalogue.sources.errorBudget=false)
+new_sources_off=(--set catalogue.sources.podsMissing=false --set catalogue.sources.errorBudget=false --set catalogue.sources.latencyBudget=false)
 
 render_pair() {
   helm template compatibility "$base" --namespace example-dev -f "$1" --set grafanaOrgId=7 "${new_sources_off[@]}" > "$tmp/base.yaml"

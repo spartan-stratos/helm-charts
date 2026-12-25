@@ -419,7 +419,7 @@ Consumer `groups` remain independent.
 | `tagProject` | `""` | RDS and ElastiCache `tag_Project` selector. Empty uses `service.name`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
 | `runbookUrl` | `""` | Optional `runbook_url` annotation on every catalogue rule. Every rule also gets an `explore_expr` annotation (its expression) that feeds the Slack Metrics link. |
 | `dashboards.pod` | `""` | Grafana path template (for example `/d/<uid>?var-namespace=${NAMESPACE}&var-pod={{ $labels.pod }}&orgId=1`) set as the `dashboard_url` annotation on pod-level rules (not NoReadyPods). Slack prefixes it with `grafanaUrl`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`; `{{ $labels.pod }}` stays a Prometheus template. |
-| `sources` | `{kubeState: true, cadvisor: true, http: true, probe: true, rds: false, elasticache: false, durable: false, otelJvm: false, otelDbPool: false, migration: false, podsMissing: true, errorBudget: true}` | Render a rule only when all its sources are enabled. `podsMissing` alerts when a workload has no Running pod at all; it needs `kube_namespace_status_phase` for the namespace, so a stopped kube-state-metrics does not page. `NoReadyPods` separately checks readiness and requires readiness metrics somewhere in the namespace. `errorBudget` adds fast and slow burn alerts for a 99.5% SLO on 5xx responses; turn one off through `overrides`. For these two sources only, an alert with the same final name under `groups` replaces the catalogue one. |
+| `sources` | `{kubeState: true, cadvisor: true, http: true, probe: true, rds: false, elasticache: false, durable: false, otelJvm: false, otelDbPool: false, migration: false, podsMissing: true, errorBudget: true, latencyBudget: false}` | Render a rule only when all its sources are enabled. `podsMissing` alerts when a workload has no Running pod at all; it needs `kube_namespace_status_phase` for the namespace, so a stopped kube-state-metrics does not page. `NoReadyPods` separately checks readiness and requires readiness metrics somewhere in the namespace. `errorBudget` adds fast and slow burn alerts for a 99.5% SLO on 5xx responses; turn one off through `overrides`. Opt-in `latencyBudget` adds fast and slow burns for a 99% under 1 second latency SLO. For `podsMissing`, `errorBudget` and `latencyBudget` only, an alert with the same final name under `groups` replaces the catalogue one. |
 | `rds.storageWarningBytes` | `0` | Free storage warning threshold in bytes. Zero omits the rule. |
 | `rds.storageCriticalBytes` | `0` | Free storage critical threshold in bytes. Zero omits the rule. |
 | `inhibit` | `true` | Add critical-to-warning inhibition when the catalogue is enabled. |
@@ -483,6 +483,8 @@ The tier follows the final severity: critical is P2 and warning is P3.
 | OomKilled | true | cadvisor | count | 0 | 0m | warning | P3 |
 | HttpP95Slow | true | http | seconds | 1 | 5m | warning | P3 |
 | Http5xx | true | http | ratio | 0.05 | 5m | warning | P3 |
+| ApiLatencyBudgetFastBurn | true | http, latencyBudget | ratio | 0.144 | 2m | critical | P2 |
+| ApiLatencyBudgetSlowBurn | true | http, latencyBudget | ratio | 0.06 | 15m | warning | P3 |
 | UptimeProbeFailed | true | probe | count | 0 | 2m | critical | P2 |
 | RdsCpuHigh | false | rds | percent | 70 | 5m | warning | P3 |
 | RdsCpuCritical | false | rds | percent | 80 | 5m | critical | P2 |
@@ -500,6 +502,18 @@ readiness series count as zero only when the namespace has readiness metrics; ot
 PodFailed excludes Evicted pods. Scope `podRegex` to app pods to exclude jobs.
 HTTP rules assume stable OTel metric names `http_server_request_duration_seconds` and label `http_response_status_code`.
 Http5xx also requires at least two errors in five minutes. It stays silent at zero traffic or a single error.
+Its summary reports the error count in five minutes; the threshold remains a request ratio.
+
+Enable `catalogue.sources.latencyBudget: true` with `catalogue.sources.http: true` for a latency SLO
+of 99% of requests under 1 second. It requires the `le="1"` histogram bucket. Slow share is the
+summed count increase minus the summed bucket increase, divided by the summed count increase.
+Fast burn needs a share above 0.144 over both 1h and 5m and at least 5 slow requests in 1h,
+held for 2m. Slow burn needs a share above 0.06 over both 6h and 30m and at least 10 slow
+requests in 6h, held for 15m. Both stay silent when their short window has no traffic.
+Routes matching `/health.*` are excluded. Requests without an `http_route` label, including
+health checks, count as traffic and dilute the share when they complete within 1 second.
+Both rules link to server traces longer than 1 second and yield to consumer rules with the same final name.
+
 Probe rules select all `probe_success` series in the release namespace.
 RDS and ElastiCache selectors exclude `name="global"` and match `tag_Project`.
 Use one catalogue per tagProject to avoid duplicate cloud alerts.

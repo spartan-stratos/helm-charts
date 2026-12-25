@@ -251,6 +251,10 @@ func checkCatalogueSummaries() {
 		"seconds": `{{ $value | humanizeDuration }}`,
 	}
 	for _, r := range catalogue.Rules {
+		if r.Alert == "Http5xx" {
+			check(r.Summary == `${SERVICE_SHORT} HTTP 5xx above ${THRESHOLD} of requests, {{ $value | printf "%.0f" }} errors in 5 minutes`, "Http5xx summary must format the plain error count exactly")
+			continue
+		}
 		if format, measured := formats[r.Unit]; measured {
 			check(strings.Contains(r.Summary, format), fmt.Sprintf("%s summary must format measured value for unit %s", r.Alert, r.Unit))
 		}

@@ -182,6 +182,158 @@ tests:
   - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/health/live",http_response_status_code="500"}', values: '0+100x420'}
   alert_rule_test:
   - {eval_time: 400m, alertname: ApiErrorBudgetSlowBurn, exp_alerts: []}
+
+- name: Latency fast burn fires over both windows
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+80x90'}
+  alert_rule_test:
+  - eval_time: 70m
+    alertname: ApiLatencyBudgetFastBurn
+    exp_alerts:
+    - exp_labels: &latencyFastLabels {namespace: default, catalogue_id: api-latency-budget-fast-burn, severity: critical, tier: P2}
+      exp_annotations: &latencyFastAnnotations
+        explore_expr: "(sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",le=\"1\"}[1h]))) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[1h])) > 0.144\nand (sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[5m])) - sum(increase(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",le=\"1\"}[5m]))) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[5m])) > 0.144\nand (sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[1h])) - sum(increase(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",le=\"1\"}[1h]))) >= 5"
+        summary: 'Test API latency budget burning fast, slow share above 0.144 over 1h and 5m (value: 20%)'
+        description: At the default threshold this is a 14.4x burn of a 99% under 1 second SLO, so the 30-day latency budget is gone in about 2 days. Needs at least 5 slow requests in 1 hour; /health routes are ignored. Check slow requests and downstream dependencies.
+        trace_query: '{resource.service.name="catalogue-test" && (resource.k8s.namespace.name="default" || resource.service.namespace="default") && kind=server && duration > 1s}'
+- name: Latency fast burn is silent when only the long window is high
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x50 0+100x40'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+- name: Latency fast burn is silent when only the short window is high
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+1000x60 60000+100x30'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+1000x60 60000+80x30'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+- name: Latency fast burn is silent below the slow request floor
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+0.01x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x90'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+- name: Latency fast burn is silent at zero traffic
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x90'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+- name: Latency fast burn is silent without short window traffic
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x50 5000x40'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x90'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+- name: Latency fast burn ignores slow health routes
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/health/live"}', values: '0+100x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/health/live",le="1"}', values: '0x90'}
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+100x90'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+- name: Latency fast burn is silent below its threshold
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+99x90'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+- name: Latency fast burn includes unlabelled routes in traffic
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+80x90'}
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test"}', values: '0+1000x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",le="1"}', values: '0+1000x90'}
+  alert_rule_test:
+  - {eval_time: 70m, alertname: ApiLatencyBudgetFastBurn, exp_alerts: []}
+
+- name: Latency slow burn fires over both windows
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+90x420'}
+  alert_rule_test:
+  - eval_time: 400m
+    alertname: ApiLatencyBudgetSlowBurn
+    exp_alerts:
+    - exp_labels: &latencySlowLabels {namespace: default, catalogue_id: api-latency-budget-slow-burn, severity: warning, tier: P3}
+      exp_annotations: &latencySlowAnnotations
+        explore_expr: "(sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",le=\"1\"}[6h]))) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[6h])) > 0.06\nand (sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[30m])) - sum(increase(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",le=\"1\"}[30m]))) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[30m])) > 0.06\nand (sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\"}[6h])) - sum(increase(http_server_request_duration_seconds_bucket{namespace=\"default\",service_name=\"catalogue-test\",http_route!~\"/health.*\",le=\"1\"}[6h]))) >= 10"
+        summary: 'Test API latency budget burning slowly, slow share above 0.06 over 6h and 30m (value: 10%)'
+        description: At the default threshold this is a 6x burn of a 99% under 1 second SLO, so the 30-day latency budget is gone in about 5 days. Needs at least 10 slow requests in 6 hours; /health routes are ignored. Check slow requests and downstream dependencies.
+        trace_query: '{resource.service.name="catalogue-test" && (resource.k8s.namespace.name="default" || resource.service.namespace="default") && kind=server && duration > 1s}'
+- name: Latency slow burn is silent when only the long window is high
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x330 0+100x90'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
+- name: Latency slow burn is silent when only the short window is high
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+1000x360 360000+100x60'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+1000x360 360000+90x60'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
+- name: Latency slow burn is silent below the slow request floor
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+0.01x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x420'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
+- name: Latency slow burn is silent at zero traffic
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x420'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
+- name: Latency slow burn is silent without short window traffic
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x330 33000x90'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0x420'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
+- name: Latency slow burn ignores slow health routes
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/health/live"}', values: '0+100x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/health/live",le="1"}', values: '0x420'}
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+100x420'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
+- name: Latency slow burn is silent below its threshold
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+99x420'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
+- name: Latency slow burn includes unlabelled routes in traffic
+  interval: 1m
+  input_series:
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test",http_route="/api"}', values: '0+100x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",http_route="/api",le="1"}', values: '0+90x420'}
+  - {series: 'http_server_request_duration_seconds_count{namespace="default",service_name="catalogue-test"}', values: '0+1000x420'}
+  - {series: 'http_server_request_duration_seconds_bucket{namespace="default",service_name="catalogue-test",le="1"}', values: '0+1000x420'}
+  alert_rule_test:
+  - {eval_time: 400m, alertname: ApiLatencyBudgetSlowBurn, exp_alerts: []}
 - name: Slow burn is silent when only the 30m window is high
   interval: 1m
   input_series:

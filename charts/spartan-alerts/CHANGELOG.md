@@ -4,10 +4,15 @@ All notable changes to this chart will be documented in this file.
 
 ## 0.19.0 (2026-12-25)
 
-### Bug Fixes
+### Features
 
 * Catalogue summaries show the measured value in the rule's unit alongside the configured threshold. CloudWatch percentages stay on their 0-100 scale.
 * Catalogue and workload overrides accept per-rule `runbookUrl` (HTTPS) and `dashboardUrl` (Grafana path, with namespace expansion). Workload values take precedence.
+* Opt-in `latencyBudget` adds fast and slow burn alerts for a 99% under 1 second latency SLO, with links to slow server traces.
+
+### Bug Fixes
+
+* `Http5xx` summaries show the error count over five minutes without formatting it as a percentage.
 * `NoReadyPods` now also fires for Running but unready pods. It stays silent when readiness metrics are missing from the namespace.
 * One unused `-service` AlertmanagerConfig per release is pruned on upgrade, with no change in alert delivery. The `-namespace` configuration is unchanged.
 

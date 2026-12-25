@@ -340,7 +340,7 @@ tests:
         catalogue_id: http5xx
       exp_annotations:
         explore_expr: "sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_response_status_code=~\"5..\"}[5m])) >= 2\nand sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\",http_response_status_code=~\"5..\"}[5m])) / sum(increase(http_server_request_duration_seconds_count{namespace=\"default\",service_name=\"catalogue-test\"}[5m])) > 0.05"
-        summary: 'Test HTTP 5xx above 0.05 with more than 1 error (value: 3000%)'
+        summary: 'Test HTTP 5xx above 0.05 of requests, 30 errors in 5 minutes'
         description: HTTP 5xx exceeded 1 error per 5 minutes and a 0.05 ratio of requests for 5 minutes. The ratio guard suppresses
           quiet-cluster noise. Check server errors and dependencies.
 - name: Http5xx silent at threshold

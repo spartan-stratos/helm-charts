@@ -811,3 +811,62 @@ tests:
       path: spec.groups[0].rules[?(@.alert == "ApiErrorBudgetSlowBurn")]
   - exists:
       path: spec.groups[0].rules[?(@.alert == "PodsMissing")]
+- it: leaves latency budget burns off by default
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+- it: enables both latency budget burns with slow trace links
+  set:
+    catalogue.sources.latencyBudget: true
+  asserts:
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")].annotations.trace_query
+      value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 1s}'
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")].annotations.trace_query
+      value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 1s}'
+- it: gates latency budget burns on http metrics
+  set:
+    catalogue.sources.latencyBudget: true
+    catalogue.sources.http: false
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+- it: leaves both latency budget burns to consumer rules with the same final names
+  set:
+    catalogue.sources.latencyBudget: true
+    groups: [{name: own, rules: [{alert: ApiLatencyBudgetFastBurn, expr: up == 0}, {alert: ApiLatencyBudgetSlowBurn, expr: up == 0}]}]
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")]
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetSlowBurn")]
+- it: prefixes latency budget burns and yields only on the final name
+  set:
+    catalogue.sources.latencyBudget: true
+    catalogue.alertPrefix: Svc
+    groups: [{name: own, rules: [{alert: SvcApiLatencyBudgetFastBurn, expr: up == 0}, {alert: ApiLatencyBudgetSlowBurn, expr: up == 0}]}]
+  asserts:
+  - notExists:
+      path: spec.groups[0].rules[?(@.alert == "SvcApiLatencyBudgetFastBurn")]
+  - exists:
+      path: spec.groups[0].rules[?(@.alert == "SvcApiLatencyBudgetSlowBurn")]
+- it: keeps the one second trace boundary when the slow share threshold is overridden
+  set:
+    catalogue.sources.latencyBudget: true
+    catalogue.overrides.ApiLatencyBudgetFastBurn.threshold: 0.2
+  asserts:
+  - matchRegex:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")].expr
+      pattern: '> 0\.2'
+  - equal:
+      path: spec.groups[0].rules[?(@.alert == "ApiLatencyBudgetFastBurn")].annotations.trace_query
+      value: '{resource.service.name="svc" && (resource.k8s.namespace.name="alerts-test" || resource.service.namespace="alerts-test") && kind=server && duration > 1s}'

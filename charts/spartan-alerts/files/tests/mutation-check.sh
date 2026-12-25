@@ -80,4 +80,7 @@ run
 echo "control: same-name workload copies pass (exit 0)"
 replace "$t/explore-fixtures.go" 'return name + "/" + labels["workload"]' 'return name'
 expect_fail 'explore expression keyed by alert name only' 'clamp_max(count('
+fresh
+replace "$work/charts/spartan-alerts/files/catalogue.yaml" '    and (sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) - sum(increase(http_server_request_duration_seconds_bucket{${HTTP_SELECTOR},http_route!~"/health.*",le="1"}[5m]))) / sum(increase(http_server_request_duration_seconds_count{${HTTP_SELECTOR},http_route!~"/health.*"}[5m])) > ${THRESHOLD}' ''
+expect_fail 'latency fast burn ignores its short window' 'Latency fast burn is silent when only the long window is high'
 echo "PASS mutation check: every mutation was rejected"
