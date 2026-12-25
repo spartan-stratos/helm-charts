@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.55.0 (2026-12-25)
+
+### Features
+
+* Optional `tenantDefaults` derives receiver credentials and Grafana groups from tenant ids and receiver names. Explicit values always win.
+
 ## 0.54.14 (2026-12-25)
 
 ### Bug Fixes

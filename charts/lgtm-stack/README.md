@@ -147,6 +147,30 @@ unknown keys, non-map defaults and names matching no receiver fail rendering.
 ECS receivers count as matches but skip defaults and still reject explicit filter
 settings. Legacy tenants without `receivers` do not inherit defaults.
 
+## Tenant defaults
+
+Set optional `tenantDefaults` in applications mode to derive conventional values
+before validation and forwarding tenants to child Applications:
+
+```yaml
+tenantDefaults:
+  htpasswdSecretStore: {name: example-store, kind: ClusterSecretStore}
+  grafanaGroups: true
+```
+
+For Kubernetes and ECS receivers, the store derives `htpasswdSecret` as
+`{name: "<tenant id>-<receiver name>-otlp", key: htpasswd}` and
+`htpasswdExternalSecret` with that `secretStore`, remote key
+`lgtm/tenants/<tenant id>-<receiver name>/otlp-basic-auth` and property `htpasswd`.
+Explicit values always win: either credential key opts the entire receiver out
+of credential derivation. Two tenants that would derive the same name fail
+rendering. Legacy tenants without `receivers` are unchanged.
+With `grafanaGroups: true`, tenants with a `grafana` map get absent `viewers` and
+`editors` keys as `["<tenant id>-viewer"]` and `["<tenant id>-editor"]`.
+Explicit lists, including `[]` to opt out, stay unchanged; a missing `grafana`
+map is not created. The default `tenantDefaults: {}` derives nothing, and
+`tenantDefaults` itself is never forwarded to child Applications.
+
 LGTM Lite as ArgoCD Applications: Prometheus + Alertmanager (kube-prometheus-stack), Grafana, Loki, Alloy, Tempo and
 the OpenTelemetry Operator, with the Spartan presets built in. The chart renders **ArgoCD Application CRs** (app of
 apps), not the workloads themselves, so each component keeps its own sync wave, retries and ignored diffs.
