@@ -25,6 +25,9 @@ FIXTURE = json.loads((HERE / "live-link-fixtures.json").read_text())
 
 class LiveLinkCheckTest(unittest.TestCase):
     def setUp(self):
+        ports = mock.patch.object(CHECK, "FORWARD_PORTS", set())
+        ports.start()
+        self.addCleanup(ports.stop)
         self.sample = copy.deepcopy(FIXTURE["sample"])
         self.url = "https://grafana.example.com/explore?" + urllib.parse.urlencode({"orgId": "9", "panes": json.dumps(FIXTURE["tracePane"])})
         self.rows = [{"sample": 0, "title": "Latency", "titleLink": self.url, "text": "<" + self.url + "|Traces>"}]
@@ -263,7 +266,7 @@ class LiveLinkCheckTest(unittest.TestCase):
                 self.assertEqual(sum("service/loki" in call for call in calls), int(kind == "loki"))
 
     def test_forward_waits_with_a_wall_clock_deadline(self):
-        for listening, exited in ((30, None), (None, None), (None, 2)):
+        for local, (listening, exited) in enumerate(((30, None), (None, None), (None, 2)), 4000):
             with self.subTest(listening=listening, exited=exited):
                 clock = [0.0]
                 process = mock.Mock()
@@ -282,16 +285,55 @@ class LiveLinkCheckTest(unittest.TestCase):
                         mock.patch.object(CHECK.subprocess, "Popen", return_value=process), \
                         mock.patch.object(CHECK.socket, "socket") as sock, \
                         mock.patch.object(CHECK.socket, "create_connection", side_effect=connect):
-                    sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 4000)
+                    sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", local)
                     cluster = CHECK.Cluster("example")
                     with cluster.stack:
                         if listening is not None:
-                            self.assertEqual(cluster.forward("monitoring", "tempo", 3200), "http://127.0.0.1:4000")
+                            self.assertEqual(cluster.forward("monitoring", "tempo", 3200), f"http://127.0.0.1:{local}")
                         else:
                             with self.assertRaisesRegex(CHECK.SourceError, "^port-forward unavailable$"):
                                 cluster.forward("monitoring", "tempo", 3200)
                 self.assertAlmostEqual(clock[0], listening if listening is not None else exited if exited is not None else 60, delta=0.21)
                 process.terminate.assert_called_once()
+
+    def test_concurrent_forwards_retry_duplicate_local_ports(self):
+        overlap = threading.Barrier(2, timeout=2)
+        processes = []
+        def popen(args, **kwargs):
+            process = mock.Mock(**{"poll.return_value": None})
+            processes.append(process)
+            overlap.wait()
+            return process
+        with mock.patch.object(CHECK.subprocess, "Popen", side_effect=popen) as opened, \
+                mock.patch.object(CHECK.socket, "socket") as sock, \
+                mock.patch.object(CHECK.socket, "create_connection"), \
+                CHECK.concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            sock.return_value.__enter__.return_value.getsockname.side_effect = [
+                ("127.0.0.1", 4000), ("127.0.0.1", 4000), ("127.0.0.1", 4001)]
+            clusters = [CHECK.Cluster("example"), CHECK.Cluster("example")]
+            with contextlib.ExitStack() as stack:
+                for cluster in clusters:
+                    stack.enter_context(cluster.stack)
+                futures = [pool.submit(cluster.forward, "monitoring", "tempo", 3200) for cluster in clusters]
+                self.assertCountEqual([future.result(timeout=3) for future in futures],
+                                      ["http://127.0.0.1:4000", "http://127.0.0.1:4001"])
+            self.assertCountEqual([call.args[0][7] for call in opened.call_args_list], ["4000:3200", "4001:3200"])
+            self.assertEqual(sock.return_value.__enter__.return_value.getsockname.call_count, 3)
+        for process in processes:
+            process.terminate.assert_called_once()
+
+    def test_forward_rejects_process_exited_after_connection(self):
+        process = mock.Mock()
+        process.poll.side_effect = [None, 1]
+        with mock.patch.object(CHECK.subprocess, "Popen", return_value=process), \
+                mock.patch.object(CHECK.socket, "socket") as sock, \
+                mock.patch.object(CHECK.socket, "create_connection") as connect:
+            sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 4000)
+            cluster = CHECK.Cluster("example")
+            with cluster.stack, self.assertRaisesRegex(CHECK.SourceError, "^port-forward unavailable$"):
+                cluster.forward("monitoring", "tempo", 3200)
+            connect.assert_called_once_with(("127.0.0.1", 4000), timeout=0.1)
+        process.terminate.assert_called_once()
 
     def test_no_kubectl_call_asks_for_a_secret(self):
         status, calls, requests, _ = self.run_main(self.rows)
@@ -316,22 +358,20 @@ class LiveLinkCheckTest(unittest.TestCase):
         rulers = [{"metadata": {"namespace": "rules", "name": "one"}}, {"metadata": {"namespace": "other", "name": "two"}}]
         _, calls, _, _ = self.run_main(self.rows, rulers=rulers)
         kubectl = ["kubectl", "--context", "example"]
-        def forward(name, port):
-            return kubectl + ["-n", "monitoring", "port-forward", "service/" + name, f"LOCAL:{port}", "--address", "127.0.0.1"]
         actual = [list(args) for args in calls if args[0] == "kubectl"]
-        for args in actual:
-            if "port-forward" in args:
-                index = args.index("port-forward") + 2
-                local, remote = args[index].split(":")
-                self.assertTrue(local.isdecimal())
-                args[index] = "LOCAL:" + remote
+        ports = {args[6]: args[7].split(":")[0] for args in actual if "port-forward" in args}
+        self.assertEqual(len(set(ports.values())), 5)
+        self.assertTrue(all(port.isdecimal() for port in ports.values()))
+        def forward(name, port):
+            target = "service/" + name
+            return kubectl + ["-n", "monitoring", "port-forward", target, f"{ports[target]}:{port}", "--address", "127.0.0.1"]
         self.assertEqual(actual[:5], [
             kubectl + ["get", "services", "-A", "-o", "json"], forward("alertmanager", 9093), forward("prometheus", 9090),
             kubectl + ["get", "configmaps", "-A", "-o", "json"],
             kubectl + ["get", "thanosrulers.monitoring.coreos.com", "-A", "-o", "json"]])
         self.assertCountEqual(actual[5:7], [
-            kubectl + ["-n", "rules", "port-forward", "pod/thanos-ruler-one-0", "LOCAL:10902", "--address", "127.0.0.1"],
-            kubectl + ["-n", "other", "port-forward", "pod/thanos-ruler-two-0", "LOCAL:10902", "--address", "127.0.0.1"]])
+            kubectl + ["-n", "rules", "port-forward", "pod/thanos-ruler-one-0", ports["pod/thanos-ruler-one-0"] + ":10902", "--address", "127.0.0.1"],
+            kubectl + ["-n", "other", "port-forward", "pod/thanos-ruler-two-0", ports["pod/thanos-ruler-two-0"] + ":10902", "--address", "127.0.0.1"]])
         self.assertEqual(actual[7:], [forward("tempo", 3200)])
         with mock.patch.object(CHECK, "command", return_value="{}") as command:
             CHECK.Cluster("example").get("configmaps", "monitoring")

@@ -11,6 +11,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -38,6 +39,8 @@ FORWARD_TIMEOUT_SECONDS = 60
 # A silence longer than the history step and the evaluation interval means the alert fired again.
 FIRING_GAP_SECONDS = 90
 WORKERS = 8
+FORWARD_PORTS_LOCK = threading.Lock()
+FORWARD_PORTS = set()
 
 
 def org_tenants(templates):
@@ -318,9 +321,14 @@ class Cluster:
         return json.loads(command(["kubectl", "--context", self.context, "get", resource, *scope, "-o", "json"]))
 
     def forward(self, namespace, name, port, *, kind="service"):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            local = sock.getsockname()[1]
+        while True:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                local = sock.getsockname()[1]
+                with FORWARD_PORTS_LOCK:
+                    if local not in FORWARD_PORTS:
+                        FORWARD_PORTS.add(local)
+                        break
         process = subprocess.Popen(["kubectl", "--context", self.context, "-n", namespace,
                                     "port-forward", kind + "/" + name,
                                     f"{local}:{port}", "--address", "127.0.0.1"],
@@ -339,7 +347,9 @@ class Cluster:
                 break
             try:
                 with socket.create_connection(("127.0.0.1", local), timeout=0.1):
-                    return f"http://127.0.0.1:{local}"
+                    if process.poll() is None:
+                        return f"http://127.0.0.1:{local}"
+                    break
             except OSError:
                 time.sleep(0.1)
         raise SourceError("port-forward unavailable")
