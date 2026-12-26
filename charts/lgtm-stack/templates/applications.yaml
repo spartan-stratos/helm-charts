@@ -2,6 +2,9 @@
 {{- $_ := include "lgtm-stack.gatewayLanes" . }}
 {{- end }}
 {{- if eq .Values.mode "applications" }}
+{{- if .Values.addons.instrumentation.javaExtensions }}
+{{- include "lgtm-stack.validateJavaExtensions" .Values.addons.instrumentation }}
+{{- end }}
 {{- include "lgtm-stack.expandTenants" . }}
 {{- include "lgtm-stack.validateRemovedGrafanaKeys" . }}
 {{- include "lgtm-stack.validateTenantDashboards" . }}
@@ -257,6 +260,9 @@ spec:
         addons:
           instrumentation:
             javaImage: {{ $.Values.addons.instrumentation.javaImage | quote }}
+            {{- with $.Values.addons.instrumentation.javaExtensions }}
+            javaExtensions: {{- toYaml . | nindent 14 }}
+            {{- end }}
         {{- end }}
         {{- if eq $key "tenantOrgs" }}
         {{- $grafana := include "lgtm-stack.values" (list $ "grafana" $components.grafana) | fromYaml }}

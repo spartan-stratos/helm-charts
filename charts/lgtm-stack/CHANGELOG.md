@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.57.0 (2026-12-26)
+
+### Features
+
+* `addons.instrumentation.javaExtensions` adds Java agent extensions to the shared `monitoring/default` Instrumentation. The default is empty and renders the same output as before. An app that loads its own extension needs its own Instrumentation.
+
 ## 0.56.1 (2026-12-26)
 
 ### Bug Fixes
