@@ -370,6 +370,7 @@ default. Lists are replaced, not appended.
 | `components.<c>.values` | `{}` | Any value of the upstream chart, merged last |
 | `components.<c>.ignoreDifferences` | `[]` | Appended to the built-in list |
 | `addons.<a>.enabled` | `true` | `clusterInfo`, `pvcFillRules`, `stackRules`, `grafanaDatasources`, `instrumentation`, `dashboards` |
+| `addons.instrumentation.javaExtensions` | `[]` | Java agent extension images (`image` pinned by `@sha256:` digest, `dir`) for every pod that uses `monitoring/default`. Replaces a pod's own `OTEL_JAVAAGENT_EXTENSIONS`; an app with its own extension needs its own Instrumentation |
 | `alerting.rules.services.*` | on, see [Service alerts](#service-alerts) | RED alerts per service; thresholds, `minRequestRate`, `overrides.<service>` |
 | `alerting.rules.workloads.*` | on, `memoryLimitRatio: 0.9` | See [Workload alerts](#workload-alerts) |
 | `project.enabled` | `false` | Sync the project folder (dashboards and rules) from the project's repo, see [Project folder](#project-folder) |

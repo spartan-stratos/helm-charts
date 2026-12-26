@@ -1,7 +1,22 @@
+{{- define "lgtm-stack.validateJavaExtensions" -}}
+{{- if and .javaExtensions (not .javaImage) -}}
+{{- fail "javaExtensions requires javaImage" -}}
+{{- end -}}
+{{- range .javaExtensions -}}
+{{- $image := required "javaExtensions entry image is required" .image -}}
+{{- $dir := required "javaExtensions entry dir is required" .dir -}}
+{{- if not (regexMatch "@sha256:[a-fA-F0-9]{64}$" $image) -}}
+{{- fail "javaExtensions entry image must be pinned by @sha256: digest" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* Addon mode: the manifests of one addon, copied verbatim apart from the __PLACEHOLDERS__ (their own {{ }} are Prometheus and Alertmanager templates) */}}
 {{- if eq .Values.mode "addon" }}
 {{- $a := index (include "lgtm-stack.addons" . | fromYaml) .Values.addon }}
 {{- if not $a }}{{ fail (printf "unknown addon %q" .Values.addon) }}{{ end }}
+{{- if and (eq .Values.addon "instrumentation") .Values.addons.instrumentation.javaExtensions }}
+{{- include "lgtm-stack.validateJavaExtensions" .Values.addons.instrumentation }}
+{{- end }}
 {{- if and (eq .Values.addon "networkPolicy") .Values.networkPolicy.enabled }}
 {{- range $backend := list "loki" "tempo" "prometheus" "alertmanager" }}
 ---
@@ -63,7 +78,14 @@ data:
   | replace "__SLACK_SECRET_KEY__" $.Values.alerting.slack.secretKey }}
 {{- $m = replace "__PLATFORM_TENANT__" $.Values.platformTenant $m }}
 {{- with $.Values.addons.instrumentation.javaImage }}
-{{- $m = replace "__JAVA_AGENT_IMAGE__" . $m }}
+{{- $java := . }}
+{{- with $.Values.addons.instrumentation.javaExtensions }}
+{{- $java = printf "%s\n    extensions:" $java }}
+{{- range . }}
+{{- $java = printf "%s\n      - image: %s\n        dir: %s" $java (.image | quote) (.dir | quote) }}
+{{- end }}
+{{- end }}
+{{- $m = replace "__JAVA_AGENT_IMAGE__" $java $m }}
 {{- else }}
 {{- $m = regexReplaceAll "(?m)^.*__JAVA_AGENT_IMAGE__.*\n?" $m "" }}
 {{- end }}

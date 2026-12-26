@@ -10,6 +10,39 @@ set:
   cluster.name: example-cluster
 
 tests:
+  - it: forwards no Java extensions by default
+    template: templates/applications.yaml
+    documentSelector:
+      path: metadata.name
+      value: lgtm-instrumentation
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.addons.instrumentation.javaExtensions
+  - it: forwards Java extensions in order
+    template: templates/applications.yaml
+    documentSelector:
+      path: metadata.name
+      value: lgtm-instrumentation
+    set:
+      addons.instrumentation.javaExtensions:
+        - { image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', dir: /extensions }
+        - { image: 'ghcr.io/example/second@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', dir: /extra }
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.addons.instrumentation.javaExtensions
+          value:
+            - { image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', dir: /extensions }
+            - { image: 'ghcr.io/example/second@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', dir: /extra }
+      - equal:
+          path: spec.source.helm.valuesObject.addons.instrumentation.javaImage
+          value: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.22.0
+  - it: rejects Java extensions without a digest before forwarding
+    template: templates/applications.yaml
+    set:
+      addons.instrumentation.javaExtensions: [{ image: 'ghcr.io/example/extension:1.0.0', dir: /extensions }]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'javaExtensions entry image must be pinned by @sha256: digest'
   - it: stamps all namespace scrape lists for a tenant with two namespaces
     template: templates/applications.yaml
     documentSelector:
@@ -266,7 +299,7 @@ tests:
           value: lgtm-cluster-info
       - equal:
           path: spec.source.targetRevision
-          value: 0.56.1
+          value: 0.57.0
         documentSelector:
           path: metadata.name
           value: lgtm-cluster-info
