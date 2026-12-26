@@ -8,6 +8,87 @@ set:
   cluster.name: example-cluster
 
 tests:
+  - it: renders no Java extensions by default
+    set:
+      addon: instrumentation
+    asserts:
+      - notExists:
+          path: spec.java.extensions
+  - it: renders 1 Java extensions in order without changing defaults
+    set:
+      addon: instrumentation
+      addons.instrumentation.javaExtensions:
+        - { image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', dir: /extensions }
+    asserts:
+      - equal:
+          path: spec.java.extensions
+          value:
+            - { image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', dir: /extensions }
+      - equal:
+          path: spec.java.image
+          value: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.22.0
+      - equal:
+          path: spec.java.env
+          value:
+            - { name: OTEL_LOGS_EXPORTER, value: otlp }
+            - { name: OTEL_METRICS_EXPORTER, value: otlp }
+            - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
+      - equal:
+          path: spec.exporter
+          value: { endpoint: 'http://alloy.monitoring.svc.cluster.local:4318' }
+  - it: renders 2 Java extensions in order without changing defaults
+    set:
+      addon: instrumentation
+      addons.instrumentation.javaExtensions:
+        - { image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', dir: /extensions }
+        - { image: 'ghcr.io/example/second@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', dir: /extra }
+    asserts:
+      - equal:
+          path: spec.java.extensions
+          value:
+            - { image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', dir: /extensions }
+            - { image: 'ghcr.io/example/second@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', dir: /extra }
+      - equal:
+          path: spec.java.image
+          value: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.22.0
+      - equal:
+          path: spec.java.env
+          value:
+            - { name: OTEL_LOGS_EXPORTER, value: otlp }
+            - { name: OTEL_METRICS_EXPORTER, value: otlp }
+            - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
+      - equal:
+          path: spec.exporter
+          value: { endpoint: 'http://alloy.monitoring.svc.cluster.local:4318' }
+  - it: rejects missing Java image
+    set:
+      addon: instrumentation
+      addons.instrumentation.javaImage: ""
+      addons.instrumentation.javaExtensions: [{ image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', dir: /extensions }]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'javaExtensions requires javaImage'
+  - it: rejects missing extension image
+    set:
+      addon: instrumentation
+      addons.instrumentation.javaExtensions: [{ dir: /extensions }]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'javaExtensions entry image is required'
+  - it: rejects missing extension directory
+    set:
+      addon: instrumentation
+      addons.instrumentation.javaExtensions: [{ image: 'ghcr.io/example/extension@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'javaExtensions entry dir is required'
+  - it: rejects missing extension digest
+    set:
+      addon: instrumentation
+      addons.instrumentation.javaExtensions: [{ image: 'ghcr.io/example/extension:1.0.0', dir: /extensions }]
+    asserts:
+      - failedTemplate:
+          errorMessage: 'javaExtensions entry image must be pinned by @sha256: digest'
 
   - it: "renders unrouted on with shared namespaces"
     set:

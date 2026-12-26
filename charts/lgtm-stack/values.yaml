@@ -253,6 +253,9 @@ addons:
     # Java agent image for the default Instrumentation. Operators without a built-in default inject an empty image and
     # every annotated pod is rejected. Empty omits it.
     javaImage: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.22.0
+    # Overrides OTEL_JAVAAGENT_EXTENSIONS for every pod using monitoring/default.
+    # An app with its own extension needs its own Instrumentation.
+    javaExtensions: []
 
 # The project's own dashboards and alert rules: an Application syncing a folder of the project's GitOps repo into
 # `namespace`. ArgoCD detects the folder type (Helm chart, kustomize or plain YAML). Dashboards are ConfigMaps labelled
