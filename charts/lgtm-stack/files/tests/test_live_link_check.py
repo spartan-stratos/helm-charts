@@ -145,11 +145,13 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.assertEqual(self.evaluate(query), 1)
         self.assertEqual(json.loads(self.output[0])["reason"], "unknown-org-tenant")
 
-    def run_main(self, rows, options=(), search=None, datasources=None):
+    def run_main(self, rows, options=(), search=None, datasources=None, rulers=(), ruler_failure=None):
         calls, requests, self.params = [], [], []
+        ruler_reads, ruler_processes = [], []
         def service(name, port):
             return {"metadata": {"namespace": "monitoring", "name": name}, "spec": {"ports": [{"port": port}]}}
         kube = {
+            "thanosrulers.monitoring.coreos.com": list(rulers),
             "services": [service("alertmanager", 9093), service("prometheus", 9090), service("tempo", 3200), service("loki", 3100)],
             "configmaps": [{"metadata": {"namespace": "monitoring", "labels": {"grafana_datasource": "1"}}, "data": {"tempo.yaml": "datasources: []"}}, *self.configmaps],
         }
@@ -162,14 +164,30 @@ class LiveLinkCheckTest(unittest.TestCase):
                                "templates": ['{{ if eq .Labels.tenant "example" }}{{ $org = "9" }}{{ end }}']})
         def popen(args, **kwargs):
             calls.append(args)
+            if "10902" in args[args.index("port-forward") + 2]:
+                self.assertTrue(all(process.terminate.called for process in ruler_processes))
+                if ruler_failure == "forward":
+                    raise OSError("unavailable")
+                process = mock.Mock(**{"poll.return_value": None})
+                ruler_processes.append(process)
+                return process
             return mock.Mock(**{"poll.return_value": None})
         def request(base, path, params=None, headers=None, timeout=60):
             requests.append((path, headers))
             self.params.append((path, params))
+            if path == "/api/v1/rules":
+                self.assertEqual(params, {"type": "alert"})
+                if any(not process.terminate.called for process in ruler_processes):
+                    if ruler_failure == "request":
+                        raise OSError("unavailable")
+                    ruler_reads.append(len(ruler_reads))
+                    groups = copy.deepcopy(FIXTURE["ruleGroups"])
+                    groups[0]["rules"][0]["name"] = "RulerAlert" + str(len(ruler_reads))
+                    return {"data": {"groups": groups}}
             if path == "/api/search" and search:
                 return search(params)
             return {"/api/v2/alerts": [], "/api/v2/status": {"config": {"original": ""}},
-                    "/api/v1/query_range": {"data": {"result": []}}, "/api/v1/rules": {"data": {"groups": FIXTURE["ruleGroups"]}},
+                    "/api/v1/query_range": {"data": {"result": []}}, "/api/v1/rules": {"data": {"groups": copy.deepcopy(FIXTURE["ruleGroups"])}},
                     "/api/search": {"traces": [{"traceID": "1"}]}}[path]
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(CHECK, "command", command), mock.patch.object(CHECK, "request", request), \
@@ -281,16 +299,47 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.assertNotIn("private body", stderr.getvalue())
 
     def test_exact_kubectl_argv(self):
-        _, calls, _, _ = self.run_main(self.rows)
+        rulers = [{"metadata": {"namespace": "rules", "name": "one"}}, {"metadata": {"namespace": "other", "name": "two"}}]
+        _, calls, _, _ = self.run_main(self.rows, rulers=rulers)
         kubectl = ["kubectl", "--context", "example"]
         def forward(name, port):
             return kubectl + ["-n", "monitoring", "port-forward", "service/" + name, f"4000:{port}", "--address", "127.0.0.1"]
         self.assertEqual([args for args in calls if args[0] == "kubectl"], [
             kubectl + ["get", "services", "-A", "-o", "json"], forward("alertmanager", 9093), forward("prometheus", 9090),
-            kubectl + ["get", "configmaps", "-A", "-o", "json"], forward("tempo", 3200)])
+            kubectl + ["get", "configmaps", "-A", "-o", "json"],
+            kubectl + ["get", "thanosrulers.monitoring.coreos.com", "-A", "-o", "json"],
+            kubectl + ["-n", "rules", "port-forward", "pod/thanos-ruler-one-0", "4000:10902", "--address", "127.0.0.1"],
+            kubectl + ["-n", "other", "port-forward", "pod/thanos-ruler-two-0", "4000:10902", "--address", "127.0.0.1"],
+            forward("tempo", 3200)])
         with mock.patch.object(CHECK, "command", return_value="{}") as command:
             CHECK.Cluster("example").get("configmaps", "monitoring")
         command.assert_called_once_with(kubectl + ["get", "configmaps", "-n", "monitoring", "-o", "json"])
+
+    def test_ruler_rules_receive_synthetic_samples_with_prometheus_rules(self):
+        rulers = [{"metadata": {"namespace": "rules", "name": name}} for name in ("one", "two")]
+        status, _, _, err = self.run_main(self.rows, rulers=rulers)
+        self.assertEqual(status, 0)
+        samples = self.payload["samples"]
+        self.assertEqual({sample["data"]["commonLabels"]["alertname"] for sample in samples},
+                         {FIXTURE["ruleGroups"][0]["rules"][0]["name"], "RulerAlert1", "RulerAlert2"})
+        self.assertTrue(all(sample["synthetic"] for sample in samples))
+        self.assertIn("rulers read=2", err)
+
+    def test_unreadable_ruler_is_exit_two(self):
+        rulers = [{"metadata": {"namespace": "rules", "name": "one"}}]
+        for failure in ("forward", "request"):
+            with self.subTest(failure=failure):
+                status, _, _, err = self.run_main(self.rows, rulers=rulers, ruler_failure=failure)
+                self.assertEqual((status, self.stdout), (2, ""))
+                self.assertEqual(err.splitlines()[-1], "UNREADABLE: stage=ruler-rules error=OSError")
+
+    def test_no_rulers_preserves_prometheus_samples(self):
+        status, calls, _, err = self.run_main(self.rows)
+        self.assertEqual(status, 0)
+        self.assertEqual(len(self.payload["samples"]), 1)
+        self.assertTrue(self.payload["samples"][0]["synthetic"])
+        self.assertFalse(any("pod/thanos-ruler-" in str(call) for call in calls))
+        self.assertIn("rulers read=0", err)
 
     def test_history_window_flag(self):
         for options, days in (((), 1), (("--days", "3"), 3)):
