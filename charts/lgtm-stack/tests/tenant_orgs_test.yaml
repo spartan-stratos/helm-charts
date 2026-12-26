@@ -139,7 +139,10 @@ tests:
           pattern: 'datasource loki .*"derivedFields":\[\{"name":"trace_id","matcherType":"regex","matcherRegex":"\\"trace_id\\":\\"\(\\\\w\+\)\\"","datasourceUid":"tempo","url":"\$\{__value.raw\}"\}\].*\}\}'' derivedFields\n'
       - matchRegex:
           path: data["provision.sh"]
-          pattern: 'datasource tempo .*"serviceMap":\{"datasourceUid":"prometheus"\},"tracesToLogsV2":\{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","filterByTraceID":true,"tags":\[\{"key":"service.name","value":"service_name"\}\]\}.*\}\}'' serviceMap\n'
+          pattern: 'datasource tempo .*"serviceMap":\{"datasourceUid":"prometheus"\},"tracesToLogsV2":\{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","customQuery":true,"query":"\{service_name=~\\"\.\+\\"\} \| trace_id=\\"\$\{__trace.traceId\}\\""\}.*\}\}'' customQuery\n'
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'filterByTraceID'
       - matchRegex:
           path: data["provision.sh"]
           pattern: '-X PUT -H "X-Grafana-Org-Id: \$org_id" \\\n\s+-H .Content-Type: application/json. -d "\$2" "\$base/api/datasources/uid/\$1"'
@@ -159,7 +162,10 @@ tests:
           pattern: 'serviceMap'
       - matchRegex:
           path: data["provision.sh"]
-          pattern: 'datasource tempo .*"jsonData":\{"httpHeaderName1":"X-Scope-OrgID","tracesToLogsV2":\{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","filterByTraceID":true,"tags":\[\{"key":"service.name","value":"service_name"\}\]\}\},"secureJsonData":\{"httpHeaderValue1":"alpha"\}\}'' tracesToLogsV2\n'
+          pattern: 'datasource tempo .*"jsonData":\{"httpHeaderName1":"X-Scope-OrgID","tracesToLogsV2":\{"datasourceUid":"loki","spanStartTimeShift":"-5m","spanEndTimeShift":"5m","customQuery":true,"query":"\{service_name=~\\"\.\+\\"\} \| trace_id=\\"\$\{__trace.traceId\}\\""\}\},"secureJsonData":\{"httpHeaderValue1":"alpha"\}\}'' customQuery\n'
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'filterByTraceID'
   - it: rejects non-boolean flat in the addon without groups
     template: templates/tenant-orgs.yaml
     set:
