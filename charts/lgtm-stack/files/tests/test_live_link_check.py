@@ -5,10 +5,12 @@ import contextlib
 import copy
 import importlib.util
 import io
+import itertools
 import json
 import pathlib
 import shutil
 import subprocess
+import threading
 import unittest
 import urllib.parse
 from unittest import mock
@@ -145,9 +147,13 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.assertEqual(self.evaluate(query), 1)
         self.assertEqual(json.loads(self.output[0])["reason"], "unknown-org-tenant")
 
-    def run_main(self, rows, options=(), search=None, datasources=None, rulers=(), ruler_failure=None):
+    def run_main(self, rows, options=(), search=None, datasources=None, rulers=(), ruler_failure=None,
+                 ruler_read=None, forward_open=None):
         calls, requests, self.params = [], [], []
-        ruler_reads, ruler_processes = [], []
+        ruler_ports, self.processes = {}, []
+        ports = itertools.count(4000)
+        ruler_indexes = {"pod/thanos-ruler-" + ruler["metadata"]["name"] + "-0": index
+                         for index, ruler in enumerate(rulers, 1)}
         def service(name, port):
             return {"metadata": {"namespace": "monitoring", "name": name}, "spec": {"ports": [{"port": port}]}}
         kube = {
@@ -164,25 +170,31 @@ class LiveLinkCheckTest(unittest.TestCase):
                                "templates": ['{{ if eq .Labels.tenant "example" }}{{ $org = "9" }}{{ end }}']})
         def popen(args, **kwargs):
             calls.append(args)
+            process = mock.Mock(**{"poll.return_value": None})
+            if forward_open:
+                forward_open(args)
+            self.processes.append(process)
             if "10902" in args[args.index("port-forward") + 2]:
-                self.assertTrue(all(process.terminate.called for process in ruler_processes))
+                target = args[args.index("port-forward") + 1]
+                local = args[args.index("port-forward") + 2].split(":")[0]
+                ruler_ports[local] = ruler_indexes[target]
                 if ruler_failure == "forward":
+                    self.processes.remove(process)
                     raise OSError("unavailable")
-                process = mock.Mock(**{"poll.return_value": None})
-                ruler_processes.append(process)
-                return process
-            return mock.Mock(**{"poll.return_value": None})
+            return process
         def request(base, path, params=None, headers=None, timeout=60):
             requests.append((path, headers))
             self.params.append((path, params))
             if path == "/api/v1/rules":
                 self.assertEqual(params, {"type": "alert"})
-                if any(not process.terminate.called for process in ruler_processes):
+                index = ruler_ports.get(str(urllib.parse.urlparse(base).port))
+                if index is not None:
+                    if ruler_read:
+                        ruler_read(index)
                     if ruler_failure == "request":
                         raise OSError("unavailable")
-                    ruler_reads.append(len(ruler_reads))
                     groups = copy.deepcopy(FIXTURE["ruleGroups"])
-                    groups[0]["rules"][0]["name"] = "RulerAlert" + str(len(ruler_reads))
+                    groups[0]["rules"][0]["name"] = "RulerAlert" + str(index)
                     return {"data": {"groups": groups}}
             if path == "/api/search" and search:
                 return search(params)
@@ -195,9 +207,11 @@ class LiveLinkCheckTest(unittest.TestCase):
                 mock.patch.object(CHECK.socket, "socket") as sock, \
                 mock.patch.object(CHECK.sys, "argv", ["check", "example", *options]), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            sock.return_value.__enter__.return_value.getsockname.return_value = ("127.0.0.1", 4000)
+            sock.return_value.__enter__.return_value.getsockname.side_effect = lambda: ("127.0.0.1", next(ports))
             status = CHECK.main()
         self.stdout = out.getvalue()
+        for process in self.processes:
+            process.terminate.assert_called_once()
         return status, calls, requests, err.getvalue()
 
     def test_quiet_window_lookback_and_failures(self):
@@ -303,14 +317,22 @@ class LiveLinkCheckTest(unittest.TestCase):
         _, calls, _, _ = self.run_main(self.rows, rulers=rulers)
         kubectl = ["kubectl", "--context", "example"]
         def forward(name, port):
-            return kubectl + ["-n", "monitoring", "port-forward", "service/" + name, f"4000:{port}", "--address", "127.0.0.1"]
-        self.assertEqual([args for args in calls if args[0] == "kubectl"], [
+            return kubectl + ["-n", "monitoring", "port-forward", "service/" + name, f"LOCAL:{port}", "--address", "127.0.0.1"]
+        actual = [list(args) for args in calls if args[0] == "kubectl"]
+        for args in actual:
+            if "port-forward" in args:
+                index = args.index("port-forward") + 2
+                local, remote = args[index].split(":")
+                self.assertTrue(local.isdecimal())
+                args[index] = "LOCAL:" + remote
+        self.assertEqual(actual[:5], [
             kubectl + ["get", "services", "-A", "-o", "json"], forward("alertmanager", 9093), forward("prometheus", 9090),
             kubectl + ["get", "configmaps", "-A", "-o", "json"],
-            kubectl + ["get", "thanosrulers.monitoring.coreos.com", "-A", "-o", "json"],
-            kubectl + ["-n", "rules", "port-forward", "pod/thanos-ruler-one-0", "4000:10902", "--address", "127.0.0.1"],
-            kubectl + ["-n", "other", "port-forward", "pod/thanos-ruler-two-0", "4000:10902", "--address", "127.0.0.1"],
-            forward("tempo", 3200)])
+            kubectl + ["get", "thanosrulers.monitoring.coreos.com", "-A", "-o", "json"]])
+        self.assertCountEqual(actual[5:7], [
+            kubectl + ["-n", "rules", "port-forward", "pod/thanos-ruler-one-0", "LOCAL:10902", "--address", "127.0.0.1"],
+            kubectl + ["-n", "other", "port-forward", "pod/thanos-ruler-two-0", "LOCAL:10902", "--address", "127.0.0.1"]])
+        self.assertEqual(actual[7:], [forward("tempo", 3200)])
         with mock.patch.object(CHECK, "command", return_value="{}") as command:
             CHECK.Cluster("example").get("configmaps", "monitoring")
         command.assert_called_once_with(kubectl + ["get", "configmaps", "-n", "monitoring", "-o", "json"])
@@ -340,6 +362,94 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.assertTrue(self.payload["samples"][0]["synthetic"])
         self.assertFalse(any("pod/thanos-ruler-" in str(call) for call in calls))
         self.assertIn("rulers read=0", err)
+
+    def test_rulers_overlap_and_keep_list_order(self):
+        rulers = [{"metadata": {"namespace": "rules", "name": name}} for name in ("one", "two")]
+        overlap = threading.Barrier(2, timeout=2)
+        later_done = threading.Event()
+        completed = []
+        original_forward = CHECK.Cluster.forward
+        def forward(cluster, namespace, name, port, **kwargs):
+            base = original_forward(cluster, namespace, name, port, **kwargs)
+            if name == "thanos-ruler-two-0":
+                cluster.stack.callback(later_done.set)
+            return base
+        def read(index):
+            overlap.wait()
+            if index == 1:
+                self.assertTrue(later_done.wait(2))
+            completed.append(index)
+        with mock.patch.object(CHECK.Cluster, "forward", forward):
+            status, _, _, _ = self.run_main(self.rows, rulers=rulers, ruler_read=read)
+        self.assertEqual(status, 0)
+        self.assertEqual(completed, [2, 1])
+        self.assertEqual([sample["data"]["commonLabels"]["alertname"] for sample in self.payload["samples"]],
+                         [FIXTURE["ruleGroups"][0]["rules"][0]["name"], "RulerAlert1", "RulerAlert2"])
+
+    def test_one_unreadable_ruler_cleans_up_every_forward(self):
+        rulers = [{"metadata": {"namespace": "rules", "name": name}} for name in ("one", "two", "three")]
+        overlap = threading.Barrier(3, timeout=2)
+        def read(index):
+            overlap.wait()
+            if index == 2:
+                raise OSError("unavailable")
+        status, _, _, err = self.run_main(self.rows, rulers=rulers, ruler_read=read)
+        self.assertEqual((status, self.stdout), (2, ""))
+        self.assertEqual(err.splitlines()[-1], "UNREADABLE: stage=ruler-rules error=OSError")
+        self.assertEqual(len(self.processes), 5)
+
+    def test_query_forwards_overlap_and_deduplicate_targets(self):
+        pane = copy.deepcopy(FIXTURE["tracePane"])
+        pane["a"]["queries"].append({"datasource": {"uid": "loki"}, "expr": "{}"})
+        url = "https://grafana.example.com/explore?" + urllib.parse.urlencode({"orgId": "1", "panes": json.dumps(pane)})
+        rows = [{"sample": 0, "titleLink": url, "text": "<" + url + "|Logs>"}] * 2
+        datasources = [*FIXTURE["datasources"], {"org": "1", "uid": "loki", "type": "loki",
+                       "url": "http://loki.monitoring:3100", "tenant": "platform", "namespace": "monitoring"}]
+        for failing in (False, True):
+            with self.subTest(failing=failing):
+                overlap = threading.Barrier(2, timeout=2)
+                def forward(args):
+                    target = args[args.index("port-forward") + 1]
+                    if target in ("service/tempo", "service/loki"):
+                        overlap.wait()
+                        if failing and target == "service/loki":
+                            raise OSError("unavailable")
+                with mock.patch.object(CHECK, "probe", return_value=True):
+                    status, calls, _, err = self.run_main(rows, datasources=datasources, forward_open=forward)
+                self.assertEqual(status, 2 if failing else 0)
+                for target in ("service/tempo", "service/loki"):
+                    self.assertEqual(sum(target in call for call in calls), 1)
+                if failing:
+                    self.assertEqual(self.stdout, "")
+                    self.assertEqual(err.splitlines()[-1], "UNREADABLE: stage=query-forwards error=OSError")
+
+    def test_no_telemetry_empty_real_sample_is_unproven_but_errors_fail(self):
+        for alertname in ("TenantNoTelemetry", "OtherAlert"):
+            for result in (False, True, ValueError("rejected")):
+                with self.subTest(alertname=alertname, result=result):
+                    sample = copy.deepcopy(self.sample)
+                    sample["synthetic"] = False
+                    sample["data"]["commonLabels"]["alertname"] = alertname
+                    def probe(*args):
+                        if isinstance(result, Exception):
+                            raise result
+                        return result
+                    with mock.patch.object(CHECK, "collect", return_value=[sample]), \
+                            mock.patch.object(CHECK, "probe", side_effect=probe):
+                        status, _, _, _ = self.run_main(self.rows)
+                    expected = ((1, "FAIL", "query-error") if isinstance(result, Exception) else
+                                (0, "PASS", None) if result else
+                                (0, "UNPROVEN", "no-telemetry-alert") if alertname == "TenantNoTelemetry" else
+                                (1, "FAIL", "empty-result"))
+                    for row in map(json.loads, self.stdout.splitlines()):
+                        self.assertEqual((status, row["verdict"], row.get("reason")), expected)
+        self.sample["data"]["commonLabels"]["alertname"] = "TenantNoTelemetry"
+        self.rows[0].update(titleLink="https://grafana.example.com/explore?orgId=9&panes=%7B%7D", text="")
+        self.assertEqual(self.evaluate(lambda *args: False), 1)
+        self.assertEqual(json.loads(self.output[-1])["reason"], "invalid-link")
+        self.sample["templateError"] = True
+        self.assertEqual(self.evaluate(lambda *args: False), 1)
+        self.assertEqual(json.loads(self.output[-1])["reason"], "annotation-template")
 
     def test_history_window_flag(self):
         for options, days in (((), 1), (("--days", "3"), 3)):

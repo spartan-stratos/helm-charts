@@ -166,6 +166,8 @@ def check_link(url, sample, dashboards, query, now, recent_logs=None):
             raise LinkError("invalid-link")
         if any(results):
             return "PASS", "", {}
+        if not sample["synthetic"] and sample["data"]["commonLabels"].get("alertname") == "TenantNoTelemetry":
+            return "UNPROVEN", "no-telemetry-alert", {}
         if not sample["synthetic"] and recent_logs is not None and any(recent_logs(*args) for args in queries):
             return "UNPROVEN", "quiet-window", {}
         return ("UNPROVEN" if sample["synthetic"] else "FAIL"), "empty-result", {"query": "\n".join(dict.fromkeys(expressions))}
@@ -388,12 +390,16 @@ def run(cluster, days):
         groups = request(prom, "/api/v1/rules", {"type": "alert"})["data"]["groups"]
         cluster.begin("ruler-rules")
         rulers = cluster.get("thanosrulers.monitoring.coreos.com")["items"]
-        for ruler in rulers:
+        def read_ruler(ruler):
             metadata = ruler["metadata"]
             ruler_cluster = Cluster(cluster.context)
             with ruler_cluster.stack:
                 base = ruler_cluster.forward(metadata["namespace"], "thanos-ruler-" + metadata["name"] + "-0", 10902, kind="pod")
-                groups.extend(request(base, "/api/v1/rules", {"type": "alert"})["data"]["groups"])
+                return request(base, "/api/v1/rules", {"type": "alert"})["data"]["groups"]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [pool.submit(read_ruler, ruler) for ruler in rulers]
+            for future in futures:
+                groups.extend(future.result())
         cluster.progress(f"rulers read={len(rulers)}")
         collected = collect(active, history, groups, now)
         samples = newest(collected)
@@ -417,6 +423,7 @@ def run(cluster, days):
 
         cluster.begin("query-forwards")
         forwards, jobs, results = {(*prometheus, 9090): prom}, {}, {}
+        resolved, missing = {}, {}
         for key in pending:
             org, uid, expression, start, end = key
             try:
@@ -426,8 +433,16 @@ def run(cluster, days):
             except Exception as error:
                 results[key] = error
                 continue
-            if target not in forwards:
-                forwards[target] = cluster.forward(*target)
+            resolved[key] = (kind, target, prefix, headers, expression, start, end)
+            if target not in forwards and target not in missing:
+                target_cluster = Cluster(cluster.context)
+                cluster.stack.enter_context(target_cluster.stack)
+                missing[target] = target_cluster
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = {pool.submit(target_cluster.forward, *target): target for target, target_cluster in missing.items()}
+            for future in concurrent.futures.as_completed(futures):
+                forwards[futures[future]] = future.result()
+        for key, (kind, target, prefix, headers, expression, start, end) in resolved.items():
             jobs[key] = (forwards[target], kind, prefix, headers, expression, start, end)
 
         cluster.begin("queries")

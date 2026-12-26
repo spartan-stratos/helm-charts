@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.56.2 (2026-12-26)
+
+### Bug Fixes
+
+* The live Slack link check reads ruler rules and opens query connections in parallel. Empty results for TenantNoTelemetry are unproven because the alert means no telemetry is arriving.
+
 ## 0.56.1 (2026-12-26)
 
 ### Bug Fixes
