@@ -11,6 +11,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -38,6 +39,8 @@ FORWARD_TIMEOUT_SECONDS = 60
 # A silence longer than the history step and the evaluation interval means the alert fired again.
 FIRING_GAP_SECONDS = 90
 WORKERS = 8
+FORWARD_PORTS_LOCK = threading.Lock()
+FORWARD_PORTS = set()
 
 
 def org_tenants(templates):
@@ -166,6 +169,8 @@ def check_link(url, sample, dashboards, query, now, recent_logs=None):
             raise LinkError("invalid-link")
         if any(results):
             return "PASS", "", {}
+        if not sample["synthetic"] and sample["data"]["commonLabels"].get("alertname") == "TenantNoTelemetry":
+            return "UNPROVEN", "no-telemetry-alert", {}
         if not sample["synthetic"] and recent_logs is not None and any(recent_logs(*args) for args in queries):
             return "UNPROVEN", "quiet-window", {}
         return ("UNPROVEN" if sample["synthetic"] else "FAIL"), "empty-result", {"query": "\n".join(dict.fromkeys(expressions))}
@@ -316,9 +321,14 @@ class Cluster:
         return json.loads(command(["kubectl", "--context", self.context, "get", resource, *scope, "-o", "json"]))
 
     def forward(self, namespace, name, port, *, kind="service"):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            local = sock.getsockname()[1]
+        while True:
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                local = sock.getsockname()[1]
+                with FORWARD_PORTS_LOCK:
+                    if local not in FORWARD_PORTS:
+                        FORWARD_PORTS.add(local)
+                        break
         process = subprocess.Popen(["kubectl", "--context", self.context, "-n", namespace,
                                     "port-forward", kind + "/" + name,
                                     f"{local}:{port}", "--address", "127.0.0.1"],
@@ -337,7 +347,9 @@ class Cluster:
                 break
             try:
                 with socket.create_connection(("127.0.0.1", local), timeout=0.1):
-                    return f"http://127.0.0.1:{local}"
+                    if process.poll() is None:
+                        return f"http://127.0.0.1:{local}"
+                    break
             except OSError:
                 time.sleep(0.1)
         raise SourceError("port-forward unavailable")
@@ -388,12 +400,16 @@ def run(cluster, days):
         groups = request(prom, "/api/v1/rules", {"type": "alert"})["data"]["groups"]
         cluster.begin("ruler-rules")
         rulers = cluster.get("thanosrulers.monitoring.coreos.com")["items"]
-        for ruler in rulers:
+        def read_ruler(ruler):
             metadata = ruler["metadata"]
             ruler_cluster = Cluster(cluster.context)
             with ruler_cluster.stack:
                 base = ruler_cluster.forward(metadata["namespace"], "thanos-ruler-" + metadata["name"] + "-0", 10902, kind="pod")
-                groups.extend(request(base, "/api/v1/rules", {"type": "alert"})["data"]["groups"])
+                return request(base, "/api/v1/rules", {"type": "alert"})["data"]["groups"]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [pool.submit(read_ruler, ruler) for ruler in rulers]
+            for future in futures:
+                groups.extend(future.result())
         cluster.progress(f"rulers read={len(rulers)}")
         collected = collect(active, history, groups, now)
         samples = newest(collected)
@@ -417,6 +433,7 @@ def run(cluster, days):
 
         cluster.begin("query-forwards")
         forwards, jobs, results = {(*prometheus, 9090): prom}, {}, {}
+        resolved, missing = {}, {}
         for key in pending:
             org, uid, expression, start, end = key
             try:
@@ -426,8 +443,16 @@ def run(cluster, days):
             except Exception as error:
                 results[key] = error
                 continue
-            if target not in forwards:
-                forwards[target] = cluster.forward(*target)
+            resolved[key] = (kind, target, prefix, headers, expression, start, end)
+            if target not in forwards and target not in missing:
+                target_cluster = Cluster(cluster.context)
+                cluster.stack.enter_context(target_cluster.stack)
+                missing[target] = target_cluster
+        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = {pool.submit(target_cluster.forward, *target): target for target, target_cluster in missing.items()}
+            for future in concurrent.futures.as_completed(futures):
+                forwards[futures[future]] = future.result()
+        for key, (kind, target, prefix, headers, expression, start, end) in resolved.items():
             jobs[key] = (forwards[target], kind, prefix, headers, expression, start, end)
 
         cluster.begin("queries")
@@ -438,6 +463,22 @@ def run(cluster, days):
                 results[futures[future]] = future.exception() or future.result()
                 if done % 25 == 0:
                     cluster.progress(f"queries done={done}/{len(jobs)}")
+        retries, timeouts = 0, 0
+        for key, job in jobs.items():
+            result = results[key]
+            if not isinstance(result, LinkError) or str(result) != "query-timeout":
+                continue
+            retries += 1
+            try:
+                results[key] = probe(*job)
+            except Exception as error:
+                results[key] = error
+                if isinstance(error, LinkError) and str(error) == "query-timeout":
+                    timeouts += 1
+            if timeouts == 3:
+                break
+        if retries:
+            cluster.progress(f"queries retries={retries}")
         for result in results.values():
             if isinstance(result, SourceError):
                 raise result

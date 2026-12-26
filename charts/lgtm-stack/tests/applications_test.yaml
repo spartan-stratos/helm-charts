@@ -299,7 +299,7 @@ tests:
           value: lgtm-cluster-info
       - equal:
           path: spec.source.targetRevision
-          value: 0.57.0
+          value: 0.57.1
         documentSelector:
           path: metadata.name
           value: lgtm-cluster-info
