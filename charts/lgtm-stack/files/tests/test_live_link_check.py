@@ -508,6 +508,69 @@ class LiveLinkCheckTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual([path for path, _ in requests].count("/api/search"), 1)
 
+    def test_query_timeout_retry_results(self):
+        cases = [(True, 0, None), (TimeoutError(), 1, "query-timeout"),
+                 (CHECK.urllib.error.URLError(ConnectionRefusedError()), 2, None)]
+        for retry, expected, reason in cases:
+            with self.subTest(retry=retry):
+                threads = []
+                def search(params):
+                    threads.append(threading.current_thread())
+                    if len(threads) == 1:
+                        raise TimeoutError()
+                    if isinstance(retry, Exception):
+                        raise retry
+                    return {"traces": [{"traceID": "1"}]}
+                status, _, _, err = self.run_main(self.rows * 3, search=search)
+                self.assertEqual(status, expected)
+                self.assertEqual(len(threads), 2)
+                self.assertIsNot(threads[0], threading.main_thread())
+                self.assertIs(threads[1], threading.main_thread())
+                self.assertIn("queries retries=1", err)
+                if expected == 2:
+                    self.assertEqual(self.stdout, "")
+                    self.assertIn("UNREADABLE: stage=queries error=SourceError", err)
+                else:
+                    rows = list(map(json.loads, self.stdout.splitlines()))
+                    self.assertGreater(len(rows), 1)
+                    for row in rows:
+                        self.assertEqual(row["verdict"], "PASS" if expected == 0 else "FAIL")
+                        self.assertEqual(row.get("reason"), reason)
+
+    def test_query_timeout_retries_stop_after_three_timeouts(self):
+        rows, calls, retries = [], [], []
+        for index in range(5):
+            pane = copy.deepcopy(FIXTURE["tracePane"])
+            pane["a"]["queries"][0]["query"] = "query" + str(index)
+            url = "https://grafana.example.com/explore?" + urllib.parse.urlencode({"orgId": "9", "panes": json.dumps(pane)})
+            rows.append({"sample": 0, "titleLink": "https://grafana.example.com/alerting/list",
+                         "text": "<" + url + "|Query" + str(index) + ">"})
+        def search(params):
+            calls.append(params["q"])
+            if threading.current_thread() is threading.main_thread():
+                self.assertEqual(len(calls) - len(retries), 6)
+                retries.append(params["q"])
+            raise TimeoutError()
+        status, _, _, err = self.run_main(rows, search=search)
+        self.assertEqual(status, 1)
+        self.assertEqual(len(calls), 8)
+        self.assertEqual(retries, ["query0", "query1", "query2"])
+        self.assertIn("queries retries=3", err)
+        output = list(map(json.loads, self.stdout.splitlines()))
+        self.assertEqual(len(output), 5)
+        self.assertTrue(all((row["verdict"], row["reason"]) == ("FAIL", "query-timeout") for row in output))
+
+    def test_other_query_errors_are_not_retried(self):
+        calls = []
+        def search(params):
+            calls.append(params)
+            raise ValueError("query rejected")
+        status, _, _, err = self.run_main(self.rows, search=search)
+        self.assertEqual(status, 1)
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("queries retries=", err)
+        self.assertTrue(all(json.loads(row)["verdict"] == "FAIL" for row in self.stdout.splitlines()))
+
     def test_newest_real_sample_per_alert_shape(self):
         def sample(end, synthetic=False, **labels):
             alert = {"startsAt": CHECK.iso(1), "endsAt": CHECK.iso(end)}

@@ -463,6 +463,22 @@ def run(cluster, days):
                 results[futures[future]] = future.exception() or future.result()
                 if done % 25 == 0:
                     cluster.progress(f"queries done={done}/{len(jobs)}")
+        retries, timeouts = 0, 0
+        for key, job in jobs.items():
+            result = results[key]
+            if not isinstance(result, LinkError) or str(result) != "query-timeout":
+                continue
+            retries += 1
+            try:
+                results[key] = probe(*job)
+            except Exception as error:
+                results[key] = error
+                if isinstance(error, LinkError) and str(error) == "query-timeout":
+                    timeouts += 1
+            if timeouts == 3:
+                break
+        if retries:
+            cluster.progress(f"queries retries={retries}")
         for result in results.values():
             if isinstance(result, SourceError):
                 raise result

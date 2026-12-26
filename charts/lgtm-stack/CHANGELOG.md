@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Bug Fixes
 
 * The live Slack link check reads ruler rules and opens query connections in parallel. Empty results for TenantNoTelemetry are unproven because the alert means no telemetry is arriving.
+* Timed-out link queries retry once sequentially after parallel queries finish, stopping after three retries time out again.
 
 ## 0.56.1 (2026-12-26)
 
