@@ -3,6 +3,7 @@
 Adds the matched Micronaut route template to OpenTelemetry HTTP server telemetry, including
 the `http_route` label on HTTP metrics. Route templates avoid labeling individual resource ids.
 Adding `http_route` adds one series set per route, increasing metric cardinality.
+From 0.1.1, requests whose body arrives in later packets are labeled too.
 
 Tested with Java agents 2.22.0 and 2.31.1 and Micronaut 4.6.3 and 4.10.7, across all four combinations.
 The image build runs the extension tests before packaging the jar in `/extensions`.
