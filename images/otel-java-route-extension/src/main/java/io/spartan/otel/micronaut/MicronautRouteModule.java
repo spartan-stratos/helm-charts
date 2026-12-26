@@ -11,6 +11,11 @@ public class MicronautRouteModule extends InstrumentationModule {
 
     @Override
     public List<TypeInstrumentation> typeInstrumentations() {
-        return List.of(new RouteExecutorInstrumentation());
+        return List.of(new RouteExecutorInstrumentation(), new RequestContextInstrumentation());
+    }
+
+    @Override
+    public List<String> getAdditionalHelperClassNames() {
+        return List.of("io.spartan.otel.micronaut.RequestContext");
     }
 }
