@@ -24,9 +24,8 @@ data:
             datasourceUid: loki
             spanStartTimeShift: -5m
             spanEndTimeShift: 5m
-            filterByTraceID: true
-            tags:
-              - { key: service.name, value: service_name }
+            customQuery: true
+            query: '{service_name=~".+"} | trace_id="$${__trace.traceId}"'
           tracesToMetrics:
             datasourceUid: prometheus
             tags:
