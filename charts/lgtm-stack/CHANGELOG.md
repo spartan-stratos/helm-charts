@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.57.2 (2026-12-27)
+
+### Bug Fixes
+
+* Trace to logs links search by trace id, so they also find pod logs whose service name differs from the trace. Existing tenant orgs are updated once.
+* The service dashboard Logs panel also shows the backend pod logs of the service's namespaces.
+
 ## 0.57.1 (2026-12-26)
 
 ### Bug Fixes
