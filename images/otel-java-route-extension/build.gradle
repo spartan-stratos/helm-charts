@@ -60,6 +60,7 @@ dependencies {
         add(app.implementationConfigurationName, 'io.micronaut:micronaut-http-server-netty')
         add(app.implementationConfigurationName, 'io.micronaut:micronaut-management')
         add(app.implementationConfigurationName, 'io.micronaut:micronaut-jackson-databind')
+        add(app.implementationConfigurationName, 'io.opentelemetry:opentelemetry-api:1.45.0')
         add(app.runtimeOnlyConfigurationName, 'org.yaml:snakeyaml:2.3')
         add(app.runtimeOnlyConfigurationName, 'ch.qos.logback:logback-classic:1.5.16')
     }
@@ -77,6 +78,10 @@ def verifyRouteJar = tasks.register('verifyRouteJar') {
         new java.util.zip.ZipFile(artifact.get().asFile).withCloseable { zip ->
             ['io/spartan/otel/micronaut/MicronautRouteModule.class',
              'io/spartan/otel/micronaut/RouteExecutorInstrumentation.class',
+             'io/spartan/otel/micronaut/RouteExecutorInstrumentation$FindRouteMatchAdvice.class',
+             'io/spartan/otel/micronaut/RequestContextInstrumentation.class',
+             'io/spartan/otel/micronaut/RequestContextInstrumentation$ChannelReadAdvice.class',
+             'io/spartan/otel/micronaut/RequestContext.class',
              'META-INF/services/io.opentelemetry.javaagent.extension.instrumentation.InstrumentationModule'].each { entry ->
                 if (zip.getEntry(entry) == null) {
                     throw new GradleException("Extension jar is missing ${entry}")

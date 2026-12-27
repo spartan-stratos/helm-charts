@@ -91,14 +91,18 @@ class RouteLabelTest {
         }
     }
 
-    private static Child start(String agent, String micronaut, boolean disabled) throws Exception {
+    static Child start(String agent, String micronaut, boolean disabled) throws Exception {
+        return start(agent, micronaut, disabled, "route-label");
+    }
+
+    static Child start(String agent, String micronaut, boolean disabled, String logPrefix) throws Exception {
         int port = freePort();
         int metricsPort = freePort();
         while (metricsPort == port) {
             metricsPort = freePort();
         }
         String variant = agent + "-" + micronaut + "-" + disabled;
-        Path log = Path.of("build", "child-" + variant + ".log");
+        Path log = Path.of("build", logPrefix + "-child-" + variant + ".log");
         Files.createDirectories(log.getParent());
         boolean plain = micronaut == null;
         String classpath = System.getProperty(plain ? "otel.test.plainClasspath" : "otel.test.appClasspath." + micronaut);
@@ -144,7 +148,7 @@ class RouteLabelTest {
         }
     }
 
-    private static List<String> awaitMetrics(Child child, int... statuses) throws Exception {
+    static List<String> awaitMetrics(Child child, int... statuses) throws Exception {
         List<String> lines = List.of();
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         while (System.nanoTime() < deadline) {
@@ -176,7 +180,7 @@ class RouteLabelTest {
         return lines.stream().filter(l -> l.contains("http_response_status_code=\"" + code + "\"")).toList();
     }
 
-    private static double value(String line) {
+    static double value(String line) {
         return Double.parseDouble(line.substring(line.lastIndexOf('}') + 1).trim().split("\\s+")[0]);
     }
 
@@ -191,7 +195,7 @@ class RouteLabelTest {
         }
     }
 
-    private record Child(Process process, int port, int metricsPort, Path log) implements AutoCloseable {
+    record Child(Process process, int port, int metricsPort, Path log) implements AutoCloseable {
         void requireAlive() throws IOException {
             assertTrue(process.isAlive(), () -> "Child exited; see " + log);
         }
