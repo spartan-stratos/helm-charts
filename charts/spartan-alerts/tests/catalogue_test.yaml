@@ -63,19 +63,25 @@ tests:
       value: DurableQueueNotDraining
   - notExists:
       path: spec.groups[0].rules[0].labels.workload
-  - matchRegex:
+  - equal:
       path: spec.groups[0].rules[0].expr
-      pattern: 'service_name="svc"'
+      value: 'durable_queue_depth{namespace="alerts-test"} > 0'
+  - equal:
+      path: spec.groups[0].rules[1].expr
+      value: 'durable_runtime_registered_activities{namespace="alerts-test"} == 0'
 - it: service name and migration regex tokens can be overridden
   set:
     catalogue.sources.durable: true
     catalogue.sources.migration: true
-    catalogue.serviceName: telemetry-service
+    catalogue.serviceName: '${NAMESPACE}-telemetry'
     catalogue.migration.jobRegex: hook-.+
   asserts:
-  - matchRegex:
+  - equal:
       path: spec.groups[0].rules[0].expr
-      pattern: 'service_name="telemetry-service"'
+      value: 'durable_queue_depth{namespace="alerts-test",service_name="alerts-test-telemetry"} > 0'
+  - equal:
+      path: spec.groups[0].rules[1].expr
+      value: 'durable_runtime_registered_activities{namespace="alerts-test",service_name="alerts-test-telemetry"} == 0'
   - matchRegex:
       path: spec.groups[0].rules[2].expr
       pattern: 'job_name=~"hook-.\+"'

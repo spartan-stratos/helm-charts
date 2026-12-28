@@ -10,7 +10,7 @@ rules:
   unit: count
   threshold: 0
   for: 30m
-  expr: durable_queue_depth{namespace="${NAMESPACE}",service_name="${SERVICE_NAME}"} > ${THRESHOLD}
+  expr: durable_queue_depth{${DURABLE_SELECTOR}} > ${THRESHOLD}
   summary: '${SERVICE_SHORT} durable queue {{ $labels.queue_name }} has not drained in 30 minutes'
   description: The queue never reached empty across the window, so jobs are accumulating rather than flowing. Check activity errors in the application logs.
 - alert: DurableActivitiesNotRegistered
@@ -21,7 +21,7 @@ rules:
   unit: count
   threshold: 0
   for: 10m
-  expr: durable_runtime_registered_activities{namespace="${NAMESPACE}",service_name="${SERVICE_NAME}"} == ${THRESHOLD}
+  expr: durable_runtime_registered_activities{${DURABLE_SELECTOR}} == ${THRESHOLD}
   summary: '${SERVICE_SHORT} registered zero durable activities'
   description: The durable runtime is up but registered no activities, so every durable job will fail to dispatch. Check startup logs for registration errors.
 - alert: JvmHeapHigh
