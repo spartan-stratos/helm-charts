@@ -2,6 +2,17 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.20.0 (2026-12-28)
+
+### Features
+
+* `disabledGroupAlerts` turns off single alerts under `groups` for one environment. It maps an alert name to a reason, and an unknown name or a blank reason fails rendering.
+
+### Bug Fixes
+
+* `DurableQueueNotDraining` and `DurableActivitiesNotRegistered` select on the namespace alone unless `catalogue.serviceName` is set. Before, they also required `service_name` to equal `service.name`, so they never fired for a service that reports another value.
+* A leading `#` in `slack.channel` is removed, so the channel no longer renders with two.
+
 ## 0.19.0 (2026-12-25)
 
 ### Features

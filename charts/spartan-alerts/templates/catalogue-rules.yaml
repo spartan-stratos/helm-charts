@@ -75,7 +75,7 @@
 {{- $ownAlerts := dict -}}
 {{- range (default (list) .Values.groups) -}}
 {{- range (default (list) .rules) -}}
-{{- if .alert -}}{{- $_ := set $ownAlerts (toString .alert) true -}}{{- end -}}
+{{- if and .alert (or (hasKey . "record") (eq (index (default (dict) $.Values.disabledGroupAlerts) (toString .alert)) nil)) -}}{{- $_ := set $ownAlerts (toString .alert) true -}}{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $rules := list -}}
@@ -118,7 +118,7 @@
 {{- if contains "." $formatted -}}{{- $formatted = regexReplaceAll "0+$" $formatted "" -}}{{- end -}}
 {{- $tokens := dict "${NAMESPACE}" $.Release.Namespace "${THRESHOLD}" $formatted "${CONTAINER}" $target.container "${POD_SELECTOR}" (printf "pod=~%s" ($target.podRegex | quote)) "${WORKLOAD}" $target.name "${HTTP_SELECTOR}" (default (printf "namespace=%s,service_name=%s" ($.Release.Namespace | quote) ($.Values.service.name | quote)) $httpSelector) "${TAG_PROJECT}" (default $.Values.service.name $tagProject) "${SERVICE_SHORT}" (include "spartan-alerts.short" $) -}}
 {{- $texts := dict "expr" $entry.expr "summary" $entry.summary "description" $entry.description -}}
-{{- $_ := set $tokens "${SERVICE_NAME}" (default $.Values.service.name $serviceName) -}}
+{{- $_ := set $tokens "${DURABLE_SELECTOR}" (printf "namespace=%s%s" ($.Release.Namespace | quote) (ternary (printf ",service_name=%s" ($serviceName | quote)) "" (ne $serviceName ""))) -}}
 {{- $_ := set $tokens "${JOB_REGEX}" $cfg.migration.jobRegex -}}
 {{- range $field, $text := $texts -}}
 {{- range $token, $value := $tokens -}}{{- $text = replace $token $value $text -}}{{- end -}}
