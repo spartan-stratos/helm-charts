@@ -6,6 +6,74 @@ release:
 set:
   service.name: svc
 tests:
+  - it: keeps a recording rule when an alert with the same name is disabled
+    set:
+      disabledGroupAlerts: {A: not configured}
+      groups: [{name: g, rules: [{alert: A, expr: up == 0}, {record: A, expr: sum(up)}]}]
+    asserts:
+      - equal: {path: 'spec.groups[0].rules', value: [{record: A, expr: sum(up)}]}
+  - it: disables every occurrence of the same alert name
+    set:
+      disabledGroupAlerts: {A: not configured}
+      groups: [{name: g1, rules: [{alert: A, expr: up == 0}]}, {name: g2, rules: [{alert: A, expr: up == 1}]}]
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: treats a null map entry as absent
+    set:
+      disabledGroupAlerts: {A: null}
+      groups: [{name: g, rules: [{alert: A, expr: up == 0}]}]
+    asserts:
+      - equal: {path: 'spec.groups[0].rules[0].alert', value: A}
+  - it: preserves a consumer group without rules with an empty switch
+    set:
+      disabledGroupAlerts: {}
+      groups: [{name: empty}]
+    asserts:
+      - equal: {path: spec.groups, value: [{name: empty, rules: []}]}
+  - it: rejects an unknown disabled alert
+    set:
+      disabledGroupAlerts: {Missing: not configured}
+      groups: [{name: g, rules: [{alert: A, expr: up == 0}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'disabledGroupAlerts: unknown alert Missing'}
+  - it: rejects a blank reason
+    set:
+      disabledGroupAlerts: {A: '  '}
+      groups: [{name: g, rules: [{alert: A, expr: up == 0}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'disabledGroupAlerts: reason for A must be a non-blank string'}
+  - it: rejects an unknown key with empty groups
+    set:
+      disabledGroupAlerts: {Missing: not configured}
+      groups: []
+    asserts:
+      - failedTemplate: {errorMessage: 'disabledGroupAlerts: unknown alert Missing'}
+  - it: rejects a non-string reason
+    set:
+      disabledGroupAlerts: {A: false}
+      groups: [{name: g, rules: [{alert: A, expr: up == 0}]}]
+    asserts:
+      - failedTemplate: {errorMessage: 'disabledGroupAlerts: reason for A must be a non-blank string'}
+  - it: drops a fully disabled group while keeping another
+    set:
+      disabledGroupAlerts: {A: not configured}
+      groups: [{name: removed, rules: [{alert: A, expr: up == 0}]}, {name: kept, rules: [{alert: B, expr: up == 0}]}]
+    asserts:
+      - lengthEqual: {path: spec.groups, count: 1}
+      - equal: {path: 'spec.groups[0].name', value: kept}
+  - it: renders no document when all alerts are disabled
+    set:
+      disabledGroupAlerts: {A: not configured}
+      groups: [{name: g, rules: [{alert: A, expr: up == 0}]}]
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: disables one of two alerts
+    set:
+      disabledGroupAlerts: {A: not configured}
+      groups: [{name: g, rules: [{alert: A, expr: up == 0}, {alert: B, expr: up == 0}]}]
+    asserts:
+      - lengthEqual: {path: 'spec.groups[0].rules', count: 1}
+      - equal: {path: 'spec.groups[0].rules[0].alert', value: B}
   - it: "should add the expanded expression without changing the alert or existing annotations"
     set:
       groups:

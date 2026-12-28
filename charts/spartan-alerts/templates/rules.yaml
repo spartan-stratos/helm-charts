@@ -1,3 +1,17 @@
+{{- $disabled := dict -}}
+{{- $known := dict -}}
+{{- range .Values.groups -}}
+{{- range (default (list) .rules) -}}
+{{- if .alert -}}{{- $_ := set $known .alert true -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $name, $reason := .Values.disabledGroupAlerts -}}
+{{- if ne $reason nil -}}
+{{- if not (hasKey $known $name) -}}{{- fail (printf "disabledGroupAlerts: unknown alert %s" $name) -}}{{- end -}}
+{{- if not (and (kindIs "string" $reason) (ne (trim (toString $reason)) "")) -}}{{- fail (printf "disabledGroupAlerts: reason for %s must be a non-blank string" $name) -}}{{- end -}}
+{{- $_ := set $disabled $name true -}}
+{{- end -}}
+{{- end -}}
 {{- if .Values.groups }}
 {{- $ns := .Release.Namespace -}}
 {{- $groups := list -}}
@@ -8,6 +22,7 @@
 {{- $rules := list -}}
 {{- range (default (list) $group.rules) -}}
 {{- $rule := . -}}
+{{- if not (and (not (hasKey $rule "record")) $rule.alert (hasKey $disabled $rule.alert)) -}}
 {{- if hasKey $rule "expr" -}}
 {{- $_ := set $rule "expr" (include "spartan-alerts.expand" (dict "text" $rule.expr "tokens" $tokens)) -}}
 {{- end -}}
@@ -33,9 +48,13 @@
 {{- end -}}
 {{- $rules = append $rules $rule -}}
 {{- end -}}
+{{- end -}}
 {{- $_ := set $group "rules" $rules -}}
+{{- if or $rules (not (default (list) .rules)) -}}
 {{- $groups = append $groups $group -}}
+{{- end -}}
 {{- end }}
+{{- if $groups }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -44,4 +63,5 @@ metadata:
 spec:
   groups:
 {{ toYaml $groups | indent 4 }}
+{{- end }}
 {{- end }}

@@ -24,6 +24,7 @@ externalSecrets:
   serviceAccount: alert-secrets
   roleArn: ""
 groups: []
+disabledGroupAlerts: {}
 logRules:
   configMaps: []
 logVolume:

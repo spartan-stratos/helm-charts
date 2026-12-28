@@ -75,7 +75,7 @@
 {{- $ownAlerts := dict -}}
 {{- range (default (list) .Values.groups) -}}
 {{- range (default (list) .rules) -}}
-{{- if .alert -}}{{- $_ := set $ownAlerts (toString .alert) true -}}{{- end -}}
+{{- if and .alert (or (hasKey . "record") (eq (index (default (dict) $.Values.disabledGroupAlerts) (toString .alert)) nil)) -}}{{- $_ := set $ownAlerts (toString .alert) true -}}{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $rules := list -}}

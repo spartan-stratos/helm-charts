@@ -11,6 +11,16 @@ set:
 values:
 - values/new-sources-off.yaml
 tests:
+- it: restores a podsMissing catalogue alert when the own alert is disabled
+  set:
+    catalogue.sources.podsMissing: true
+    disabledGroupAlerts: {PodsMissing: not configured}
+    groups: [{name: own, rules: [{alert: PodsMissing, expr: up == 0}]}]
+  asserts:
+  - contains:
+      path: spec.groups[0].rules
+      content: {alert: PodsMissing}
+      any: true
 - it: only HTTP latency links to slow server traces using the default service
   asserts:
   - equal:
