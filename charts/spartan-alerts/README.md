@@ -161,7 +161,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `routeMatchers` | `[]` | Additional `{name, value, matchType}` matchers appended to both routes. `matchType` is optional and omitted when empty. |
 | `slack` | `{secretName: alert-slack, channel: ""}` | Webhook and channel settings. |
 | `slack.secretName` | `alert-slack` | Webhook Secret name; also names the optional ExternalSecret and SecretStore. |
-| `slack.channel` | `""` | Channel name without `#`; empty omits the channel override. |
+| `slack.channel` | `""` | Channel name; a leading `#` is optional. Empty omits the channel override. |
 | `externalSecrets` | `{enabled: false, secretArn: "", region: "", serviceAccount: alert-secrets, roleArn: ""}` | Optional webhook secret synchronization settings. |
 | `externalSecrets.enabled` | `false` | Create an ExternalSecret, SecretStore, and ServiceAccount. |
 | `externalSecrets.secretArn` | `""` | Secrets Manager secret ARN containing the webhook URL; required when enabled. |
@@ -170,6 +170,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `externalSecrets.roleArn` | `""` | IAM role ARN annotated on the ServiceAccount; required when enabled. |
 | `alerting.tierRoutes` | `{}` | Per-tier repeat intervals, for example `{P1: {repeatInterval: 1h}, P2: {repeatInterval: 1h}}`. Keys are P1, P2 or P3; `repeatInterval` is required and looks like `1h` or `30m`. Empty renders nothing extra. |
 | `groups` | `[]` | PrometheusRule groups rendered in order with supported tokens expanded. Empty renders no PrometheusRule. |
+| `disabledGroupAlerts` | `{}` | Alerts under `groups` to leave out, as a map of alert name to reason. See [Turn off one alert per environment](#turn-off-one-alert-per-environment). |
 | `httpLatency.selector` | `""` | Metric selector for the route latency alerts. Empty uses `catalogue.httpSelector`, then the release namespace and `service.name`. |
 | `httpLatency.excludeRoutes` | `[]` | Route regexes that the remainder tier also leaves out. |
 | `httpLatency.tiers` | `{}` | Route latency alerts keyed by alert name. Empty renders nothing. See [Route latency alerts](#route-latency-alerts). |
@@ -297,6 +298,20 @@ groups:
           summary: "{{ $labels.pod }} is down"
 ```
 
+### Turn Off One Alert per Environment
+
+Helm replaces lists across values files, so a per-environment file cannot remove one entry of `groups`.
+Name the alert in `disabledGroupAlerts` instead, with the reason:
+
+```yaml
+disabledGroupAlerts:
+  ApiDown: the API does not run in dev
+```
+
+Every rule under `groups` with that alert name is left out, and a group left without rules is dropped.
+A name that matches no alert, or a blank reason, fails rendering. Set the name to `null` in a later values file to turn the alert back on.
+Recording rules are never removed. Use `catalogue.overrides` to turn off catalogue alerts.
+
 ### Loki Rule ConfigMaps
 
 Set `logRules.configMaps` to deliver plain Loki rules through the existing platform alerts Application.
@@ -414,7 +429,7 @@ Consumer `groups` remain independent.
 | `container` | `""` | Required container name when kubeState or cadvisor is enabled and workloads is empty. |
 | `podRegex` | `""` | Required pod name regex when kubeState or cadvisor is enabled and workloads is empty. |
 | `workloads` | `[]` | List of `{name, container, podRegex, alertPrefix, overrides}`. See below. |
-| `serviceName` | `""` | Durable metric `service_name` selector. Empty uses `service.name`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
+| `serviceName` | `""` | Durable metric `service_name` selector. Empty selects on the namespace alone; set it when several services in the namespace report durable metrics. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
 | `migration.jobRegex` | `.*migrat.*` | Migration Job name regex. |
 | `httpSelector` | `""` | Raw PromQL label matchers. Empty uses `namespace="<release namespace>",service_name="<service.name>"`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
 | `tagProject` | `""` | RDS and ElastiCache `tag_Project` selector. Empty uses `service.name`. Accepts `${NAMESPACE}`, `${SERVICE_NAME}` and `${ENV}`. |
@@ -526,12 +541,12 @@ Missing cloud exporter series leave these rules silent; they do not detect expor
 All four new sources default to false in the chart. Service repos should set `otelJvm` and
 `otelDbPool` to `true` from the start, then confirm the series. Enable `durable` and `migration` only
 after confirming theirs.
-Replace `notifications` and `api` below with the release namespace and configured service name.
+Replace `notifications` below with the release namespace.
 Each query must return a positive count for every listed metric. Missing series leave alerts silent.
 
 | Source | Required series and labels | PromQL count query |
 | --- | --- | --- |
-| `durable` | `durable_queue_depth` and `durable_runtime_registered_activities`, with `namespace` and `service_name`; queue depth also uses `queue_name`. | `count by (__name__) ({__name__=~"durable_queue_depth\|durable_runtime_registered_activities",namespace="notifications",service_name="api"})` |
+| `durable` | `durable_queue_depth` and `durable_runtime_registered_activities`, with `namespace`, plus `service_name` when `catalogue.serviceName` is set; queue depth also uses `queue_name`. | `count by (__name__) ({__name__=~"durable_queue_depth\|durable_runtime_registered_activities",namespace="notifications"})` |
 | `otelJvm` | `jvm_memory_used_bytes` and `jvm_memory_limit_bytes`, with `namespace`, `k8s_pod_name`, and `jvm_memory_type="heap"`. Limits must be positive. | `count by (__name__) ({__name__=~"jvm_memory_used_bytes\|jvm_memory_limit_bytes",namespace="notifications",jvm_memory_type="heap"})` |
 | `otelDbPool` | `db_client_connections_usage` and `db_client_connections_max`, with `namespace`, `k8s_pod_name`, and `pool_name`; usage also needs `state`, including non-idle states. | `count by (__name__) ({__name__=~"db_client_connections_usage\|db_client_connections_max",namespace="notifications"})` |
 | `migration` (also needs `kubeState`) | `kube_job_status_failed` and `kube_job_status_succeeded`, with `namespace` and `job_name` matching `migration.jobRegex`. | `count by (__name__) ({__name__=~"kube_job_status_failed\|kube_job_status_succeeded",namespace="notifications",job_name=~".*migrat.*"})` |
