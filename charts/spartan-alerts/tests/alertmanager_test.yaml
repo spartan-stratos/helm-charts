@@ -137,6 +137,35 @@ tests:
       - equal:
           path: spec.receivers[0].slackConfigs[0].channel
           value: '#alerts'
+  - it: "should normalize a leading hash on every Slack receiver"
+    set:
+      slack.channel: '#alerts'
+    asserts:
+      - equal:
+          path: spec.receivers[*].slackConfigs[*].channel
+          value: '#alerts'
+  - it: "should normalize a leading hash with tier routes"
+    set:
+      slack.channel: '#alerts'
+      alerting.tierRoutes.P1.repeatInterval: 1h
+      alerting.tierRoutes.P2.repeatInterval: 2h
+    asserts:
+      - equal:
+          path: spec.receivers[*].slackConfigs[*].channel
+          value: '#alerts'
+  - it: "should normalize multiple leading hashes"
+    set:
+      slack.channel: '##alerts'
+    asserts:
+      - equal:
+          path: spec.receivers[*].slackConfigs[*].channel
+          value: '#alerts'
+  - it: "should omit a hash-only channel on every Slack receiver"
+    set:
+      slack.channel: '#'
+    asserts:
+      - notExists:
+          path: spec.receivers[*].slackConfigs[*].channel
   - it: "should preserve literal Alertmanager templates in the namespace routing object"
     set:
       grafanaUrl: https://grafana.example
