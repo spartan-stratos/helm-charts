@@ -56,6 +56,6 @@ ${GRAFANA_URL}/explore?orgId=${GRAFANA_ORG_ID}&schemaVersion=1&panes={{ . | urlq
 ${GRAFANA_URL}{{ .Annotations.dashboard_url }}{{ if not (match "orgId=" .Annotations.dashboard_url) }}{{ if match "\\?" .Annotations.dashboard_url }}&{{ else }}?{{ end }}orgId=${GRAFANA_ORG_ID}{{ end }}
 {{- end }}
 ---TITLE---
-{{ with index (or .Alerts.Firing .Alerts) 0 }}{{ if or .Annotations.trace_query (and .Labels.service (not .Labels.pod)) }}{{ template "explore.traces" . }}{{ else if .Annotations.dashboard_url }}{{ template "explore.dashboard" . }}{{ else }}{{ template "explore.logs" . }}{{ end }}{{ end }}
+{{ with index (or .Alerts.Firing .Alerts) 0 }}{{ if .Annotations.trace_query }}{{ template "explore.traces" . }}{{ else if .Annotations.dashboard_url }}{{ template "explore.dashboard" . }}{{ else if or .Annotations.explore_expr .Labels.horizontalpodautoscaler }}{{ template "explore.metrics" . }}{{ else if and .Labels.service (not .Labels.pod) }}{{ template "explore.traces" . }}{{ else }}{{ template "explore.logs" . }}{{ end }}{{ end }}
 ---LINKS---
 {{- if .Annotations.dashboard_url }} · <{{ template "explore.dashboard" . }}|Dashboard>{{ end }}{{- if $remaining }} · <{{ template "explore.metrics" . }}|Metrics> · <{{ template "explore.logs" . }}|Logs>{{ if or .Annotations.trace_query (not .Labels.pod) }} · <{{ template "explore.traces" . }}|Traces>{{ end }}{{ $remaining = slice $remaining 1 }}{{ end }}
