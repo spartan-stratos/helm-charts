@@ -294,7 +294,7 @@ func (r rule) annotations(labels map[string]string) map[string]string {
 	return a
 }
 
-func expectedKind(l, a map[string]string, lk lookup) string {
+func expectedKind(l, a map[string]string, lk lookup, metric bool) string {
 	ns := first(l["namespace"], l["exported_namespace"])
 	tenantOrg := l["tenant"] != "" && lk.tenantOrg[l["tenant"]] != ""
 	if tenantOrg && a["trace_query"] != "" { return "trace" }
@@ -302,8 +302,12 @@ func expectedKind(l, a map[string]string, lk lookup) string {
 	ksm := strings.Contains(l["pod"], "kube-state-metrics-")
 	tenantQuery := tenantOrg && ((l["namespace"] != "" && l["pod"] != "") || (l["service"] != "" && (a["trace_query"] != "" || a["log_filter"] != "" || l["namespace"] == "")) || (l["namespace"] != "" && l["horizontalpodautoscaler"] == "" && l["job"] != "node-exporter"))
 	nsQuery := l["tenant"] == "" && l["node"] == "" && ns != "" && (a["log_filter"] != "" || (l["pod"] != "" && !ksm))
-	if tenantQuery || nsQuery { return "logs" }
+	specificTenant := tenantQuery && ((l["namespace"] != "" && l["pod"] != "") || (l["service"] != "" && (a["trace_query"] != "" || a["log_filter"] != "" || l["namespace"] == "")) || a["log_filter"] != "" || a["trace_query"] != "")
+	if specificTenant || nsQuery { return "logs" }
 	if (l["job"] == "node-exporter" && l["instance"] != "") || (l["node"] != "" && l["tenant"] == "") { return "node" }
+	if l["horizontalpodautoscaler"] != "" && first(l["tenant_namespace"], ns) != "" { return "HPA metrics" }
+	if metric { return "metrics" }
+	if tenantQuery { return "logs" }
 	if ns != "" { return "namespace dashboard" }
 	return "alert list"
 }
@@ -323,7 +327,10 @@ func titleKind(raw string) string {
 	case u.Path == "/explore":
 		for _, p := range panesOf(raw) {
 			if p.Datasource == "tempo" { return "trace" }
-			if p.Datasource == "prometheus" { return "dashboard" }
+			if p.Datasource == "prometheus" {
+				if len(p.Queries) == 4 { return "HPA metrics" }
+				return "metrics"
+			}
 		}
 		return "logs"
 	case strings.HasPrefix(u.Path, "/d/"):
@@ -356,7 +363,10 @@ func validateLink(name, raw, grafana string) {
 			require(len(p.Queries) > 0, "%s: pane without queries: %s", name, raw)
 			for _, query := range p.Queries {
 				text := strings.TrimSpace(query.Expr + query.Query)
-				require(text != "" && !strings.Contains(text, `=""`) && !strings.Contains(text, "<no value>"), "%s: empty or broken query %q in %s", name, text, raw)
+				require(text != "" && !strings.Contains(text, "<no value>"), "%s: empty or broken query %q in %s", name, text, raw)
+				if p.Datasource == "loki" || p.Datasource == "tempo" {
+					require(!strings.Contains(text, `=""`), "%s: empty label in query %q in %s", name, text, raw)
+				}
 			}
 		}
 	case strings.HasPrefix(u.Path, "/d/"):
@@ -390,6 +400,7 @@ func renderCheck(name string, cfg slackConfig, grafana string, d data, want stri
 	}
 	validateLink(name, title, grafana)
 	kind := titleKind(title)
+	if len(d.Alerts) > 0 && d.Alerts[0].Annotations["dashboard_url"] != "" && strings.HasPrefix(title, grafana+d.Alerts[0].Annotations["dashboard_url"]) { kind = "dashboard" }
 	require(want == "" || kind == want, "%s: title kind %q, want %q (%s)", name, kind, want, title)
 	for _, bad := range []string{"<no value>", "%!", "()", "<>", "<|"} {
 		require(!strings.Contains(text, bad) && !strings.Contains(title, bad), "%s: rendered message contains %q: %s", name, bad, text)
@@ -451,11 +462,14 @@ func runMatrix(cfg slackConfig, grafana string, lk lookup, rules []rule, table b
 		key := ruleKey(r)
 		l := r.labels(lk)
 		a := r.annotations(l)
-		want := expectedKind(l, a, lk)
+		metric := !strings.Contains(r.Expr, "|=")
+		source := "https://prometheus.example.com/graph?g0.expr="+url.QueryEscape(r.Expr)+"&g0.tab=1"
+		if !metric { source = "https://loki.example.com/explore?left="+url.QueryEscape(r.Expr) }
+		want := expectedKind(l, a, lk, metric)
 		var kinds [2]string
 		var links []string
 		for i, status := range []string{"firing", "resolved"} {
-			al := alert{Status: status, Labels: l, Annotations: a, StartsAt: start, EndsAt: end}
+			al := alert{Status: status, GeneratorURL:source, Labels: l, Annotations: a, StartsAt: start, EndsAt: end}
 			d := data{Status: status, Alerts: alerts{al}, CommonLabels: map[string]string{"alertname": r.Name, "severity": r.Severity}}
 			got := renderCheck(r.Name+" ("+r.Severity+", "+status+")", cfg, grafana, d, want)
 			kinds[i] = got.kind
@@ -466,6 +480,7 @@ func runMatrix(cfg slackConfig, grafana string, lk lookup, rules []rule, table b
 			for _, n := range []int{2, 3, 4, 10} {
 				name := fmt.Sprintf("%s (%s, group of %d)", r.Name, r.Severity, n)
 				d := groupData(l, a, "firing", n, start)
+				for i := range d.Alerts { d.Alerts[i].GeneratorURL = source }
 				d.CommonLabels["alertname"], d.CommonLabels["severity"] = r.Name, r.Severity
 				got := renderCheck(name, cfg, grafana, d, want)
 				groupLinks := strings.Count(got.text, "|Logs (all ")
@@ -581,6 +596,10 @@ func runLive(path string, expected map[string]string, table bool, label string) 
 	}
 	rules, skipped := loadRules(chart)
 	n := runMatrix(cfg, grafana, lk, rules, table)
+	noMetrics := cfg
+	noMetrics.TitleLink = strings.ReplaceAll(cfg.TitleLink, "{{ if $traces }}", `{{ $metrics = "" }}{{ if $traces }}`)
+	require(noMetrics.TitleLink != cfg.TitleLink, "metrics negative control did not mutate template")
+	mustFail("metric source ignored", func() { runMatrix(noMetrics, grafana, lk, rules, false) })
 	runNamespaces(cfg, grafana, lk, expected)
 	if len(expected) > 0 {
 		wrong := map[string]string{}
@@ -707,7 +726,7 @@ func recordFixture(name string, cfg slackConfig, d data, want dumpTemplates) {
 	}
 	dd := dumpData{Receiver: "slack", Status: d.Status, GroupLabels: map[string]string{"alertname": d.CommonLabels["alertname"]}, CommonLabels: d.CommonLabels, CommonAnnotations: map[string]string{}, ExternalURL: "https://alertmanager.example.com"}
 	for i, a := range d.Alerts {
-		dd.Alerts = append(dd.Alerts, dumpAlert{Status: a.Status, Labels: a.Labels, Annotations: a.Annotations, StartsAt: a.StartsAt, EndsAt: a.EndsAt, GeneratorURL: "https://prometheus.example.com/graph?g0.expr=up"})
+		dd.Alerts = append(dd.Alerts, dumpAlert{Status: a.Status, Labels: a.Labels, Annotations: a.Annotations, StartsAt: a.StartsAt, EndsAt: a.EndsAt, GeneratorURL: a.GeneratorURL})
 		if i == 0 { for k, v := range a.Annotations { dd.CommonAnnotations[k] = v } }
 		for k, v := range dd.CommonAnnotations { if a.Annotations[k] != v { delete(dd.CommonAnnotations, k) } }
 	}

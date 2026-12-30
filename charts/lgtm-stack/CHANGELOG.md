@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.59.2 (2026-12-30)
+
+### Bug Fixes
+
+* Open metric alerts from Slack in a graph of the alert's metric when no more specific link is available.
+
 ## 0.59.1 (2026-12-30)
 
 ### Bug Fixes
