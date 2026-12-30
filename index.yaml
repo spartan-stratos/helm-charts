@@ -1639,6 +1639,16 @@ entries:
   spartan-alerts:
   - apiVersion: v2
     appVersion: 0.1.0
+    created: "2026-12-30T18:16:41.152540454Z"
+    description: Tenant alert rules, Slack routing and optional webhook secret management
+    digest: c06b935c39d8844d8aa56cb004c69ff59376cf289ff65177cc757a67a089c2a6
+    name: spartan-alerts
+    type: application
+    urls:
+    - https://github.com/spartan-stratos/helm-charts/releases/download/spartan-alerts-0.20.2/spartan-alerts-0.20.2.tgz
+    version: 0.20.2
+  - apiVersion: v2
+    appVersion: 0.1.0
     created: "2026-12-30T15:05:22.637343558Z"
     description: Tenant alert rules, Slack routing and optional webhook secret management
     digest: 4a3902cc3c6f599d62749314fabf6ac51f9c1a5a679a03184bced5f9c6c7641d
@@ -2129,4 +2139,4 @@ entries:
     urls:
     - https://github.com/spartan-stratos/helm-charts/releases/download/strimzi-user-operator-0.1.0/strimzi-user-operator-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-30T16:50:13.405704621Z"
+generated: "2026-12-30T18:16:41.153082831Z"
