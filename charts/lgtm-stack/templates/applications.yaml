@@ -235,10 +235,16 @@ spec:
         {{- with $.Values.tenantsById }}
         {{- $passthrough := dict }}
         {{- range $id, $extra := . }}
-        {{- if kindIs "map" $extra }}{{ $extra = omit $extra "receivers" "namespaces" }}{{ end }}
-        {{- $_ := set $passthrough $id $extra }}
+        {{- $emptied := false }}
+        {{- if and (kindIs "map" $extra) (or (hasKey $extra "receivers") (hasKey $extra "namespaces")) }}
+        {{- $extra = omit $extra "receivers" "namespaces" }}
+        {{- $emptied = empty $extra }}
         {{- end }}
-        tenantsById: {{- toYaml $passthrough | nindent 10 }}
+        {{- if not $emptied }}{{ $_ := set $passthrough $id $extra }}{{ end }}
+        {{- end }}
+        {{- with $passthrough }}
+        tenantsById: {{- toYaml . | nindent 10 }}
+        {{- end }}
         {{- end }}
         {{- end }}
         {{- if eq $key "logRules" }}
