@@ -27,6 +27,7 @@ for environment in dev prod; do
   helm template alerts "$chart" --namespace "tenant-$environment" -f "$chart/files/tests/catalogue-values.yaml" --set "env=$environment" --set catalogue.alertPrefix=Api > "$tmp/rendered.yaml"
   python3 - "$tmp/rendered.yaml" "$tmp/$environment/log-catalogue.yaml" "$environment" <<'PY'
 from pathlib import Path
+import re
 import sys
 import yaml
 rendered, destination, environment = sys.argv[1:]
@@ -47,7 +48,12 @@ for rule in rules:
     assert '${' not in rule['expr']
     assert rule['annotations']['explore_log_selector'] == '{service_name=~".+"} | k8s_namespace_name="tenant-' + environment + '"'
     assert rule['annotations']['explore_log_selector'] in rule['expr']
-assert '|~ "OutOfMemoryError|StackOverflowError" [5m])) > 0' in rules[0]['expr']
+assert '|~ "\\\\b(OutOfMemoryError|StackOverflowError)" [5m])) > 0' in rules[0]['expr']
+oom = re.compile(rules[0]['annotations']['explore_log_filter'])
+for line in ('java.lang.OutOfMemoryError: Java heap space', 'Caused by: java.lang.StackOverflowError', '{"msg":"OutOfMemoryError"}'):
+    assert oom.search(line), line
+for line in ('     bool HeapDumpOnOutOfMemoryError               = false', 'ccstrlist OnOutOfMemoryError =', '-XX:+ExitOnOutOfMemoryError'):
+    assert not oom.search(line), line
 assert '|~ "(?i)(\\\\bERROR\\\\b|\\\\bFATAL\\\\b|Exception)" [10m])) > 200' in rules[1]['expr']
 assert float(rules[2]['expr'].rsplit(' > ', 1)[1]) == 100000000
 assert float(rules[3]['expr'].rsplit(' > ', 1)[1]) == 500000000

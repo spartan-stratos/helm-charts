@@ -154,7 +154,7 @@ func renderedLogAlerts(mode, source, selector string) []Alert {
 		}
 	}
 	must(json.Unmarshal(command([]byte(rendered.Data[source+".yaml"]), "yq", "-o=json", "."), &rules))
-	want := map[string]string{"LogErrorBurst": `(?i)(\bERROR\b|"acme"|Exception)`, "LogOutOfMemory": `OutOfMemoryError|StackOverflowError`}
+	want := map[string]string{"LogErrorBurst": `(?i)(\bERROR\b|"acme"|Exception)`, "LogOutOfMemory": `\b(OutOfMemoryError|StackOverflowError)`}
 	if mode == "level" {
 		delete(want, "LogErrorBurst")
 	}

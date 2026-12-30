@@ -176,7 +176,7 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `httpLatency.tiers` | `{}` | Route latency alerts keyed by alert name. Empty renders nothing. See [Route latency alerts](#route-latency-alerts). |
 | `logCatalogue.enabled` | `true` | Render one Loki rule ConfigMap in the release namespace. Set false to opt out. |
 | `logCatalogue.selector` | `{service_name=~".+"}` | LogQL stream selector. Supports group tokens; every query also filters structured `k8s_namespace_name` to the release namespace. |
-| `logCatalogue.oomPattern` | `OutOfMemoryError\|StackOverflowError` | Memory exhaustion line regex. |
+| `logCatalogue.oomPattern` | `\b(OutOfMemoryError\|StackOverflowError)` | Memory exhaustion line regex. The word boundary skips JVM flag names such as `HeapDumpOnOutOfMemoryError`. |
 | `logCatalogue.errorPattern` | `(?i)(\bERROR\b\|\bFATAL\b\|Exception)` | Error line regex. |
 | `logCatalogue.errorMatch` | `text` | `text` counts lines that match `errorPattern`. `level` counts lines whose `detected_level` matches `errorLevels`, so a handled error logged as a warning does not count. |
 | `logCatalogue.errorLevels` | `error\|fatal\|critical` | Level regex used when `errorMatch` is `level`. |
