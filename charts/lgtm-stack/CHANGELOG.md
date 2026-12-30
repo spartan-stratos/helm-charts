@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.61.0 (2026-12-31)
+
+### Features
+
+* A second values file can add namespaces and receivers to a listed tenant through `tenantsById.<id>`, and exclude pod log namespaces through the `podLogs.excludeNamespaceSet` map. Both are opt-in.
+
 ## 0.60.0 (2026-12-31)
 
 ### Features

@@ -68,8 +68,8 @@ Alternatively, set `tenantsById.<id>.alerting` with `channel`, `secretName`, `se
 and optional `name` and `matchers`. The map key supplies the exact `tenant` matcher;
 `name` defaults to that key. List routes render first, followed by map routes sorted
 by tenant id. A tenant routed in both sources, or a map alerting entry without a
-channel, fails rendering. Only `alerting` is read from this map; `tenants` is unchanged.
-An empty or absent `tenantsById` preserves existing route output.
+channel, fails rendering. Slack routing reads only `alerting`; see below for the keys
+that extend `tenants`. An empty or absent `tenantsById` preserves existing route output.
 
 ```yaml
 tenantsById:
@@ -172,6 +172,26 @@ then its named default, then the existing empty-list or false default. Explicit
 unknown keys, non-map defaults and names matching no receiver fail rendering.
 ECS receivers count as matches but skip defaults and still reject explicit filter
 settings. Legacy tenants without `receivers` do not inherit defaults.
+
+## Extending tenants from another values file
+
+Helm replaces lists when values files merge, but merges maps. In applications mode,
+`tenantsById.<id>` can therefore extend a tenant already listed in `tenants`:
+
+```yaml
+tenantsById:
+  example:
+    namespaces: [example-qa]
+    receivers:
+      qa: {namespaces: [example-qa], port: 4321}
+```
+
+`namespaces` are appended to the tenant's `namespaces`, and to `ruleNamespaces` and
+`grafana.linkNamespaces` where the tenant already sets those keys. Each `receivers`
+key is the receiver name; the value takes the same keys as a list receiver except
+`name`. Receivers are appended in name order before tenant defaults and validation.
+Rendering fails for an id not in `tenants`, a wrong type, a `name` key or a receiver
+name the tenant already has.
 
 ## Tenant defaults
 
@@ -378,6 +398,7 @@ default. Lists are replaced, not appended.
 | `argocd.syncPolicy` | automated, retry 10 | Shared syncPolicy. `RespectIgnoreDifferences=true` is added where diffs are ignored |
 | `cluster.name` | `""` | `cluster` label on metrics, logs and Slack messages. Required |
 | `podLogs.excludeNamespaces` | `[]` | Namespace names whose pod logs the node Alloy skips tailing. Exact matches; names must be valid Kubernetes namespaces. Changes update the config text for Alloy reload. OTLP and gateway collection are unaffected |
+| `podLogs.excludeNamespaceSet` | unset | Map of namespace name to `true`, merged across values files. The node Alloy skips the sorted union of these keys and `podLogs.excludeNamespaces` |
 | `tenantIsolation.enabled` | `false` | Enable tenant logs and traces only when backend tenant authentication is enabled |
 | `logRules.enabled` | `false` | Enable tenant Loki rules; requires Loki, tenant isolation and explicit Loki authentication |
 | `logRules.sidecar.image` | `docker.io/kiwigrid/k8s-sidecar:2.11.2` | Rule ConfigMap watcher image |
