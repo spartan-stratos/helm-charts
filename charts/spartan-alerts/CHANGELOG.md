@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.20.2 (2026-12-31)
+
+### Bug Fixes
+
+* Alerts with an expression over 1000 characters get a metric link to its first `and` condition. An expression with a top-level `or` or a comment gets no link.
+
 ## 0.20.1 (2026-12-30)
 
 ### Bug Fixes
