@@ -6,6 +6,58 @@ set:
   addon: tenantRules
   tenants: [{ id: example, namespaces: [example] }]
 tests:
+  - it: uses the tenant organization for the metrics view
+    set:
+      tenants: [{ id: example, namespaces: [example], grafana: { orgId: 12.0, linkOrgId: 9 } }]
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - equal:
+          path: spec.groups[1].rules[0].annotations.dashboard_url
+          value: '/explore?orgId=12&schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22count%28%7Btenant%3D%5C%22example%5C%22%2C+namespace%3D%5C%22example%5C%22%2C+__name__%21~%5C%22ALERTS.%2A%7Cup%7Cscrape_.%2A%7Ckube_.%2A%7Ckubelet_.%2A%7Ccontainer_.%2A%7Cprobe_.%2A%7Cprober_.%2A%7Caws_.%2A%7C.%2A%3A.%2A%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22A%22%7D%2C%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%28kube_pod_status_ready%7Bnamespace%3D%5C%22example%5C%22%2Ccondition%3D%5C%22true%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22B%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D'
+  - it: defaults the metrics view organization without grafana
+    set:
+      tenants: [{ id: example, namespaces: [example] }]
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - equal:
+          path: spec.groups[1].rules[0].annotations.dashboard_url
+          value: '/explore?orgId=1&schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22count%28%7Btenant%3D%5C%22example%5C%22%2C+namespace%3D%5C%22example%5C%22%2C+__name__%21~%5C%22ALERTS.%2A%7Cup%7Cscrape_.%2A%7Ckube_.%2A%7Ckubelet_.%2A%7Ccontainer_.%2A%7Cprobe_.%2A%7Cprober_.%2A%7Caws_.%2A%7C.%2A%3A.%2A%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22A%22%7D%2C%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%28kube_pod_status_ready%7Bnamespace%3D%5C%22example%5C%22%2Ccondition%3D%5C%22true%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22B%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D'
+  - it: uses the link organization for the metrics view
+    set:
+      tenants: [{ id: example, namespaces: [example], grafana: { linkOrgId: 14.0 } }]
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - equal:
+          path: spec.groups[1].rules[0].annotations.dashboard_url
+          value: '/explore?orgId=14&schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22count%28%7Btenant%3D%5C%22example%5C%22%2C+namespace%3D%5C%22example%5C%22%2C+__name__%21~%5C%22ALERTS.%2A%7Cup%7Cscrape_.%2A%7Ckube_.%2A%7Ckubelet_.%2A%7Ccontainer_.%2A%7Cprobe_.%2A%7Cprober_.%2A%7Caws_.%2A%7C.%2A%3A.%2A%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22A%22%7D%2C%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%28kube_pod_status_ready%7Bnamespace%3D%5C%22example%5C%22%2Ccondition%3D%5C%22true%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22B%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D'
+  - it: omits the metric name matcher from the metrics view when exclusions are empty
+    set:
+      tenants: [{ id: example, namespaces: [example] }]
+      alerting.tenantNoTelemetry.excludeMetricNames: ""
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - equal:
+          path: spec.groups[1].rules[0].annotations.dashboard_url
+          value: '/explore?orgId=1&schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22count%28%7Btenant%3D%5C%22example%5C%22%2C+namespace%3D%5C%22example%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22A%22%7D%2C%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%28kube_pod_status_ready%7Bnamespace%3D%5C%22example%5C%22%2Ccondition%3D%5C%22true%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22B%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D'
+  - it: preserves special characters in metrics queries
+    set:
+      tenants: [{ id: example, namespaces: [example] }]
+      alerting.tenantNoTelemetry.excludeMetricNames: "a&b<c>d"
+    documentSelector:
+      path: kind
+      value: PrometheusRule
+    asserts:
+      - equal:
+          path: spec.groups[1].rules[0].annotations.dashboard_url
+          value: '/explore?orgId=1&schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22count%28%7Btenant%3D%5C%22example%5C%22%2C+namespace%3D%5C%22example%5C%22%2C+__name__%21~%5C%22a%26b%3Cc%3Ed%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22A%22%7D%2C%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%28kube_pod_status_ready%7Bnamespace%3D%5C%22example%5C%22%2Ccondition%3D%5C%22true%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22B%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D'
   - it: skips sources stamped elsewhere but keeps targets and unlisted namespaces
     set:
       tenants:
@@ -276,6 +328,7 @@ tests:
             labels: { severity: warning, tenant: shop, namespace: platform, tenant_namespace: shop-dev }
             annotations:
               summary: No tenant metrics or span metrics from tenant shop in shop-dev for 20m.
+              dashboard_url: '/explore?orgId=1&schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22count%28%7Btenant%3D%5C%22shop%5C%22%2C+namespace%3D%5C%22shop-dev%5C%22%2C+__name__%21~%5C%22ALERTS.%2A%7Cup%7Cscrape_.%2A%7Ckube_.%2A%7Ckubelet_.%2A%7Ccontainer_.%2A%7Cprobe_.%2A%7Cprober_.%2A%7Caws_.%2A%7C.%2A%3A.%2A%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22A%22%7D%2C%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%28kube_pod_status_ready%7Bnamespace%3D%5C%22shop-dev%5C%22%2Ccondition%3D%5C%22true%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22B%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D'
               description: No matching metrics arrived for this namespace. Check the tenant collector and app in shop-dev first, then the OTLP gateway receiver for tenant shop.
       - equal:
           path: spec.groups[1].rules[1]
@@ -286,6 +339,7 @@ tests:
             labels: { severity: warning, tenant: shop, namespace: platform, tenant_namespace: shop-prod }
             annotations:
               summary: No tenant metrics or span metrics from tenant shop in shop-prod for 20m.
+              dashboard_url: '/explore?orgId=1&schemaVersion=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22count%28%7Btenant%3D%5C%22shop%5C%22%2C+namespace%3D%5C%22shop-prod%5C%22%2C+__name__%21~%5C%22ALERTS.%2A%7Cup%7Cscrape_.%2A%7Ckube_.%2A%7Ckubelet_.%2A%7Ccontainer_.%2A%7Cprobe_.%2A%7Cprober_.%2A%7Caws_.%2A%7C.%2A%3A.%2A%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22A%22%7D%2C%7B%22datasource%22%3A%7B%22type%22%3A%22prometheus%22%2C%22uid%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%28kube_pod_status_ready%7Bnamespace%3D%5C%22shop-prod%5C%22%2Ccondition%3D%5C%22true%5C%22%7D%29%22%2C%22queryType%22%3A%22range%22%2C%22refId%22%3A%22B%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D'
               description: No matching metrics arrived for this namespace. Check the tenant collector and app in shop-prod first, then the OTLP gateway receiver for tenant shop.
   - it: emits telemetry rules for both active tenants
     set:

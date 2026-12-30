@@ -89,6 +89,7 @@ func resolveHelm(s, key, sev string) (string, bool) {
 		case ".Values.namespace", "$.Values.namespace": return "monitoring"
 		case ".id", "$tenant.id", "$e.id": return "tenant-example"
 		case "$namespace": return "ns-example"
+		case "$metricsUrl": return "/explore?orgId=1&schemaVersion=1&panes=" + url.QueryEscape(`{"a":{"datasource":"prometheus","queries":[{"refId":"A","expr":"count(up)","queryType":"range"}],"range":{"from":"now-24h","to":"now"}}}`)
 		case "$sev": return sev
 		case ".":
 			if key == "namespace" || key == "tenant_namespace" { return "ns-example" }
@@ -322,6 +323,7 @@ func titleKind(raw string) string {
 	case u.Path == "/explore":
 		for _, p := range panesOf(raw) {
 			if p.Datasource == "tempo" { return "trace" }
+			if p.Datasource == "prometheus" { return "dashboard" }
 		}
 		return "logs"
 	case strings.HasPrefix(u.Path, "/d/"):
