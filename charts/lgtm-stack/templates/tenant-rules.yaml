@@ -147,8 +147,17 @@ spec:
 {{- end }}
 {{- end }}
 {{- if or (not $stampedElsewhere) $preserved }}
+{{- $selector := printf "{tenant=%s, namespace=%s%s}" ($tenant.id | toString | toJson) (. | toString | toJson) (ternary (printf ", __name__!~%s" ($.Values.alerting.tenantNoTelemetry.excludeMetricNames | toJson)) "" (not (empty $.Values.alerting.tenantNoTelemetry.excludeMetricNames))) }}
+{{- $grafana := $tenant.grafana | default dict }}
+{{- $orgId := $grafana.orgId | default $grafana.linkOrgId | default 1 | int64 }}
+{{- $datasource := dict "type" "prometheus" "uid" "prometheus" }}
+{{- $appQuery := printf "count(%s)" $selector | replace "\\u0026" "&" | replace "\\u003c" "<" | replace "\\u003e" ">" }}
+{{- $podQuery := printf "sum(kube_pod_status_ready{namespace=%s,condition=\"true\"})" ($namespace | toString | toRawJson) }}
+{{- $queries := list (dict "refId" "A" "datasource" $datasource "expr" $appQuery "queryType" "range") (dict "refId" "B" "datasource" $datasource "expr" $podQuery "queryType" "range") }}
+{{- $panes := dict "a" (dict "datasource" "prometheus" "queries" $queries "range" (dict "from" "now-24h" "to" "now")) | toJson | replace "\\u0026" "&" | replace "\\u003c" "<" | replace "\\u003e" ">" }}
+{{- $metricsUrl := printf "/explore?orgId=%d&schemaVersion=1&panes=%s" $orgId ($panes | urlquery) }}
         - alert: TenantNoTelemetry
-          expr: {{ printf "absent_over_time({tenant=%s, namespace=%s%s}[15m])" ($tenant.id | toString | toJson) (. | toString | toJson) (ternary (printf ", __name__!~%s" ($.Values.alerting.tenantNoTelemetry.excludeMetricNames | toJson)) "" (not (empty $.Values.alerting.tenantNoTelemetry.excludeMetricNames))) | squote }}
+          expr: {{ printf "absent_over_time(%s[15m])" $selector | squote }}
           for: 5m
           labels:
             severity: warning
@@ -158,6 +167,7 @@ spec:
           annotations:
             summary: 'No tenant metrics or span metrics from tenant {{ $tenant.id }} in {{ . }} for 20m.'
             description: 'No matching metrics arrived for this namespace. Check the tenant collector and app in {{ . }} first, then the OTLP gateway receiver for tenant {{ $tenant.id }}.'
+            dashboard_url: {{ $metricsUrl | quote }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -6,6 +6,11 @@ set:
   addon: alertmanagerConfig
   cluster.name: example-cluster
 tests:
+  - it: groups the root route by tenant namespace too
+    asserts:
+      - equal:
+          path: spec.route.groupBy
+          value: [alertname, namespace, service, tenant_namespace]
   - it: renders an exclusive list route before shared Slack routes
     set:
       alerting.slack.sharedNamespaces: [platform]

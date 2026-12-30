@@ -75,6 +75,7 @@ preserves the empty tenant routes output:
           - alertname
           - namespace
           - service
+          - tenant_namespace
         groupInterval: 5m
         groupWait: 30s
         receiver: slack-unrouted

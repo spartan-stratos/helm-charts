@@ -20,7 +20,8 @@ spec:
   route:
     receiver: __SLACK_ROOT_RECEIVER__
     # service: the RED alerts have no namespace, so without it every service's alert lands in one message
-    groupBy: [alertname, namespace, service]
+    # tenant_namespace: tenant rules all carry namespace=monitoring, so tenants would otherwise share one message
+    groupBy: [alertname, namespace, service, tenant_namespace]
     groupWait: 30s
     groupInterval: 5m
     repeatInterval: 4h
