@@ -155,6 +155,33 @@ tests:
               alerting: *alerting
             unlisted:
               alerting: *alerting
+  - it: drops only the ids emptied by removing folded keys
+    documentSelector: &slack
+      path: metadata.name
+      value: lgtm-alertmanager-config
+    set:
+      alerting.slack.enabled: true
+      tenantsById:
+        example:
+          namespaces: [example-qa]
+        untouched: {}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenantsById
+          value:
+            untouched: {}
+  - it: omits the child tenantsById when every id is emptied
+    documentSelector: *slack
+    set:
+      alerting.slack.enabled: true
+      tenantsById:
+        example:
+          namespaces: [example-qa]
+          receivers:
+            prod: {namespaces: [example-qa], port: 4321, htpasswdSecret: {name: prod-auth, key: htpasswd}}
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.tenantsById
   - it: checks folded namespaces for ownership by another tenant
     set:
       logRules.enabled: true
@@ -222,17 +249,43 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: tenantsById.example.receivers.prod must not set name
-  - it: drops the sorted union of excluded namespaces
+  - it: appends new set keys in sorted order after the written list
     documentSelector: &nodeAlloy
       path: metadata.name
       value: lgtm-alloy
     set:
-      podLogs.excludeNamespaces: [example-qa, example-dev]
-      podLogs.excludeNamespaceSet: {example-prod: true, example-dev: true}
+      podLogs.excludeNamespaces: [b, a]
+      podLogs.excludeNamespaceSet: {d: true, c: true}
     asserts:
       - matchRegex:
           path: spec.source.helm.valuesObject.alloy.configMap.content
-          pattern: 'regex         = "\^\(example-dev\|example-prod\|example-qa\)\$"'
+          pattern: 'regex         = "\^\(b\|a\|c\|d\)\$"'
+  - it: renders the same rule when the last list entry moves to the set
+    documentSelector: *nodeAlloy
+    set:
+      podLogs.excludeNamespaces: [b, a]
+      podLogs.excludeNamespaceSet: {c: true}
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: &movedRule 'regex         = "\^\(b\|a\|c\)\$"'
+  - it: renders that rule from the list alone
+    documentSelector: *nodeAlloy
+    set:
+      podLogs.excludeNamespaces: [b, a, c]
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: *movedRule
+  - it: does not duplicate a set key already in the list
+    documentSelector: *nodeAlloy
+    set:
+      podLogs.excludeNamespaces: [b, a]
+      podLogs.excludeNamespaceSet: {a: true, c: true}
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.valuesObject.alloy.configMap.content
+          pattern: *movedRule
   - it: keeps the list order when the namespace set is empty
     documentSelector: *nodeAlloy
     set:

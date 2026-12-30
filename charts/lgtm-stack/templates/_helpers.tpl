@@ -841,7 +841,7 @@ service:
 {{- if not (and (kindIs "bool" $on) $on) -}}
 {{- fail "podLogs.excludeNamespaceSet values must be true" -}}
 {{- end -}}
-{{- $excluded = append $excluded $namespace -}}
+{{- if not (has $namespace $excluded) -}}{{- $excluded = append $excluded $namespace -}}{{- end -}}
 {{- end -}}
 {{- range $excluded -}}
 {{- if not (kindIs "string" .) -}}
@@ -851,7 +851,6 @@ service:
 {{- fail "podLogs.excludeNamespaces entries must be valid namespace names" -}}
 {{- end -}}
 {{- end -}}
-{{- if $excludedSet -}}{{- $excluded = $excluded | uniq | sortAlpha -}}{{- end -}}
 {{- $rule := "" -}}
 {{- if $excluded -}}
 {{- $rule = printf "        rule {\n          source_labels = [\"__meta_kubernetes_namespace\"]\n          regex         = \"^(%s)$\"\n          action        = \"drop\"\n        }\n" (join "|" $excluded) -}}

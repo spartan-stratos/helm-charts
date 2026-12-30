@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.61.1 (2026-12-31)
+
+### Bug Fixes
+
+* `podLogs.excludeNamespaceSet` no longer re-sorts `podLogs.excludeNamespaces`; new keys follow the written list.
+* A `tenantsById` id that only holds `namespaces` or `receivers` is no longer passed to the Slack alerting child as an empty map.
+
 ## 0.61.0 (2026-12-31)
 
 ### Features
