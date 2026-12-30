@@ -143,6 +143,8 @@ alerting:
     # Platform-owned routes reach tenants whose alerts have no Kubernetes namespace; exclusive: true prevents shared delivery (default false).
     # Each webhook Secret must already exist in monitoring, just like the shared webhook Secret.
     tenantRoutes: []
+    # Shared bot token for routes with bot: true. Not a live default: it would change every addon Application.
+    # bot: { secretName: "", tokenKey: token, urlKey: api-url }
     unrouted:
       # Surface unclaimed alerts so missing namespace routes cannot silently drop them.
       enabled: true
