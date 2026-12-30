@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.20.1 (2026-12-30)
+
+### Bug Fixes
+
+* Slack metric alert titles open the matching metric when no trace query or dashboard link is set. Log alert titles keep opening logs.
+
 ## 0.20.0 (2026-12-28)
 
 ### Features

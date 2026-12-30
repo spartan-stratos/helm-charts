@@ -226,6 +226,22 @@ func platformLink(raw string, a Alert) {
 	}
 	check(p.Range.From == strconv.FormatInt(a.StartsAt.Add(-15*time.Minute).UnixMilli(), 10) && p.Range.To == to, "platform time range")
 }
+func titleLink(raw string, a Alert, platform bool) {
+	switch {
+	case a.Annotations["trace_query"] != "":
+		link(raw, a, "tempo")
+	case a.Annotations["dashboard_url"] != "":
+		dashboardLink(raw, a)
+	case a.Annotations["explore_expr"] != "" || a.Labels["horizontalpodautoscaler"] != "":
+		metricsLink(raw, a)
+	case a.Labels["service"] != "" && a.Labels["pod"] == "":
+		link(raw, a, "tempo")
+	case platform:
+		platformLink(raw, a)
+	default:
+		link(raw, a, "loki")
+	}
+}
 func main() {
 	args := []string{"template", "test", "charts/spartan-alerts", "--namespace", "acme", "--set", "service.name=service-example", "--set", "grafanaUrl=https://grafana.example.test", "-s", "templates/alertmanager.yaml"}
 	for _, value := range []string{"", "null"} {
@@ -283,7 +299,21 @@ func main() {
 	plainDashboard.Annotations = map[string]string{"dashboard_url": "/d/example", "runbook_url": "https://example.test/runbook"}
 	logs := fallback
 	logs.Annotations = map[string]string{"runbook_url": "https://example.test/runbook"}
+	metricPod := pod
+	metricPod.Annotations = map[string]string{"runbook_url": "https://example.test/runbook", "explore_expr": `sum(rate(requests_total{status="500"}[5m])) > 1`}
+	metricService := svc
+	metricService.Annotations = metricPod.Annotations
+	metricHPA := hpa
+	metricHPA.Annotations = logs.Annotations
+	metricTrace := trace
+	metricTrace.Annotations = map[string]string{"runbook_url": "https://example.test/runbook", "trace_query": trace.Annotations["trace_query"], "explore_expr": metricPod.Annotations["explore_expr"]}
+	serviceTrace := svc
+	serviceTrace.Annotations = logs.Annotations
+	titleCases := []Alert{metricPod, metricService, metricHPA, metricTrace, annotated, serviceTrace, logs}
 	groups := []Alerts{{svc}, {a}, {resolved}, {pod}, {filteredPod}, {filteredResolved}, {selectorPod}, {ksm}, {fallback}, {escaped}, {a, a, a, a}, {resolved, a}, {annotated}, {hpa}, {hpaDefault}, {named}, {annotated, hpa, named, a}, {route}, {trace}, {dashboard}, {orgDashboard}, {plainDashboard}, {logs}}
+	for _, alert := range titleCases {
+		groups = append(groups, Alerts{alert})
+	}
 	re := regexp.MustCompile(`<([^<>]+)\|(Metrics|Logs|Traces)>`)
 	reLogs := regexp.MustCompile(`<([^<>]+)\|(Logs|Traces)>`)
 	for _, c := range configs(enabled) {
@@ -297,15 +327,7 @@ func main() {
 			if len(alerts.Firing()) > 0 {
 				first = alerts.Firing()[0]
 			}
-			kind := "loki"
-			if first.Annotations["trace_query"] != "" || first.Labels["service"] != "" && first.Labels["pod"] == "" {
-				kind = "tempo"
-			}
-			if kind == "loki" && first.Annotations["dashboard_url"] != "" {
-				dashboardLink(execute(c.TitleLink, d), first)
-			} else {
-				link(execute(c.TitleLink, d), first, kind)
-			}
+			titleLink(execute(c.TitleLink, d), first, false)
 			text := execute(c.Text, d)
 			dashboards := regexp.MustCompile(`<([^<>]+)\|Dashboard>`).FindAllStringSubmatch(text, -1)
 			dashboardIndex := 0
@@ -350,24 +372,18 @@ func main() {
 	orphan, err := exec.Command("helm", append(args, "--set", "grafanaPlatformLogsOrgId=1")...).CombinedOutput()
 	check(err != nil && strings.Contains(string(orphan), "grafanaOrgId is required for Slack evidence links"), "platform org without tenant org must fail")
 	for _, c := range configs(platform) {
-		for _, v := range []Alert{a, resolved, pod, ksm, fallback} {
+		for _, v := range append([]Alert{a, resolved, pod, ksm, fallback}, titleCases...) {
 			d := Data{v.Status, Alerts{v}, map[string]string{"alertname": "Example", "severity": "warning"}}
 			text := execute(c.Text, d)
 			check(strings.Count(text, "|Metrics>") == 1, "platform metrics link")
 			matches := reLogs.FindAllStringSubmatch(text, -1)
 			want := 1
-			if v.Labels["pod"] == "" {
+			if v.Annotations["trace_query"] != "" || v.Labels["pod"] == "" {
 				want = 2
 			}
 			check(len(matches) == want && matches[0][2] == "Logs", "platform logs links")
 			platformLink(matches[0][1], v)
-			if v.Labels["service"] != "" && v.Labels["pod"] == "" {
-				link(execute(c.TitleLink, d), v, "tempo")
-			} else if v.Annotations["dashboard_url"] != "" {
-				dashboardLink(execute(c.TitleLink, d), v)
-			} else {
-				platformLink(execute(c.TitleLink, d), v)
-			}
+			titleLink(execute(c.TitleLink, d), v, true)
 			if want == 2 {
 				link(matches[1][1], v, "tempo")
 			}
