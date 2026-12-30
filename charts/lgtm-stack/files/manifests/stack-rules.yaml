@@ -10,27 +10,34 @@ spec:
   groups:
     - name: lgtm-stack
       rules:
+        # Not named `tenant`: that label would move the alert to the tenant's own Slack route.
         - alert: LgtmLokiDiscardingLogs
-          expr: sum by (reason) (rate(loki_discarded_samples_total[10m])) > 0
+          expr: |-
+            sum by (affected_tenant, reason) (
+              label_replace(rate(loki_discarded_samples_total[10m]), "affected_tenant", "$1", "tenant", "(.+)")
+            ) > 0
           for: 10m
           labels:
             severity: warning
             namespace: monitoring
           annotations:
-            summary: "Loki is discarding log lines ({{ $labels.reason }})"
+            summary: "Loki is discarding log lines of tenant {{ $labels.affected_tenant }} ({{ $labels.reason }})"
             description: >-
               Loki refused log lines for 10 minutes, so they are lost. The reason names the limit hit, e.g. rate_limited,
               stream_limit, line_too_long or greater_than_max_sample_age.
             runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#stack-alerts
             dashboard_url: /d/lgtm-self-monitoring/lgtm-lite-self-monitoring
         - alert: LgtmTempoDiscardingSpans
-          expr: sum by (reason) (rate(tempo_discarded_spans_total[10m])) > 0
+          expr: |-
+            sum by (affected_tenant, reason) (
+              label_replace(rate(tempo_discarded_spans_total[10m]), "affected_tenant", "$1", "tenant", "(.+)")
+            ) > 0
           for: 10m
           labels:
             severity: warning
             namespace: monitoring
           annotations:
-            summary: "Tempo is discarding spans ({{ $labels.reason }})"
+            summary: "Tempo is discarding spans of tenant {{ $labels.affected_tenant }} ({{ $labels.reason }})"
             description: Tempo refused spans for 10 minutes, so those traces are incomplete. The reason names the limit hit.
             runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#stack-alerts
             dashboard_url: /d/lgtm-self-monitoring/lgtm-lite-self-monitoring

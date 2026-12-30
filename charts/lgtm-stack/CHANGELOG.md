@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.60.0 (2026-12-31)
+
+### Features
+
+* A platform Slack tenant route can post with a shared bot token to a named channel (`bot: true` with `alerting.slack.bot.secretName`) and can match by Kubernetes `namespaces`. Both are opt-in.
+
+### Bug Fixes
+
+* `LgtmLokiDiscardingLogs` and `LgtmTempoDiscardingSpans` name the tenant that loses data, with one alert per tenant and reason. The tenant is in the `affected_tenant` label, so the alerts stay in the shared channel.
+
 ## 0.59.2 (2026-12-30)
 
 ### Bug Fixes

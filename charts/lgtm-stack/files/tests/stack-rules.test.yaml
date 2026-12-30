@@ -14,8 +14,12 @@ tests:
             value: 1296000
   - interval: 1m
     input_series:
-      # Loki rate-limits one tenant's lines from minute 5
-      - series: 'loki_discarded_samples_total{reason="rate_limited",tenant="fake"}'
+      # Loki rate-limits two tenants' lines from minute 5; tenant-a drops on two pods
+      - series: 'loki_discarded_samples_total{reason="rate_limited",tenant="tenant-a",pod="loki-0"}'
+        values: '0x5 0+10x30'
+      - series: 'loki_discarded_samples_total{reason="rate_limited",tenant="tenant-a",pod="loki-1"}'
+        values: '0x5 0+10x30'
+      - series: 'loki_discarded_samples_total{reason="rate_limited",tenant="tenant-b",pod="loki-0"}'
         values: '0x5 0+10x30'
       # Tempo refuses spans throughout
       - series: 'tempo_discarded_spans_total{reason="trace_too_large",tenant="single-tenant"}'
@@ -38,18 +42,24 @@ tests:
       - eval_time: 20m
         alertname: LgtmLokiDiscardingLogs
         exp_alerts:
-          - exp_labels: { severity: warning, namespace: monitoring, reason: rate_limited }
+          - exp_labels: { severity: warning, namespace: monitoring, reason: rate_limited, affected_tenant: tenant-a }
             exp_annotations:
-              summary: Loki is discarding log lines (rate_limited)
+              summary: Loki is discarding log lines of tenant tenant-a (rate_limited)
+              description: Loki refused log lines for 10 minutes, so they are lost. The reason names the limit hit, e.g. rate_limited, stream_limit, line_too_long or greater_than_max_sample_age.
+              runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#stack-alerts
+              dashboard_url: /d/lgtm-self-monitoring/lgtm-lite-self-monitoring
+          - exp_labels: { severity: warning, namespace: monitoring, reason: rate_limited, affected_tenant: tenant-b }
+            exp_annotations:
+              summary: Loki is discarding log lines of tenant tenant-b (rate_limited)
               description: Loki refused log lines for 10 minutes, so they are lost. The reason names the limit hit, e.g. rate_limited, stream_limit, line_too_long or greater_than_max_sample_age.
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#stack-alerts
               dashboard_url: /d/lgtm-self-monitoring/lgtm-lite-self-monitoring
       - eval_time: 20m
         alertname: LgtmTempoDiscardingSpans
         exp_alerts:
-          - exp_labels: { severity: warning, namespace: monitoring, reason: trace_too_large }
+          - exp_labels: { severity: warning, namespace: monitoring, reason: trace_too_large, affected_tenant: single-tenant }
             exp_annotations:
-              summary: Tempo is discarding spans (trace_too_large)
+              summary: Tempo is discarding spans of tenant single-tenant (trace_too_large)
               description: Tempo refused spans for 10 minutes, so those traces are incomplete. The reason names the limit hit.
               runbook_url: https://github.com/spartan-stratos/helm-charts/blob/master/charts/lgtm-stack/README.md#stack-alerts
               dashboard_url: /d/lgtm-self-monitoring/lgtm-lite-self-monitoring

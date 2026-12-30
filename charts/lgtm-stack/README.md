@@ -98,6 +98,26 @@ as it does for the shared `alert-slack` Secret's `webhook-url` key. The chart cr
 Secret or ExternalSecret. Keep webhook URLs outside chart values. These routes belong to
 platform values, not tenant-managed namespace AlertmanagerConfigs.
 
+A route can instead post with one shared Slack bot token (`bot: true`) and match a tenant by its
+Kubernetes `namespaces`; with `namespaces`, `matchers.tenant` is not required and may be omitted.
+A Secret in `monitoring` holds both the token (key `token`) and
+`https://slack.com/api/chat.postMessage` (key `api-url`); change the keys with
+`alerting.slack.bot.tokenKey` and `.urlKey`. The Slack app needs the `chat:write` and
+`chat:write.public` scopes. A bot route takes no `secretName` or `secretKey`.
+Do not combine it with a working webhook AlertmanagerConfig in that namespace, or each alert arrives twice.
+
+```yaml
+alerting:
+  slack:
+    enabled: true
+    bot: { secretName: slack-bot }
+    tenantRoutes:
+      - name: example-prod
+        namespaces: [example-prod]
+        channel: '#example-alerts'
+        bot: true
+```
+
 ## Gateway Kubernetes events
 
 Set `gateway.kubernetesEvents.enabled: true` with `tenantIsolation.enabled: true` to collect Kubernetes Warning events from each tenant's namespaces into its Loki tenant. Only the gateway's own cluster is covered; ECS lanes and lanes with `stampNamespace` are skipped. Shared namespaces within a tenant are watched once. Normal events and entries older than 30 minutes are dropped.
@@ -1160,8 +1180,8 @@ All are `warning`. Crash loops, failed Jobs and not-ready pods come from the def
 
 | Alert | Fires when | Look at |
 | --- | --- | --- |
-| `LgtmLokiDiscardingLogs` | Loki refuses lines (`reason`: rate or stream limits, line too long, too old) | Loki limits in `components.loki.values`, the client sending the burst |
-| `LgtmTempoDiscardingSpans` | Tempo refuses spans (`reason`: trace too large, rate limits) | Tempo overrides in `components.tempo.values` |
+| `LgtmLokiDiscardingLogs` | Loki refuses lines of one tenant (`affected_tenant`; `reason`: rate or stream limits, line too long, too old) | Loki limits in `components.loki.values`, the client sending the burst |
+| `LgtmTempoDiscardingSpans` | Tempo refuses spans of one tenant (`affected_tenant`; `reason`: trace too large, rate limits) | Tempo overrides in `components.tempo.values` |
 | `LgtmAlloyLokiWriteFailing` | Alloy drops log batches it could not push | Loki up and Ready, the Alloy pod's logs |
 | `LgtmAlloyOtlpExportFailing` | Alloy fails to deliver app traces, metrics or logs | Tempo, Prometheus (remote-write receiver) and Loki, the Alloy pod's logs |
 

@@ -149,7 +149,7 @@ data:
 {{- $tenantRoutes := $.Values.alerting.slack.tenantRoutes | default list }}
 {{- $listTenantIds := dict }}
 {{- range $tenantRoutes }}
-{{- with .matchers.tenant }}{{- $_ := set $listTenantIds (toString .) true }}{{- end }}
+{{- with (.matchers | default dict).tenant }}{{- $_ := set $listTenantIds (toString .) true }}{{- end }}
 {{- end }}
 {{- range $id, $tenant := $.Values.tenantsById }}
 {{- if hasKey $tenant "alerting" }}
@@ -158,7 +158,7 @@ data:
 {{- $_ := required (printf "tenantsById.%s.alerting requires channel" $id) $alerting.channel }}
 {{- $_ := set $alerting "name" ($alerting.name | default $id) }}
 {{- $matchers := $alerting.matchers | default dict }}
-{{- $_ := set $matchers "tenant" $id }}
+{{- if not (hasKey $alerting "namespaces") }}{{- $_ := set $matchers "tenant" $id }}{{- end }}
 {{- $_ := set $alerting "matchers" $matchers }}
 {{- $tenantRoutes = append $tenantRoutes $alerting }}
 {{- end }}
@@ -167,13 +167,22 @@ data:
 {{- $name := required "alerting.slack.tenantRoutes entry requires name" .name }}
 {{- if hasKey $names $name }}{{ fail (printf "alerting.slack.tenantRoutes duplicate name %q" $name) }}{{ end }}
 {{- $_ := set $names $name true }}
-{{- if or (not (kindIs "map" .matchers)) (empty .matchers) }}{{ fail "alerting.slack.tenantRoutes matchers must be a non-empty map" }}{{ end }}
-{{- if not (hasKey .matchers "tenant") }}{{ fail "alerting.slack.tenantRoutes matchers must include tenant" }}{{ end }}
+{{- $byNamespace := hasKey . "namespaces" }}
+{{- if or (not (kindIs "map" (.matchers | default (ternary dict "" $byNamespace)))) (and (not $byNamespace) (empty .matchers)) }}{{ fail "alerting.slack.tenantRoutes matchers must be a non-empty map" }}{{ end }}
+{{- if and (not $byNamespace) (not (hasKey .matchers "tenant")) }}{{ fail "alerting.slack.tenantRoutes matchers must include tenant" }}{{ end }}
 {{- $matchers := list (dict "name" "severity" "matchType" "=~" "value" "warning|critical") }}
 {{- range $label, $value := .matchers }}
 {{- if not (kindIs "string" $value) }}{{ fail (printf "alerting.slack.tenantRoutes matcher %q must be a plain string" $label) }}{{ end }}
 {{- if eq (trim $value) "" }}{{ fail (printf "alerting.slack.tenantRoutes matcher %q must be a non-empty string" $label) }}{{ end }}
 {{- $matchers = append $matchers (dict "name" $label "matchType" "=" "value" $value) }}
+{{- end }}
+{{- if $byNamespace }}
+{{- $invalid := "alerting.slack.tenantRoutes namespaces must be a non-empty list of namespace names" }}
+{{- if or (not (kindIs "slice" .namespaces)) (empty .namespaces) }}{{ fail $invalid }}{{ end }}
+{{- range .namespaces }}
+{{- if or (not (kindIs "string" .)) (not (regexMatch "^[a-z0-9-]+$" (toString .))) }}{{ fail $invalid }}{{ end }}
+{{- end }}
+{{- $matchers = append $matchers (dict "name" "namespace" "matchType" "=~" "value" (join "|" .namespaces)) }}
 {{- end }}
 {{- $receiverName := printf "slack-tenant-%s" $name }}
 {{- if and (hasKey . "exclusive") (not (kindIs "bool" .exclusive)) }}{{ fail "alerting.slack.tenantRoutes exclusive must be a boolean" }}{{ end }}
@@ -182,7 +191,16 @@ data:
 {{- /* Clone the shared body so future message changes reach every tenant receiver. */}}
 {{- $receiver := replace "- name: slack\n" (printf "- name: %s\n" ($receiverName | quote)) $sharedReceiver }}
 {{- $apiURL := printf "        - apiURL:\n            name: %s\n            key: %s" $.Values.alerting.slack.secretName $.Values.alerting.slack.secretKey }}
-{{- $tenantAPI := printf "        - apiURL:\n            name: %s\n            key: %s\n          channel: %s" (required "alerting.slack.tenantRoutes entry requires secretName" .secretName | quote) (required "alerting.slack.tenantRoutes entry requires secretKey" .secretKey | quote) (required "alerting.slack.tenantRoutes entry requires channel" .channel | quote) }}
+{{- if and (hasKey . "bot") (not (kindIs "bool" .bot)) }}{{ fail "alerting.slack.tenantRoutes bot must be a boolean" }}{{ end }}
+{{- $tenantAPI := "" }}
+{{- if .bot }}
+{{- $bot := $.Values.alerting.slack.bot | default dict }}
+{{- $botSecret := required "alerting.slack.bot.secretName is required for a bot route" $bot.secretName | quote }}
+{{- if or (hasKey . "secretName") (hasKey . "secretKey") }}{{ fail "alerting.slack.tenantRoutes bot route must not set secretName or secretKey" }}{{ end }}
+{{- $tenantAPI = printf "        - apiURL:\n            name: %s\n            key: %s\n          channel: %s\n          httpConfig:\n            authorization:\n              type: Bearer\n              credentials:\n                name: %s\n                key: %s" $botSecret ($bot.urlKey | default "api-url" | quote) (required "alerting.slack.tenantRoutes entry requires channel" .channel | quote) $botSecret ($bot.tokenKey | default "token" | quote) }}
+{{- else }}
+{{- $tenantAPI = printf "        - apiURL:\n            name: %s\n            key: %s\n          channel: %s" (required "alerting.slack.tenantRoutes entry requires secretName" .secretName | quote) (required "alerting.slack.tenantRoutes entry requires secretKey" .secretKey | quote) (required "alerting.slack.tenantRoutes entry requires channel" .channel | quote) }}
+{{- end }}
 {{- $receiver = replace $apiURL $tenantAPI $receiver }}
 {{- if not (contains $apiURL $sharedReceiver) }}{{ fail "alerting.slack.tenantRoutes: shared Slack apiURL block not found" }}{{ end }}
 {{- $tenantReceivers = printf "%s%s" $tenantReceivers $receiver }}

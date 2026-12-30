@@ -231,3 +231,116 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'alerting.slack.tenantRoutes duplicate name "tenant"'
+  - it: renders a bot route with the shared bot token and a named channel
+    set:
+      alerting.slack.bot.secretName: slack-bot
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', bot: true }
+    asserts:
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].apiURL
+          value: { name: slack-bot, key: api-url }
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].channel
+          value: '#alerts'
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].httpConfig
+          value:
+            authorization:
+              type: Bearer
+              credentials: { name: slack-bot, key: token }
+  - it: uses the configured bot secret keys
+    set:
+      alerting.slack.bot: { secretName: slack-bot, tokenKey: bot-token, urlKey: post-url }
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', bot: true }
+    asserts:
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].apiURL
+          value: { name: slack-bot, key: post-url }
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].httpConfig.authorization.credentials
+          value: { name: slack-bot, key: bot-token }
+  - it: rejects a bot route without the bot secret name
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', bot: true }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.bot.secretName is required for a bot route
+  - it: rejects a bot route with its own secret name
+    set:
+      alerting.slack.bot.secretName: slack-bot
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', bot: true, secretName: slack }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes bot route must not set secretName or secretKey
+  - it: rejects a bot route with its own secret key
+    set:
+      alerting.slack.bot.secretName: slack-bot
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', bot: true, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes bot route must not set secretName or secretKey
+  - it: rejects a string bot value
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', bot: 'true' }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes bot must be a boolean
+  - it: matches a list route by namespaces without a tenant matcher
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, namespaces: [example, example-prod], channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].matchers
+          value:
+            - { name: severity, matchType: '=~', value: 'warning|critical' }
+            - { name: namespace, matchType: '=~', value: 'example|example-prod' }
+  - it: matches a map route by namespaces without a tenant matcher
+    set:
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          alerting: { channel: '#alerts', bot: true, namespaces: [example-prod] }
+    asserts:
+      - equal:
+          path: spec.route.routes[0].matchers
+          value:
+            - { name: severity, matchType: '=~', value: 'warning|critical' }
+            - { name: namespace, matchType: '=~', value: example-prod }
+  - it: rejects empty namespaces
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, namespaces: [], channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes namespaces must be a non-empty list of namespace names
+  - it: rejects a namespaces value that is not a list
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, namespaces: example, channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes namespaces must be a non-empty list of namespace names
+  - it: rejects a bad namespace name
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, namespaces: ['example|.*'], channel: '#alerts', secretName: slack, secretKey: url }
+    asserts:
+      - failedTemplate:
+          errorMessage: alerting.slack.tenantRoutes namespaces must be a non-empty list of namespace names
+  - it: keeps a webhook route free of httpConfig
+    set:
+      alerting.slack.tenantRoutes:
+        - { name: example, matchers: { tenant: example }, channel: '#alerts', secretName: slack, secretKey: url, bot: false }
+    asserts:
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].apiURL
+          value: { name: slack, key: url }
+      - notExists:
+          path: spec.receivers[1].slackConfigs[0].httpConfig
