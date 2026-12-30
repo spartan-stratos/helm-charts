@@ -1,3 +1,52 @@
+{{- define "lgtm-stack.gateway.kubernetes.events" -}}
+loki.source.kubernetes_events "events_{{ .index }}" {
+  namespaces = {{ .namespaces | toJson }}
+  log_format = "json"
+  forward_to = [loki.process.events_{{ .index }}.receiver]
+}
+loki.process "events_{{ .index }}" {
+  stage.json {
+    expressions = { event_type = "type", reason = "reason", kind = "kind", event_name = "name" }
+  }
+  stage.drop {
+    source = "event_type"
+    value = "Normal"
+  }
+  stage.drop {
+    older_than = "30m"
+  }
+  stage.template {
+    source = "pod"
+    template = {{ `{{ if eq .kind "Pod" }}{{ .event_name }}{{ end }}` | quote }}
+  }
+  stage.template {
+    source = "k8s_namespace_name"
+    template = {{ `{{ .namespace }}` | quote }}
+  }
+  stage.static_labels {
+    values = {
+      service_name = "kubernetes-events",
+{{- if .lane.logEnvironment }}
+      deployment_environment_name = {{ .lane.logEnvironment | quote }},
+{{- end }}
+    }
+  }
+  stage.structured_metadata {
+    values = { k8s_namespace_name = "", reason = "", kind = "", pod = "" }
+  }
+  stage.label_drop {
+    values = ["job", "instance"]
+  }
+  forward_to = [loki.write.events_{{ .index }}.receiver]
+}
+loki.write "events_{{ .index }}" {
+  endpoint {
+    url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+    tenant_id = {{ .lane.id | quote }}
+  }
+}
+{{- end -}}
+
 {{/* Application-mode namespace checks. Scope: root, original tenant and receiver. */}}
 {{- define "lgtm-stack.gateway.kubernetes.validateNamespaces" -}}
 {{- $tenant := .tenant -}}
