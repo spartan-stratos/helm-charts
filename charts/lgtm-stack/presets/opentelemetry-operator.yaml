@@ -1,6 +1,22 @@
 # OTel Operator: injects language agents into pods annotated with instrumentation.opentelemetry.io/inject-<lang>.
 fullnameOverride: opentelemetry-operator
 
+# Both replicas serve the pod webhook, so a node drain does not leave new pods without an agent
+replicaCount: 2
+pdb:
+  create: true
+  # Not minAvailable, the chart default: with one replica it would block every node drain
+  minAvailable: ""
+  maxUnavailable: 1
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: opentelemetry-operator
+        app.kubernetes.io/component: controller-manager
+
 manager:
   collectorImage:
     repository: otel/opentelemetry-collector-k8s

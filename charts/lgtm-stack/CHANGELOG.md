@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.58.0 (2026-12-30)
+
+### Features
+
+* The OTel Operator runs 2 replicas on different nodes where it can, with a PodDisruptionBudget. A node drain takes one replica at a time, so the other keeps injecting agents into new pods. The pod webhook stays fail-open, so `PodMissingInstrumentation` still covers a missed pod.
+
 ## 0.57.2 (2026-12-27)
 
 ### Bug Fixes
