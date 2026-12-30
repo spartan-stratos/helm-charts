@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.59.3 (2026-12-31)
+
+### Bug Fixes
+
+* `LgtmLokiDiscardingLogs` and `LgtmTempoDiscardingSpans` name the tenant that loses data, with one alert per tenant and reason. The tenant is in the `affected_tenant` label, so the alerts stay in the shared channel.
+
 ## 0.59.2 (2026-12-30)
 
 ### Bug Fixes

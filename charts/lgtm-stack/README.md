@@ -1160,8 +1160,8 @@ All are `warning`. Crash loops, failed Jobs and not-ready pods come from the def
 
 | Alert | Fires when | Look at |
 | --- | --- | --- |
-| `LgtmLokiDiscardingLogs` | Loki refuses lines (`reason`: rate or stream limits, line too long, too old) | Loki limits in `components.loki.values`, the client sending the burst |
-| `LgtmTempoDiscardingSpans` | Tempo refuses spans (`reason`: trace too large, rate limits) | Tempo overrides in `components.tempo.values` |
+| `LgtmLokiDiscardingLogs` | Loki refuses lines of one tenant (`affected_tenant`; `reason`: rate or stream limits, line too long, too old) | Loki limits in `components.loki.values`, the client sending the burst |
+| `LgtmTempoDiscardingSpans` | Tempo refuses spans of one tenant (`affected_tenant`; `reason`: trace too large, rate limits) | Tempo overrides in `components.tempo.values` |
 | `LgtmAlloyLokiWriteFailing` | Alloy drops log batches it could not push | Loki up and Ready, the Alloy pod's logs |
 | `LgtmAlloyOtlpExportFailing` | Alloy fails to deliver app traces, metrics or logs | Tempo, Prometheus (remote-write receiver) and Loki, the Alloy pod's logs |
 
