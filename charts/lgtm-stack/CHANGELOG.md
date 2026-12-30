@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.59.1 (2026-12-30)
+
+### Bug Fixes
+
+* Slack alerts are now grouped by tenant namespace as well, so each tenant namespace gets its own message. Alerts without a tenant namespace are grouped as before.
+
 ## 0.59.0 (2026-12-30)
 
 ### Features
