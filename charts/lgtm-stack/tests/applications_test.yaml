@@ -299,7 +299,7 @@ tests:
           value: lgtm-cluster-info
       - equal:
           path: spec.source.targetRevision
-          value: 0.57.2
+          value: 0.58.0
         documentSelector:
           path: metadata.name
           value: lgtm-cluster-info
@@ -530,6 +530,26 @@ tests:
       - contains:
           path: spec.syncPolicy.syncOptions
           content: RespectIgnoreDifferences=true
+
+  - it: "runs two OTel Operators on different nodes and drains one at a time"
+    template: templates/applications.yaml
+    documentSelector:
+      path: metadata.name
+      value: lgtm-opentelemetry-operator
+    asserts:
+      - matchRegex:
+          path: spec.source.helm.values
+          pattern: "(?m)^replicaCount: 2$"
+      - matchRegex:
+          path: spec.source.helm.values
+          pattern: "(?m)^pdb:\\n  create: true\\n  maxUnavailable: 1\\n  minAvailable: \"\"$"
+      - matchRegex:
+          path: spec.source.helm.values
+          pattern: "topologyKey: kubernetes.io/hostname\\n\\s+whenUnsatisfiable: ScheduleAnyway"
+      # The webhook stays fail-open: a down Operator must never block a rollout
+      - matchRegex:
+          path: spec.source.helm.values
+          pattern: "failurePolicy: Ignore"
 
   - it: renders the global Slack route with continuing tenant routing
     template: templates/addon.yaml
