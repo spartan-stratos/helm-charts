@@ -15,6 +15,41 @@
 {{- if or (empty $store.name) (empty $store.kind) -}}{{ fail "tenantDefaults.htpasswdSecretStore requires string name and kind" }}{{- end -}}
 {{- end -}}
 {{- if and (hasKey $defaults "grafanaGroups") (not (kindIs "bool" $defaults.grafanaGroups)) -}}{{ fail "tenantDefaults.grafanaGroups must be a boolean" }}{{- end -}}
+{{- /* Folded before the defaults so added receivers derive the same credentials as listed ones. */ -}}
+{{- range $id, $extra := .Values.tenantsById -}}
+{{- if and (kindIs "map" $extra) (or (hasKey $extra "namespaces") (hasKey $extra "receivers")) -}}
+{{- $tenant := dict -}}
+{{- range $candidate := $.Values.tenants -}}
+{{- if eq (toString $candidate.id) $id -}}{{- $tenant = $candidate -}}{{- end -}}
+{{- end -}}
+{{- if not $tenant -}}{{ fail (printf "tenantsById.%s is not a tenant id in tenants" $id) }}{{- end -}}
+{{- if hasKey $extra "namespaces" -}}
+{{- if not (kindIs "slice" $extra.namespaces) -}}{{ fail (printf "tenantsById.%s.namespaces must be a list" $id) }}{{- end -}}
+{{- $targets := list (list $tenant "namespaces") -}}
+{{- if hasKey $tenant "ruleNamespaces" -}}{{- $targets = append $targets (list $tenant "ruleNamespaces") -}}{{- end -}}
+{{- if and (kindIs "map" $tenant.grafana) (hasKey ($tenant.grafana | default dict) "linkNamespaces") -}}{{- $targets = append $targets (list $tenant.grafana "linkNamespaces") -}}{{- end -}}
+{{- range $namespace := $extra.namespaces -}}
+{{- range $target := $targets -}}
+{{- $map := index $target 0 -}}
+{{- $key := index $target 1 -}}
+{{- if not (has $namespace (get $map $key | default list)) -}}{{- $_ := set $map $key (append (get $map $key | default list) $namespace) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey $extra "receivers" -}}
+{{- if not (kindIs "map" $extra.receivers) -}}{{ fail (printf "tenantsById.%s.receivers must be a map" $id) }}{{- end -}}
+{{- range $name, $value := $extra.receivers -}}
+{{- if not (kindIs "map" $value) -}}{{ fail (printf "tenantsById.%s.receivers.%s must be a map" $id $name) }}{{- end -}}
+{{- if hasKey $value "name" -}}{{ fail (printf "tenantsById.%s.receivers.%s must not set name" $id $name) }}{{- end -}}
+{{- range $listed := $tenant.receivers -}}
+{{- if eq (toString $listed.name) $name -}}{{ fail (printf "tenantsById.%s.receivers.%s already exists on the tenant" $id $name) }}{{- end -}}
+{{- end -}}
+{{- /* set on a copy, not merge: merge can drop false and zero values. */ -}}
+{{- $_ := set $tenant "receivers" (append ($tenant.receivers | default list) (set (deepCopy $value) "name" $name)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if $defaults -}}
 {{- $derived := dict -}}
 {{- range $tenant := .Values.tenants -}}
@@ -798,6 +833,16 @@ service:
 {{- if not (kindIs "slice" $excluded) -}}
 {{- fail "podLogs.excludeNamespaces must be a list" -}}
 {{- end -}}
+{{- $excludedSet := $.Values.podLogs.excludeNamespaceSet | default dict -}}
+{{- if not (kindIs "map" $excludedSet) -}}
+{{- fail "podLogs.excludeNamespaceSet must be a map" -}}
+{{- end -}}
+{{- range $namespace, $on := $excludedSet -}}
+{{- if not (and (kindIs "bool" $on) $on) -}}
+{{- fail "podLogs.excludeNamespaceSet values must be true" -}}
+{{- end -}}
+{{- $excluded = append $excluded $namespace -}}
+{{- end -}}
 {{- range $excluded -}}
 {{- if not (kindIs "string" .) -}}
 {{- fail "podLogs.excludeNamespaces entries must be valid namespace names" -}}
@@ -806,6 +851,7 @@ service:
 {{- fail "podLogs.excludeNamespaces entries must be valid namespace names" -}}
 {{- end -}}
 {{- end -}}
+{{- if $excludedSet -}}{{- $excluded = $excluded | uniq | sortAlpha -}}{{- end -}}
 {{- $rule := "" -}}
 {{- if $excluded -}}
 {{- $rule = printf "        rule {\n          source_labels = [\"__meta_kubernetes_namespace\"]\n          regex         = \"^(%s)$\"\n          action        = \"drop\"\n        }\n" (join "|" $excluded) -}}

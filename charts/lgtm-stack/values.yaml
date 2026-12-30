@@ -51,6 +51,7 @@ networkPolicy:
 platformTenant: platform
 podLogs:
   excludeNamespaces: []
+  # Map form merges across values files: excludeNamespaceSet: {example-dev: true}
   dropLevels: []
   keepPatterns: []
   allowDropErrorLevels: false
@@ -74,6 +75,7 @@ tenants: []
 tenantDefaults: {}
 # Shared filters let new receivers inherit the policy for their environment name.
 receiverDefaults: {}
+# Extends listed tenants: {example: {namespaces: [example-qa], receivers: {qa: {namespaces: [example-qa], port: 4321}}}}
 tenantsById: {}
 # Keep tenant logs and traces disabled until their backends enforce tenant authentication.
 tenantIsolation:
