@@ -17,6 +17,7 @@ var chart string
 
 type alert struct {
 	Status string
+	GeneratorURL string
 	Labels, Annotations map[string]string
 	StartsAt, EndsAt time.Time
 }
@@ -77,6 +78,7 @@ func execute(source string, value any) string {
 	t, err := template.New("slack").Option("missingkey=zero").Funcs(template.FuncMap{
 		"urlquery": template.URLQueryEscaper, "toUpper": strings.ToUpper,
 		"match": regexp.MatchString,
+		"urlUnescape": url.QueryUnescape,
 		"reReplaceAll": func(pattern, repl, text string) string { return regexp.MustCompile(pattern).ReplaceAllString(text, repl) },
 	}).Parse(source)
 	require(err == nil, "parse template: %v", err)
@@ -164,6 +166,7 @@ func checkNsDash(raw, ns, from, to string) {
 }
 
 func checkTitlePriority(config slackConfig, start time.Time, from string) {
+	checkMetrics(config, start, from)
 	title := func(labels, annotations map[string]string) (string, string) {
 		a := alert{Status:"firing", Labels:labels, Annotations:annotations, StartsAt:start}
 		d := data{Status:"firing", Alerts:alerts{a}, CommonLabels:map[string]string{"alertname":"Example"}}
@@ -203,6 +206,68 @@ func checkTitlePriority(config slackConfig, start time.Time, from string) {
 	got, text = title(map[string]string{"tenant":"unknown", "namespace":"tenant-rules"}, map[string]string{})
 	checkNsDash(got, "tenant-rules", from, "now")
 	require(!strings.Contains(text, "|Logs>"), "tenant without an org must not gain Logs: %s", text)
+}
+
+func checkMetrics(config slackConfig, start time.Time, from string) {
+	cases := []struct{ expr, want string }{
+		{"x > 10", "x"}, {"x >= bool 1.5", "x"}, {"absent(x)", "x"}, {"absent(x == 1)", "x"},
+		{"absent(a) or absent(b)", "absent(a) or absent(b)"}, {"a > b", "a > b"},
+		{"x < -1", "x"}, {"x <= 1e-3", "x"}, {"x == 1", "x"}, {"x != 1", "x"},
+		{"a > ( 25 / 100 )", "a"}, {"a >= bool (1 + 2 * 3 - 4 / 5)", "a"},
+		{"(a > 5)", "(a > 5)"}, {"(a > (25 / 100))", "(a > (25 / 100))"},
+		{"a > (b / 100)", "a > (b / 100)"}, {"a > ((25 / 100))", "a > ((25 / 100))"},
+		{`x{label!=""} > 0`, `x{label!=""}`},
+		{"x{label=\"é\"}\n", "x{label=\"é\"}\n"}, {"x{label=\"\\\\a\\\\v\\\\x01\"}", "x{label=\"\\\\a\\\\v\\\\x01\"}"},
+		{"x\a\v\x01", "x\a\v\x01"}, {strings.Repeat("é", 1000), strings.Repeat("é", 1000)},
+		{"sum(rate(x{label=\"a\\\\b\\\"é\"}[5m]))\n > 0", "sum(rate(x{label=\"a\\\\b\\\"é\"}[5m]))"},
+	}
+	for _, c := range cases {
+		for _, labels := range []map[string]string{{}, {"tenant":"acme", "namespace":"monitoring"}, {"namespace":"acme"}, {"tenant":"acme"}} {
+			for _, status := range []string{"firing", "resolved"} {
+				a := alert{Status:status, GeneratorURL:"https://prometheus.example.com/graph?g0.expr="+url.QueryEscape(c.expr)+"&g0.tab=1", Labels:labels, Annotations:map[string]string{}, StartsAt:start, EndsAt:start.Add(time.Hour)}
+				d := data{Status:status, Alerts:alerts{a}, CommonLabels:map[string]string{"alertname":"Example"}}
+				title := execute(config.TitleLink, d)
+				require(titleKind(title) == "metrics", "metric query %q must open metrics: %s", c.expr, title)
+				wantOrg := "1"
+				if labels["namespace"] == "acme" || (labels["tenant"] == "acme" && labels["namespace"] == "") { wantOrg = "7" }
+				require(orgOf(title) == wantOrg, "metric query opens org %s, want %s", orgOf(title), wantOrg)
+				p := panesOf(title)["a"]
+				require(p.Datasource == "prometheus" && len(p.Queries) == 1, "wrong metric pane: %+v", p)
+				q := p.Queries[0]
+				require(q.Expr == c.want && q.Datasource.Type == "prometheus" && q.Datasource.UID == "prometheus" && q.QueryType == "range", "metric query %+v, want %q", q, c.want)
+				to := "now"
+				if status == "resolved" { to = fmt.Sprint(a.EndsAt.UnixMilli()) }
+				require(p.Range.From == from && p.Range.To == to, "wrong metric range: %+v", p.Range)
+				require(strings.Contains(execute(config.Text, d), "<"+title+"|Metrics>"), "missing Metrics body link")
+				renderCheck("metric "+c.expr+" "+status, config, "https://grafana.example.com", d, "metrics")
+			}
+		}
+	}
+	for _, c := range []struct{ labels, annotations map[string]string }{
+		{map[string]string{"namespace":"acme", "pod":"example-0"}, map[string]string{}},
+		{map[string]string{"namespace":"monitoring", "node":"node-1"}, map[string]string{}},
+		{map[string]string{"namespace":"acme", "horizontalpodautoscaler":"worker"}, map[string]string{}},
+		{map[string]string{"tenant":"acme", "namespace":"acme"}, map[string]string{"trace_query":"{ true }"}},
+		{map[string]string{"namespace":"acme"}, map[string]string{"dashboard_url":"/d/example"}},
+		{map[string]string{"tenant":"acme", "namespace":"acme"}, map[string]string{"log_filter":"|= \"boom\""}},
+	} {
+		d := data{Status:"firing", Alerts:alerts{{Status:"firing", Labels:c.labels, Annotations:c.annotations, StartsAt:start}}, CommonLabels:map[string]string{"alertname":"Example"}}
+		before := execute(config.TitleLink, d)
+		d.Alerts[0].GeneratorURL = "https://prometheus.example.com/graph?g0.expr=up%3D%3D0&g0.tab=1"
+		require(execute(config.TitleLink, d) == before, "metric source displaced a specific title for %v %v", c.labels, c.annotations)
+		if c.labels["horizontalpodautoscaler"] != "" || c.annotations["dashboard_url"] != "" { require(!strings.Contains(execute(config.Text, d), "|Metrics>"), "HPA/dashboard alert gained generic Metrics link") }
+	}
+	for _, n := range []int{1, 3, 4, 10} {
+		d := groupData(map[string]string{"namespace":"acme"}, map[string]string{}, "firing", n, start)
+		for i := range d.Alerts { d.Alerts[i].GeneratorURL = "https://prometheus.example.com/graph?g0.expr=up" }
+		require(strings.Count(execute(config.Text, d), "|Metrics>") == min(n, 3), "Metrics links must cover only the first three alerts")
+	}
+	mustFail("urlUnescape malformed escape", func() { execute(`{{ urlUnescape "%xz" }}`, data{}) })
+	for _, source := range []string{"", "https://loki.example.com/explore?left=up", "https://prometheus.example.com/graph?g0.expr=%xz", "https://prometheus.example.com/graph?g0.expr=%", "https://prometheus.example.com/graph?g0.expr=", "https://prometheus.example.com/graph?g0.expr="+strings.Repeat("x", 1001)} {
+		d := data{Status:"firing", Alerts:alerts{{Status:"firing", GeneratorURL:source, Labels:map[string]string{}, Annotations:map[string]string{}, StartsAt:start}}, CommonLabels:map[string]string{"alertname":"Example"}}
+		renderCheck("metric fallback "+source, config, "https://grafana.example.com", d, "alert list")
+		require(!strings.Contains(execute(config.Text, d), "|Metrics>"), "unexpected fallback Metrics link")
+	}
 }
 
 func groupOf(count int, labels map[string]string, start time.Time) data {
