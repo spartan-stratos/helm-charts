@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.20.3 (2026-12-31)
+
+### Bug Fixes
+
+* `LogOutOfMemory` no longer fires when a JVM prints its flags at startup. The default `logCatalogue.oomPattern` now needs a word boundary, so flag names such as `HeapDumpOnOutOfMemoryError` do not match. Real `java.lang.OutOfMemoryError` and `StackOverflowError` lines still do.
+
 ## 0.20.2 (2026-12-31)
 
 ### Bug Fixes

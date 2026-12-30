@@ -40,7 +40,7 @@ logVolume:
 logCatalogue:
   enabled: true
   selector: '{service_name=~".+"}'
-  oomPattern: 'OutOfMemoryError|StackOverflowError'
+  oomPattern: '\b(OutOfMemoryError|StackOverflowError)'
   errorPattern: '(?i)(\bERROR\b|\bFATAL\b|Exception)'
   errorMatch: text
   errorLevels: 'error|fatal|critical'
