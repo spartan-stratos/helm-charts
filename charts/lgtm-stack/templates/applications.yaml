@@ -117,6 +117,11 @@ spec:
           namespace: {{ $.Values.namespace }}
           tenants: {{- toYaml $.Values.tenants | nindent 12 }}
           tenantIsolation: {{- toYaml $.Values.tenantIsolation | nindent 12 }}
+          {{- if $.Values.gateway.kubernetesEvents.enabled }}
+          gateway:
+            kubernetesEvents:
+              enabled: true
+          {{- end }}
           {{- with $.Values.receiverDefaults }}
           receiverDefaults: {{- toYaml . | nindent 12 }}
           {{- end }}

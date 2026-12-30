@@ -98,6 +98,12 @@ as it does for the shared `alert-slack` Secret's `webhook-url` key. The chart cr
 Secret or ExternalSecret. Keep webhook URLs outside chart values. These routes belong to
 platform values, not tenant-managed namespace AlertmanagerConfigs.
 
+## Gateway Kubernetes events
+
+Set `gateway.kubernetesEvents.enabled: true` with `tenantIsolation.enabled: true` to collect Kubernetes Warning events from each tenant's namespaces into its Loki tenant. Only the gateway's own cluster is covered; ECS lanes and lanes with `stampNamespace` are skipped. Shared namespaces within a tenant are watched once. Normal events and entries older than 30 minutes are dropped.
+
+The existing Slack Logs link shows these event lines for a container that never started. Pod names are structured metadata, not stream labels. Event timestamps and content are preserved so unclustered gateway replicas send identical entries that Loki deduplicates.
+
 ## Gateway log level filtering
 
 Kubernetes receivers support `logDropLevels: []` and `logKeepPatterns: []`.

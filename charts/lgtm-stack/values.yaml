@@ -79,6 +79,9 @@ tenantsById: {}
 tenantIsolation:
   enabled: false
 gateway:
+  kubernetesEvents:
+    # Keep API event collection opt-in for tenant clusters.
+    enabled: false
   ingress:
     enabled: false
     className: alb

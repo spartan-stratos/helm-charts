@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.59.0 (2026-12-30)
+
+### Features
+
+* The gateway can collect tenant Kubernetes Warning events into tenant Loki logs. Slack Logs links then show pod events even when a container never started. Collection is opt-in and requires tenant isolation.
+
 ## 0.58.0 (2026-12-30)
 
 ### Features

@@ -9,12 +9,30 @@
 {{/* Preserve global lane order and dispatch once at the platform boundary. Scope: root. */}}
 {{- define "lgtm-stack.gateway.config" -}}
 {{- $root := . -}}
+{{- $events := $root.Values.gateway.kubernetesEvents.enabled -}}
+{{- if not (kindIs "bool" $events) -}}{{ fail "gateway.kubernetesEvents.enabled must be a boolean" }}{{- end -}}
+{{- if and $events (not $root.Values.tenantIsolation.enabled) -}}{{ fail "gateway.kubernetesEvents.enabled requires tenantIsolation.enabled: true" }}{{- end -}}
+{{- $claimed := dict -}}
 {{- range $index, $lane := (include "lgtm-stack.gatewayLanes" $root | fromYamlArray) -}}
 {{- if $index }}{{ "\n" }}{{- end -}}
 {{- if and (hasKey $lane "mode") (eq $lane.mode "ecs") }}
 {{- include "lgtm-stack.gateway.ecs.pipeline" (dict "root" $root "lane" $lane "index" $index) }}
 {{- else }}
 {{- include "lgtm-stack.gateway.kubernetes.pipeline" (dict "root" $root "lane" $lane "index" $index) }}
+{{- if and $events (not $lane.stampNamespace) }}
+{{- $namespaces := list -}}
+{{- $seen := get $claimed $lane.id | default dict -}}
+{{- range $lane.namespaces -}}
+{{- if not (hasKey $seen .) -}}
+{{- $namespaces = append $namespaces . -}}
+{{- $_ := set $seen . true -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $claimed $lane.id $seen -}}
+{{- if $namespaces }}
+{{ include "lgtm-stack.gateway.kubernetes.events" (dict "lane" $lane "index" $index "namespaces" $namespaces) | indent 6 }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end -}}

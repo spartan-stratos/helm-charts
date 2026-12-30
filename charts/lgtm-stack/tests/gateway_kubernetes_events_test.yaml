@@ -1,0 +1,141 @@
+suite: Gateway Kubernetes events
+templates: [templates/applications.yaml, templates/gateway-config.yaml]
+set:
+  argocd.project: example
+  argocd.destination.name: example
+  cluster.name: example
+  tenantIsolation.enabled: true
+  mode: addon
+  addon: gatewayConfig
+  tenants:
+    - &tenant
+      id: example
+      namespaces: [example-prod]
+      port: 4320
+      htpasswdSecret: {name: example, key: htpasswd}
+tests:
+  - it: emits no events by default
+    template: templates/gateway-config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: loki.source.kubernetes_events
+  - it: omits the Application setting by default
+    template: templates/applications.yaml
+    set: {mode: applications}
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - notExists:
+          path: spec.sources[1].helm.valuesObject.gateway
+  - it: forwards the enabled Application setting
+    template: templates/applications.yaml
+    set: {mode: applications, gateway.kubernetesEvents.enabled: true}
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.gateway.kubernetesEvents.enabled
+          value: true
+  - it: isolates two tenants and preserves event identity without replica labels
+    template: templates/gateway-config.yaml
+    set:
+      gateway.kubernetesEvents.enabled: true
+      tenants:
+        - {<<: *tenant, logEnvironment: example-prod}
+        - {<<: *tenant, id: second, namespaces: [second], port: 4321}
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)loki.source.kubernetes_events "events_0" \{\s+namespaces = \["example-prod"\].*loki.write "events_0" \{\s+endpoint \{\s+url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"\s+tenant_id = "example"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)loki.source.kubernetes_events "events_1" \{\s+namespaces = \["second"\].*loki.write "events_1" \{\s+endpoint \{\s+url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"\s+tenant_id = "second"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'deployment_environment_name = "example-prod"'
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)loki.process "events_1".*deployment_environment_name'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'log_format = "json"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: '(?s)stage.drop \{\s+source = "event_type"\s+value = "Normal".*older_than = "30m"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'service_name = "kubernetes-events"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'values = \{ k8s_namespace_name = "", reason = "", kind = "", pod = "" \}'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'template = "\{\{ if eq .kind \\"Pod\\" \}\}\{\{ .event_name \}\}\{\{ end \}\}"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'values = \["job", "instance"\]'
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'stage.output|stage.timestamp|clustering|sys.env|constants.hostname|namespaces = \[\]'
+  - it: skips ECS and remote namespace lanes without claiming their namespaces
+    template: templates/gateway-config.yaml
+    set:
+      gateway.kubernetesEvents.enabled: true
+      tenants:
+        - id: example
+          namespaces: [example-prod]
+          receivers:
+            - name: example
+              mode: ecs
+              environment: prod
+              port: 4320
+              htpasswdSecret: {name: example, key: htpasswd}
+              ecs:
+                accountId: '111122223333'
+                clusterArn: arn:aws:ecs:us-west-2:111122223333:cluster/example
+                serviceNames: [example]
+            - {name: second, port: 4321, namespaces: [example-prod], stampNamespace: example-prod, htpasswdSecret: {name: example, key: htpasswd}}
+            - {name: example-prod, port: 4322, namespaces: [example-prod], htpasswdSecret: {name: example, key: htpasswd}}
+    asserts:
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'loki.source.kubernetes_events "events_[01]"'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'loki.source.kubernetes_events "events_2"'
+  - it: watches shared namespaces once and emits no empty source
+    template: templates/gateway-config.yaml
+    set:
+      gateway.kubernetesEvents.enabled: true
+      tenants:
+        - id: example
+          namespaces: [example-prod, second]
+          receivers:
+            - {name: example, port: 4320, namespaces: [example-prod], htpasswdSecret: {name: example, key: htpasswd}}
+            - {name: second, port: 4321, namespaces: [example-prod, second], htpasswdSecret: {name: example, key: htpasswd}}
+            - {name: example-prod, port: 4322, namespaces: [example-prod, second], htpasswdSecret: {name: example, key: htpasswd}}
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'loki.source.kubernetes_events "events_0" \{\s+namespaces = \["example-prod"\]'
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'loki.source.kubernetes_events "events_1" \{\s+namespaces = \["second"\]'
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'loki.source.kubernetes_events "events_2"|namespaces = \[\]'
+  - it: requires isolation
+    template: templates/gateway-config.yaml
+    set: {gateway.kubernetesEvents.enabled: true, tenantIsolation.enabled: false}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'gateway.kubernetesEvents.enabled requires tenantIsolation.enabled: true'
+  - it: rejects non booleans
+    template: templates/gateway-config.yaml
+    set: {gateway.kubernetesEvents.enabled: 'true'}
+    asserts:
+      - failedTemplate:
+          errorMessage: gateway.kubernetesEvents.enabled must be a boolean
