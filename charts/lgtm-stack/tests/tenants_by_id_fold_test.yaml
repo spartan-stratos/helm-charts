@@ -23,6 +23,172 @@ set:
           port: 4320
           htpasswdSecret: {name: example-auth, key: htpasswd}
 tests:
+  - it: creates a tenant with independent namespace lists
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    set:
+      tenantDefaults:
+        htpasswdSecretStore: {name: example-store, kind: ClusterSecretStore}
+        grafanaGroups: true
+      tenantsById:
+        additional:
+          create: true
+          namespaces: [additional-dev]
+          ruleNamespaces: [additional-rules]
+          logRules: {namespaced: false}
+          grafana:
+            linkNamespaces: [additional-links]
+          receivers:
+            dev: {namespaces: [additional-dev], port: 4321}
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[1]
+          value:
+            id: additional
+            namespaces: [additional-dev]
+            ruleNamespaces: [additional-rules]
+            logRules: {namespaced: false}
+            grafana:
+              linkNamespaces: [additional-links]
+              viewers: [additional-viewer]
+              editors: [additional-editor]
+            receivers:
+              - name: dev
+                namespaces: [additional-dev]
+                port: 4321
+                htpasswdSecret: {name: additional-dev-otlp, key: htpasswd}
+                htpasswdExternalSecret:
+                  secretStore: {name: example-store, kind: ClusterSecretStore}
+                  remoteKey: lgtm/tenants/additional-dev/otlp-basic-auth
+                  property: htpasswd
+  - it: appends created tenants in id order after listed tenants
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    set:
+      tenantDefaults:
+        htpasswdSecretStore: {name: example-store, kind: ClusterSecretStore}
+      tenantsById:
+        zulu:
+          create: true
+          namespaces: [zulu-dev]
+          receivers: {dev: {namespaces: [zulu-dev], port: 4322}}
+        alpha:
+          create: true
+          namespaces: [alpha-dev]
+          receivers: {dev: {namespaces: [alpha-dev], port: 4321}}
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].id
+          value: example
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[1].id
+          value: alpha
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[2].id
+          value: zulu
+  - it: creates a tenant with an empty tenants list
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    set:
+      tenants: []
+      tenantsById:
+        additional:
+          create: true
+          namespaces: [additional-dev]
+          receivers:
+            dev: {namespaces: [additional-dev], port: 4321, htpasswdSecret: {name: additional-auth, key: htpasswd}}
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants
+          value:
+            - id: additional
+              namespaces: [additional-dev]
+              receivers:
+                - name: dev
+                  namespaces: [additional-dev]
+                  port: 4321
+                  htpasswdSecret: {name: additional-auth, key: htpasswd}
+  - it: forwards only alerting for created tenants and drops emptied ids
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alertmanager-config
+    set:
+      alerting.slack.enabled: true
+      tenantDefaults:
+        htpasswdSecretStore: {name: example-store, kind: ClusterSecretStore}
+      tenantsById:
+        additional:
+          create: true
+          namespaces: [additional-dev]
+          ruleNamespaces: [additional-rules]
+          logRules: {namespaced: false}
+          grafana: {linkNamespaces: [additional-links]}
+          receivers: {dev: {namespaces: [additional-dev], port: 4321}}
+          alerting: &createdAlerting {channel: '#tenant-alerts', secretName: tenant-slack, secretKey: webhook-url}
+        other:
+          create: true
+          namespaces: [other-dev]
+          receivers: {dev: {namespaces: [other-dev], port: 4322}}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenantsById
+          value:
+            additional:
+              alerting: *createdAlerting
+  - it: rejects a created receiver value that sets name
+    set:
+      tenantsById:
+        additional:
+          create: true
+          receivers:
+            dev: {name: other, port: 4321}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantsById.additional.receivers.dev must not set name
+  - it: checks created namespaces for ownership by another tenant
+    set:
+      logRules.enabled: true
+      components.loki.values.loki.auth_enabled: true
+      tenantsById:
+        additional:
+          create: true
+          namespaces: [example-dev]
+          receivers:
+            dev: {port: 4321, htpasswdSecret: {name: additional-auth, key: htpasswd}}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenant additional namespace example-dev appears in another tenant
+  - it: rejects false create
+    set:
+      tenantsById:
+        additional: {create: false}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantsById.additional.create must be true when set
+  - it: rejects string create
+    set:
+      tenantsById:
+        additional: {create: "true"}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantsById.additional.create must be true when set
+  - it: rejects creation of a listed tenant
+    set:
+      tenantsById:
+        example: {create: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: "tenantsById.example has create: true but the tenant is already in tenants"
+  - it: rejects unsupported creation keys
+    set:
+      tenantsById:
+        additional: {create: true, unknown: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: unsupported key tenantsById.additional.unknown
   - it: appends namespaces and sorted receivers to the gateway config child
     documentSelector: &alloy
       path: metadata.name

@@ -75,7 +75,7 @@ tenants: []
 tenantDefaults: {}
 # Shared filters let new receivers inherit the policy for their environment name.
 receiverDefaults: {}
-# Extends listed tenants: {example: {namespaces: [example-qa], receivers: {qa: {namespaces: [example-qa], port: 4321}}}}
+# Extends listed tenants; create: true adds a new tenant: {example: {namespaces: [example-qa], receivers: {qa: {namespaces: [example-qa], port: 4321}}}}
 tenantsById: {}
 # Keep tenant logs and traces disabled until their backends enforce tenant authentication.
 tenantIsolation:

@@ -17,14 +17,31 @@
 {{- if and (hasKey $defaults "grafanaGroups") (not (kindIs "bool" $defaults.grafanaGroups)) -}}{{ fail "tenantDefaults.grafanaGroups must be a boolean" }}{{- end -}}
 {{- /* Folded before the defaults so added receivers derive the same credentials as listed ones. */ -}}
 {{- range $id, $extra := .Values.tenantsById -}}
-{{- if and (kindIs "map" $extra) (or (hasKey $extra "namespaces") (hasKey $extra "receivers")) -}}
+{{- if and (kindIs "map" $extra) (or (hasKey $extra "create") (hasKey $extra "namespaces") (hasKey $extra "receivers")) -}}
+{{- if hasKey $extra "create" -}}
+{{- if not (kindIs "bool" $extra.create) -}}{{ fail (printf "tenantsById.%s.create must be true when set" $id) }}{{- end -}}
+{{- if not $extra.create -}}{{ fail (printf "tenantsById.%s.create must be true when set" $id) }}{{- end -}}
+{{- end -}}
 {{- $tenant := dict -}}
 {{- range $candidate := $.Values.tenants -}}
 {{- if eq (toString $candidate.id) $id -}}{{- $tenant = $candidate -}}{{- end -}}
 {{- end -}}
+{{- if hasKey $extra "create" -}}
+{{- if $tenant -}}{{ fail (printf "tenantsById.%s has create: true but the tenant is already in tenants" $id) }}{{- end -}}
+{{- range $key, $_ := $extra -}}
+{{- if not (has $key (list "create" "namespaces" "ruleNamespaces" "logRules" "grafana" "receivers" "alerting")) -}}{{ fail (printf "unsupported key tenantsById.%s.%s" $id $key) }}{{- end -}}
+{{- end -}}
+{{- $tenant = dict "id" $id -}}
+{{- range $key := list "namespaces" "ruleNamespaces" "logRules" "grafana" -}}
+{{- if hasKey $extra $key -}}{{- $_ := set $tenant $key (deepCopy (get $extra $key)) -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $.Values "tenants" (append ($.Values.tenants | default list) $tenant) -}}
+{{- else -}}
 {{- if not $tenant -}}{{ fail (printf "tenantsById.%s is not a tenant id in tenants" $id) }}{{- end -}}
+{{- end -}}
 {{- if hasKey $extra "namespaces" -}}
 {{- if not (kindIs "slice" $extra.namespaces) -}}{{ fail (printf "tenantsById.%s.namespaces must be a list" $id) }}{{- end -}}
+{{- if not (hasKey $extra "create") -}}
 {{- $targets := list (list $tenant "namespaces") -}}
 {{- if hasKey $tenant "ruleNamespaces" -}}{{- $targets = append $targets (list $tenant "ruleNamespaces") -}}{{- end -}}
 {{- if and (kindIs "map" $tenant.grafana) (hasKey ($tenant.grafana | default dict) "linkNamespaces") -}}{{- $targets = append $targets (list $tenant.grafana "linkNamespaces") -}}{{- end -}}
@@ -33,6 +50,7 @@
 {{- $map := index $target 0 -}}
 {{- $key := index $target 1 -}}
 {{- if not (has $namespace (get $map $key | default list)) -}}{{- $_ := set $map $key (append (get $map $key | default list) $namespace) -}}{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
