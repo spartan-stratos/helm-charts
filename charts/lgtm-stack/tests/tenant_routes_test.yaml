@@ -169,6 +169,32 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'tenantsById.example.slackRoutes.dev namespace example-dev is already routed by legacy'
+  - it: rejects namespace claimed by two environments of one tenant
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          slackRoutes:
+            dev: {namespaces: [example-shared], channel: '#dev', bot: true, exclusive: true}
+            prod: {namespaces: [example-shared], channel: '#prod', bot: true, exclusive: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'tenantsById.example.slackRoutes.prod namespace example-shared is already routed by example-dev'
+  - it: rejects namespace claimed by two tenants
+    set:
+      tenants: [{id: alpha}, {id: zeta}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        alpha:
+          slackRoutes:
+            dev: {namespaces: [shared-app], channel: '#alpha', bot: true, exclusive: true}
+        zeta:
+          slackRoutes:
+            prod: {namespaces: [shared-app], channel: '#zeta', bot: true, exclusive: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'tenantsById.zeta.slackRoutes.prod namespace shared-app is already routed by alpha-dev'
   - it: groups the root route by tenant namespace too
     asserts:
       - equal:

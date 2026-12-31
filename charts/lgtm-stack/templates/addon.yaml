@@ -182,6 +182,7 @@ data:
 {{- range $entry.namespaces }}
 {{- if kindIs "string" . }}
 {{- if hasKey $listNamespaces . }}{{ fail (printf "%s namespace %s is already routed by %s" $path . (get $listNamespaces .)) }}{{ end }}
+{{- $_ := set $listNamespaces . (printf "%s-%s" $id $env) }}
 {{- end }}
 {{- end }}
 {{- end }}
