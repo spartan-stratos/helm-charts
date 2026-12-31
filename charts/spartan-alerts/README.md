@@ -22,6 +22,8 @@ helm install alerts ./charts/spartan-alerts -n notifications --create-namespace 
 
 All objects use the release namespace. Without external secret synchronization, create the webhook Secret there before sending alerts.
 
+Use `slack.enabled: false` only when a central route already delivers this namespace; otherwise its alerts have no route of their own. `alerting.tierRoutes` and `slack.channel` have no effect then. A webhook Secret synchronized by this chart is removed.
+
 ## New tenant
 
 Keep alert values in the workload repository. The platform supplies the service identity,
@@ -161,9 +163,10 @@ tenant-visible series and a sanctioned alert's actual delivery to the intended c
 | `routeMatchers` | `[]` | Additional `{name, value, matchType}` matchers appended to both routes. `matchType` is optional and omitted when empty. |
 | `slack` | `{secretName: alert-slack, channel: ""}` | Webhook and channel settings. |
 | `slack.secretName` | `alert-slack` | Webhook Secret name; also names the optional ExternalSecret and SecretStore. |
+| `slack.enabled` | `true` | Enable this namespace's Slack route and webhook secret synchronization. |
 | `slack.channel` | `""` | Channel name; a leading `#` is optional. Empty omits the channel override. |
 | `externalSecrets` | `{enabled: false, secretArn: "", region: "", serviceAccount: alert-secrets, roleArn: ""}` | Optional webhook secret synchronization settings. |
-| `externalSecrets.enabled` | `false` | Create an ExternalSecret, SecretStore, and ServiceAccount. |
+| `externalSecrets.enabled` | `false` | Create an ExternalSecret, SecretStore, and ServiceAccount; requires `slack.enabled`. |
 | `externalSecrets.secretArn` | `""` | Secrets Manager secret ARN containing the webhook URL; required when enabled. |
 | `externalSecrets.region` | `""` | Secrets Manager region; required when enabled. |
 | `externalSecrets.serviceAccount` | `alert-secrets` | ServiceAccount used by the SecretStore for JWT authentication. |

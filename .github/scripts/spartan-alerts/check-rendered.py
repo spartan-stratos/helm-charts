@@ -78,6 +78,8 @@ def check(docs, namespace, services):
                     if rule.get('alert') and (rule.get('labels') or {}).get('namespace') != namespace:
                         errors.append(f'rule {identity}: needs a static namespace={namespace} label')
         if kind == 'AlertmanagerConfig':
+            if 'route' not in spec and 'receivers' not in spec:
+                continue
             matchers = (spec.get('route') or {}).get('matchers', [])
             if not any(m.get('matchType', '=') == '=' and
                        ((m.get('name') == 'namespace' and m.get('value') == namespace) or
@@ -107,6 +109,25 @@ metadata: {name: loki-good, namespace: test, labels: {loki_rule: "1"}}
 data: {"good.yaml": "groups: []"}
 '''
     assert not check(yaml.safe_load_all(good), 'test', ['app', 'worker'])
+    good_inhibition = '''
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata: {name: inhibition, namespace: test}
+spec:
+  inhibitRules:
+  - sourceMatch: [{name: severity, value: critical}]
+    targetMatch: [{name: severity, value: warning}]
+    equal: [namespace, catalogue_id]
+'''
+    assert not check(yaml.safe_load_all(good_inhibition), 'test', ['app'])
+    bad_receivers = '''
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata: {name: receivers, namespace: test}
+spec: {receivers: [{name: slack}]}
+'''
+    assert any('route lacks' in error for error in
+               check(yaml.safe_load_all(bad_receivers), 'test', ['app']))
     for expr, expected in [('up == 0', 'up'),
                            ('a{namespace="test"} / b{job="x"}', 'b{job="x"}'),
                            ('a{service="app"} > on(job) group_left b', 'b'),
