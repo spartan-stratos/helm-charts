@@ -148,15 +148,9 @@ data:
 {{- $sharedReceiver := regexFind "(?s)    - name: slack\\n.*" $m | trimSuffix "    __SLACK_UNROUTED_RECEIVER__\n" }}
 {{- $tenantRoutes := $.Values.alerting.slack.tenantRoutes | default list }}
 {{- $listTenantIds := dict }}
-{{- $listNamespaces := dict }}
+{{- $routedNamespaces := dict }}
 {{- range $tenantRoutes }}
 {{- with (.matchers | default dict).tenant }}{{- $_ := set $listTenantIds (toString .) true }}{{- end }}
-{{- if kindIs "slice" .namespaces }}
-{{- $name := .name }}
-{{- range .namespaces }}
-{{- if kindIs "string" . }}{{- $_ := set $listNamespaces . $name }}{{- end }}
-{{- end }}
-{{- end }}
 {{- end }}
 {{- range $id, $tenant := $.Values.tenantsById }}
 {{- if hasKey $tenant "alerting" }}
@@ -170,6 +164,14 @@ data:
 {{- $tenantRoutes = append $tenantRoutes $alerting }}
 {{- end }}
 {{- end }}
+{{- range $tenantRoutes }}
+{{- if kindIs "slice" .namespaces }}
+{{- $name := .name }}
+{{- range .namespaces }}
+{{- if kindIs "string" . }}{{- $_ := set $routedNamespaces . $name }}{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- range $id, $tenant := $.Values.tenantsById }}
 {{- if hasKey $tenant "slackRoutes" }}
 {{- if not (kindIs "map" $tenant.slackRoutes) }}{{ fail (printf "tenantsById.%s.slackRoutes must be a map" $id) }}{{ end }}
@@ -181,8 +183,8 @@ data:
 {{- if kindIs "slice" $entry.namespaces }}
 {{- range $entry.namespaces }}
 {{- if kindIs "string" . }}
-{{- if hasKey $listNamespaces . }}{{ fail (printf "%s namespace %s is already routed by %s" $path . (get $listNamespaces .)) }}{{ end }}
-{{- $_ := set $listNamespaces . (printf "%s-%s" $id $env) }}
+{{- if hasKey $routedNamespaces . }}{{ fail (printf "%s namespace %s is already routed by %s" $path . (get $routedNamespaces .)) }}{{ end }}
+{{- $_ := set $routedNamespaces . (printf "%s-%s" $id $env) }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -85,7 +85,7 @@ Use `tenantsById.<id>.slackRoutes.<env>` for multiple environment routes without
 Each entry requires `namespaces` and the usual channel and credentials; its name is `<id>-<env>`.
 Routes render after list and map `alerting` routes, sorted by tenant id and environment.
 Rendering fails for a non-map, an entry setting `name`, missing `namespaces`, invalid route
-fields, duplicate route names, or a namespace already routed by a list route or another `slackRoutes` entry. The tenant
+fields, duplicate route names, or a namespace already routed by any other route. The tenant
 must be listed in `tenants` or use `create: true`.
 
 ```yaml
