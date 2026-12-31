@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.63.0 (2026-12-31)
+
+### Features
+
+* `tenantsById.<id>.slackRoutes.<env>` adds namespace Slack routes per tenant and environment from merged maps.
+
 ## 0.62.0 (2026-12-31)
 
 ### Features
