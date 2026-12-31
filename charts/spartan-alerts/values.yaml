@@ -15,6 +15,7 @@ routeMatchers: []
 alerting:
   tierRoutes: {}
 slack:
+  enabled: true
   secretName: alert-slack
   channel: ""
 externalSecrets:

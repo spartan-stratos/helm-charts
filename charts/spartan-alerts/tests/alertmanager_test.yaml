@@ -6,6 +6,89 @@ release:
 set:
   grafanaOrgId: 2
 tests:
+  - it: "should keep only catalogue inhibition without Slack"
+    set:
+      slack.enabled: false
+      catalogue.enabled: true
+      catalogue.container: app
+      catalogue.podRegex: app-.*
+      grafanaOrgId: null
+      grafanaPlatformLogsOrgId: invalid
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: apiVersion
+          value: monitoring.coreos.com/v1alpha1
+      - isKind:
+          of: AlertmanagerConfig
+      - equal:
+          path: metadata.name
+          value: service-namespace
+      - equal:
+          path: metadata.namespace
+          value: alerts-test
+      - equal:
+          path: spec.inhibitRules
+          value:
+            - sourceMatch:
+                - name: severity
+                  value: critical
+                - name: catalogue_id
+                  matchType: "=~"
+                  value: ".+"
+              targetMatch:
+                - name: severity
+                  value: warning
+              equal: [namespace, catalogue_id, pod, dimension_DBInstanceIdentifier, dimension_CacheClusterId]
+      - notExists:
+          path: spec.route
+      - notExists:
+          path: spec.receivers
+  - it: "should keep suffix and workload inhibition without Slack"
+    set:
+      slack.enabled: false
+      nameSuffix: dev
+      catalogue.enabled: true
+      catalogue.workloads[0].name: alpha
+      catalogue.workloads[0].container: api
+      catalogue.workloads[0].podRegex: api-.+
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: service-namespace-dev
+      - equal:
+          path: spec.inhibitRules[0].equal
+          value: [namespace, catalogue_id, workload, pod, dimension_DBInstanceIdentifier, dimension_CacheClusterId]
+      - notExists:
+          path: spec.route
+      - notExists:
+          path: spec.receivers
+  - it: "should omit routing without Slack or catalogue"
+    set:
+      slack.enabled: false
+      catalogue.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: "should omit routing without Slack or inhibition"
+    set:
+      slack.enabled: false
+      catalogue.enabled: true
+      catalogue.inhibit: false
+      catalogue.container: app
+      catalogue.podRegex: app-.*
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: "should reject a string Slack toggle"
+    set:
+      slack.enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorMessage: slack.enabled must be a boolean
   - it: "should reject an empty Grafana organization"
     set:
       grafanaOrgId: ""

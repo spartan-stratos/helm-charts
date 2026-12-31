@@ -2,6 +2,12 @@
 
 All notable changes to this chart will be documented in this file.
 
+## 0.21.0 (2026-12-31)
+
+### Features
+
+* Set `slack.enabled: false` to use central alert delivery while retaining catalogue inhibition and omitting webhook secret synchronization.
+
 ## 0.20.3 (2026-12-31)
 
 ### Bug Fixes
