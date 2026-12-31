@@ -23,6 +23,45 @@ set:
           port: 4320
           htpasswdSecret: {name: example-auth, key: htpasswd}
 tests:
+  - it: preserves environment routes for created and listed tenants in the Slack child
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alertmanager-config
+    set:
+      alerting.slack.enabled: true
+      tenantsById:
+        additional:
+          create: true
+          slackRoutes:
+            dev: &additionalRoute {namespaces: [additional-dev], channel: '#dev', bot: true}
+          namespaces: [additional-dev]
+          receivers:
+            dev: {namespaces: [additional-dev], port: 4322, htpasswdSecret: {name: additional-auth, key: htpasswd}}
+        example:
+          namespaces: [example-prod]
+          receivers:
+            prod: {namespaces: [example-prod], port: 4321, htpasswdSecret: {name: example-auth, key: htpasswd}}
+          slackRoutes:
+            prod: &exampleRoute {namespaces: [example-prod], channel: '#prod', bot: true}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenantsById
+          value:
+            additional:
+              slackRoutes:
+                dev: *additionalRoute
+            example:
+              slackRoutes:
+                prod: *exampleRoute
+  - it: rejects environment routes for an unknown tenant
+    set:
+      tenantsById:
+        unknown:
+          slackRoutes:
+            dev: {namespaces: [unknown-dev], channel: '#dev', bot: true}
+    asserts:
+      - failedTemplate:
+          errorMessage: tenantsById.unknown is not a tenant id in tenants
   - it: creates a tenant with independent namespace lists
     documentSelector:
       path: metadata.name

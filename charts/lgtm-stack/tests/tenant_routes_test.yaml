@@ -6,6 +6,169 @@ set:
   addon: alertmanagerConfig
   cluster.name: example-cluster
 tests:
+  - it: renders dev and prod namespace bot routes
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          slackRoutes:
+            prod: {namespaces: [example-prod], channel: '#prod', bot: true, exclusive: true}
+            dev: {namespaces: [example-dev], channel: '#dev', bot: true, exclusive: true}
+    asserts:
+      - equal:
+          path: spec.route.routes[0]
+          value:
+            receiver: slack-tenant-example-dev
+            continue: false
+            matchers:
+              - {name: severity, matchType: '=~', value: 'warning|critical'}
+              - {name: namespace, matchType: '=~', value: example-dev}
+      - equal:
+          path: spec.receivers[1].name
+          value: slack-tenant-example-dev
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].channel
+          value: '#dev'
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].apiURL
+          value: {name: slack-bot, key: api-url}
+      - equal:
+          path: spec.receivers[1].slackConfigs[0].httpConfig.authorization
+          value:
+            type: Bearer
+            credentials: {name: slack-bot, key: token}
+      - equal:
+          path: spec.route.routes[1]
+          value:
+            receiver: slack-tenant-example-prod
+            continue: false
+            matchers:
+              - {name: severity, matchType: '=~', value: 'warning|critical'}
+              - {name: namespace, matchType: '=~', value: example-prod}
+      - equal:
+          path: spec.receivers[2].name
+          value: slack-tenant-example-prod
+      - equal:
+          path: spec.receivers[2].slackConfigs[0].channel
+          value: '#prod'
+      - equal:
+          path: spec.receivers[2].slackConfigs[0].apiURL
+          value: {name: slack-bot, key: api-url}
+      - equal:
+          path: spec.receivers[2].slackConfigs[0].httpConfig.authorization
+          value:
+            type: Bearer
+            credentials: {name: slack-bot, key: token}
+  - it: orders list then alerting then environment routes by id and environment
+    set:
+      tenants: [{id: alpha}, {id: zeta}]
+      alerting.slack.bot.secretName: slack-bot
+      alerting.slack.tenantRoutes:
+        - {name: legacy, matchers: {tenant: legacy}, channel: '#legacy', bot: true}
+      tenantsById:
+        zeta:
+          slackRoutes:
+            prod: {namespaces: [zeta-prod], channel: '#prod', bot: true}
+            dev: {namespaces: [zeta-dev], channel: '#dev', bot: true}
+        alpha:
+          alerting: {channel: '#alpha', bot: true}
+          slackRoutes:
+            prod: {namespaces: [alpha-prod], channel: '#prod', bot: true}
+            dev: {namespaces: [alpha-dev], channel: '#dev', bot: true}
+    asserts:
+      - equal:
+          path: spec.route.routes[0].receiver
+          value: slack-tenant-legacy
+      - equal:
+          path: spec.route.routes[1].receiver
+          value: slack-tenant-alpha
+      - equal:
+          path: spec.route.routes[2].receiver
+          value: slack-tenant-alpha-dev
+      - equal:
+          path: spec.route.routes[3].receiver
+          value: slack-tenant-alpha-prod
+      - equal:
+          path: spec.route.routes[4].receiver
+          value: slack-tenant-zeta-dev
+      - equal:
+          path: spec.route.routes[5].receiver
+          value: slack-tenant-zeta-prod
+  - it: rejects non-map routes
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          slackRoutes: []
+    asserts:
+      - failedTemplate:
+          errorMessage: 'tenantsById.example.slackRoutes must be a map'
+  - it: rejects non-map environment
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          slackRoutes: {dev: invalid}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'tenantsById.example.slackRoutes.dev must be a map'
+  - it: rejects explicit environment name
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          slackRoutes: {dev: {name: custom, namespaces: [example-dev]}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'tenantsById.example.slackRoutes.dev must not set name'
+  - it: rejects missing environment namespaces
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          slackRoutes: {dev: {channel: '#dev', bot: true}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'tenantsById.example.slackRoutes.dev requires namespaces'
+  - it: rejects missing environment channel
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      tenantsById:
+        example:
+          slackRoutes: {dev: {namespaces: [example-dev], bot: true}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes entry requires channel'
+  - it: rejects duplicate environment name
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      alerting.slack.tenantRoutes:
+        - {name: example-dev, matchers: {tenant: legacy}, channel: '#legacy', bot: true}
+      tenantsById:
+        example:
+          slackRoutes: {dev: {namespaces: [example-dev], channel: '#dev', bot: true}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'alerting.slack.tenantRoutes duplicate name "example-dev"'
+  - it: rejects namespace claimed by a list route
+    set:
+      tenants: [{id: example}]
+      alerting.slack.bot.secretName: slack-bot
+      alerting.slack.tenantRoutes:
+        - {name: legacy, namespaces: [example-dev], channel: '#legacy', bot: true}
+      tenantsById:
+        example:
+          slackRoutes: {dev: {namespaces: [example-dev], channel: '#dev', bot: true}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'tenantsById.example.slackRoutes.dev namespace example-dev is already routed by legacy'
   - it: groups the root route by tenant namespace too
     asserts:
       - equal:

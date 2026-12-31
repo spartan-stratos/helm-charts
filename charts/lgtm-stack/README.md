@@ -68,7 +68,7 @@ Alternatively, set `tenantsById.<id>.alerting` with `channel`, `secretName`, `se
 and optional `name` and `matchers`. The map key supplies the exact `tenant` matcher;
 `name` defaults to that key. List routes render first, followed by map routes sorted
 by tenant id. A tenant routed in both sources, or a map alerting entry without a
-channel, fails rendering. Slack routing reads only `alerting`; see below for the keys
+channel, fails rendering. Slack routing reads `alerting` and `slackRoutes`; see below for the keys
 that extend `tenants`. An empty or absent `tenantsById` preserves existing route output.
 
 ```yaml
@@ -79,6 +79,21 @@ tenantsById:
       secretName: tenant-slack
       secretKey: webhook-url
       matchers: { env: prod }
+```
+
+Use `tenantsById.<id>.slackRoutes.<env>` for multiple environment routes without replacing a list.
+Each entry requires `namespaces` and the usual channel and credentials; its name is `<id>-<env>`.
+Routes render after list and map `alerting` routes, sorted by tenant id and environment.
+Rendering fails for a non-map, an entry setting `name`, missing `namespaces`, invalid route
+fields, duplicate route names, or a namespace already routed by a list route. The tenant
+must be listed in `tenants` or use `create: true`.
+
+```yaml
+tenantsById:
+  example:
+    slackRoutes:
+      dev: { namespaces: [example-dev], channel: '#dev-alerts', bot: true, exclusive: true }
+      prod: { namespaces: [example-prod], channel: '#prod-alerts', bot: true, exclusive: true }
 ```
 
 ```yaml
@@ -194,8 +209,8 @@ Rendering fails for an id not in `tenants` unless `create: true` is set, a wrong
 name the tenant already has.
 
 Set `create: true` to append a new tenant before tenant defaults. Allowed keys are
-`create`, `namespaces`, `ruleNamespaces`, `logRules`, `grafana`, `receivers` and
-`alerting`. Namespace lists are copied as written without extending other lists.
+`create`, `namespaces`, `ruleNamespaces`, `logRules`, `grafana`, `receivers`,
+`alerting` and `slackRoutes`. Namespace lists are copied as written without extending other lists.
 Rendering fails if `create` is anything other than boolean `true`, or if the id
 is already listed in `tenants`.
 
