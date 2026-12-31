@@ -236,6 +236,10 @@ spec:
         {{- $passthrough := dict }}
         {{- range $id, $extra := . }}
         {{- $emptied := false }}
+        {{- if and (kindIs "map" $extra) (hasKey $extra "create") }}
+        {{- $extra = omit $extra "create" "ruleNamespaces" "logRules" "grafana" "receivers" "namespaces" }}
+        {{- $emptied = empty $extra }}
+        {{- end }}
         {{- if and (kindIs "map" $extra) (or (hasKey $extra "receivers") (hasKey $extra "namespaces")) }}
         {{- $extra = omit $extra "receivers" "namespaces" }}
         {{- $emptied = empty $extra }}

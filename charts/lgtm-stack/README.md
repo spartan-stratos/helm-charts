@@ -190,8 +190,23 @@ tenantsById:
 `grafana.linkNamespaces` where the tenant already sets those keys. Each `receivers`
 key is the receiver name; the value takes the same keys as a list receiver except
 `name`. Receivers are appended in name order before tenant defaults and validation.
-Rendering fails for an id not in `tenants`, a wrong type, a `name` key or a receiver
+Rendering fails for an id not in `tenants` unless `create: true` is set, a wrong type, a `name` key or a receiver
 name the tenant already has.
+
+Set `create: true` to append a new tenant before tenant defaults. Allowed keys are
+`create`, `namespaces`, `ruleNamespaces`, `logRules`, `grafana`, `receivers` and
+`alerting`. Namespace lists are copied as written without extending other lists.
+Rendering fails if `create` is anything other than boolean `true`, or if the id
+is already listed in `tenants`.
+
+```yaml
+tenantsById:
+  additional:
+    create: true
+    namespaces: [additional-dev]
+    receivers:
+      dev: {namespaces: [additional-dev], port: 4321}
+```
 
 ## Tenant defaults
 

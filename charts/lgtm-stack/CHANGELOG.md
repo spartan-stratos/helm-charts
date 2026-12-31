@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.62.0 (2026-12-31)
+
+### Features
+
+* `tenantsById` supports `create: true` to add tenants from merged values files.
+
 ## 0.61.1 (2026-12-31)
 
 ### Bug Fixes
