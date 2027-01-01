@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.64.0 (2027-01-01)
+
+### Features
+
+* `removedTenants` lists tenant ids whose Grafana organization the tenant-orgs job deletes, with its dashboards, datasources and memberships. The default `[]` preserves existing output.
+
 ## 0.63.0 (2026-12-31)
 
 ### Features
