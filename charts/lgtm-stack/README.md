@@ -224,6 +224,7 @@ tenantsById:
 ```
 
 To retire a tenant, drop it from `tenants` and `tenantsById` and add its id to `removedTenants`; the tenant-orgs job then permanently deletes the Grafana organization of that name (the job renders only while at least one tenant remains and Grafana is enabled).
+To retire an environment without editing tenant declarations, add `{id: example, env: dev}` to `retiredLanes`; `env` is the receiver name, and retiring every receiver also removes the tenant so `removedTenants` may name it.
 
 ## Tenant defaults
 

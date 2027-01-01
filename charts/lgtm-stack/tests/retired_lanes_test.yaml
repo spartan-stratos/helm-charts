@@ -1,0 +1,327 @@
+suite: Retire receiver lanes before forwarding tenant values
+templates:
+  - templates/applications.yaml
+  - templates/tenant-rules.yaml
+  - templates/log-rules.yaml
+set:
+  argocd.project: example
+  argocd.destination.name: example-cluster
+  cluster.name: example-cluster
+  grafana.sso.provider: keycloak
+  grafana.sso.keycloak.url: https://sso.example.com
+  grafana.sso.keycloak.realm: example
+  tenantIsolation.enabled: true
+  tenants:
+    - &tenant
+      id: example
+      namespaces: [example-dev, example-prod]
+      ruleNamespaces: [example-dev, example-prod]
+      grafana:
+        linkNamespaces: [example-dev, example-prod]
+        viewers: [example-viewer]
+      receivers:
+        - &dev
+          name: dev
+          namespaces: [example-dev]
+          port: 4320
+          htpasswdSecret: {name: example-auth, key: htpasswd}
+        - &prod
+          name: prod
+          namespaces: [example-prod]
+          port: 4321
+          htpasswdSecret: {name: example-auth, key: htpasswd}
+    - &other
+      id: additional
+      namespaces: [additional-prod]
+      grafana: {viewers: [additional-viewer]}
+      receivers:
+        - name: prod
+          namespaces: [additional-prod]
+          port: 4322
+          htpasswdSecret: {name: additional-auth, key: htpasswd}
+tests:
+  - it: removes only the separate dev namespace and receiver
+    documentSelector: &gateway
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    set:
+      retiredLanes: [{id: example, env: dev}]
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants
+          value:
+            - id: example
+              namespaces: [example-prod]
+              ruleNamespaces: [example-prod]
+              grafana: {linkNamespaces: [example-prod], viewers: [example-viewer]}
+              receivers: [*prod]
+            - *other
+      - notExists:
+          path: spec.sources[1].helm.valuesObject.retiredLanes
+  - it: preserves prod when dev sends its namespace but stamps another
+    documentSelector: *gateway
+    set:
+      retiredLanes: [{id: example, env: dev}]
+      tenants:
+        - <<: *tenant
+          receivers:
+            - <<: *dev
+              namespaces: [example-prod]
+              stampNamespace: example-dev
+            - *prod
+        - *other
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants
+          value:
+            - id: example
+              namespaces: [example-prod]
+              ruleNamespaces: [example-prod]
+              grafana: {linkNamespaces: [example-prod], viewers: [example-viewer]}
+              receivers: [*prod]
+            - *other
+  - it: keeps the shared sent namespace but restricts log rules to surviving storage
+    documentSelector:
+      path: metadata.name
+      value: lgtm-log-rules
+    set:
+      logRules.enabled: true
+      components.loki.values.loki.auth_enabled: true
+      retiredLanes: [{id: example, env: prod}]
+      tenants:
+        - <<: *tenant
+          ruleNamespaces: [example-prod]
+          receivers:
+            - &stampedDev
+              <<: *dev
+              namespaces: [example-prod]
+              stampNamespace: example-dev
+            - *prod
+        - *other
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants
+          value:
+            - id: example
+              namespaces: [example-dev, example-prod]
+              ruleNamespaces: [example-dev]
+              grafana: {linkNamespaces: [example-dev], viewers: [example-viewer]}
+              receivers: [*stampedDev]
+            - *other
+  - it: sets absent rule namespaces to surviving storage
+    documentSelector: *gateway
+    set:
+      retiredLanes: [{id: example, env: prod}]
+      tenants:
+        - id: example
+          namespaces: [example-dev, example-prod]
+          receivers: [*stampedDev, *prod]
+        - *other
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].ruleNamespaces
+          value: [example-dev]
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[1]
+          value: *other
+  - it: removes a whole tenant from all applications and permits organization removal
+    set:
+      retiredLanes: [{id: example, env: dev}, {id: example, env: prod}]
+      removedTenants: [example]
+      alerting.slack.enabled: true
+      logRules.enabled: true
+      components.loki.values.loki.auth_enabled: true
+      tenantsById:
+        example:
+          alerting: {channel: '#example'}
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.tenants[?(@.id == 'example')]
+      - notExists:
+          path: spec.sources[1].helm.valuesObject.tenants[?(@.id == 'example')]
+      - notEqual:
+          path: metadata.name
+          value: lgtm-prom-label-proxy-example
+      - notExists:
+          path: spec.source.helm.valuesObject.tenantsById.example
+      - notExists:
+          path: spec.source.helm.valuesObject.retiredLanes
+  - it: keeps the other tenant in the organization child
+    documentSelector:
+      path: metadata.name
+      value: lgtm-grafana-tenant-orgs
+    set:
+      retiredLanes: [{id: example, env: dev}, {id: example, env: prod}]
+      removedTenants: [example]
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants
+          value: [*other]
+      - equal:
+          path: spec.source.helm.valuesObject.removedTenants
+          value: [example]
+  - it: retires folded receivers for created and extended tenants
+    documentSelector: *gateway
+    set:
+      retiredLanes: [{id: example, env: qa}, {id: created, env: dev}]
+      tenantsById:
+        example:
+          namespaces: [example-qa]
+          receivers:
+            qa: {namespaces: [example-qa], port: 4323, htpasswdSecret: {name: example-auth, key: htpasswd}}
+        created:
+          create: true
+          namespaces: [created-dev, created-prod]
+          receivers:
+            dev: {namespaces: [created-dev], port: 4324, htpasswdSecret: {name: created-auth, key: htpasswd}}
+            prod: {namespaces: [created-prod], port: 4325, htpasswdSecret: {name: created-auth, key: htpasswd}}
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0]
+          value: *tenant
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[1]
+          value: *other
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[2].namespaces
+          value: [created-prod]
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[2].receivers
+          value: [{name: prod, namespaces: [created-prod], port: 4325, htpasswdSecret: {name: created-auth, key: htpasswd}}]
+  - it: filters both Slack forms and preserves tenant matchers for surviving tenants
+    documentSelector: &slack
+      path: metadata.name
+      value: lgtm-alertmanager-config
+    set:
+      alerting.slack.enabled: true
+      retiredLanes: [{id: example, env: dev}]
+      tenantsById:
+        example:
+          slackRoutes:
+            dev: {namespaces: [example-dev], channel: '#dev'}
+            prod: &prodRoute {namespaces: [example-prod], channel: '#prod'}
+      alerting.slack.tenantRoutes:
+        - {name: dev, namespaces: [example-dev], channel: '#dev'}
+        - {name: shared, namespaces: [example-dev, additional-prod], channel: '#shared'}
+        - {name: tenant, matchers: {tenant: example}, channel: '#tenant'}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenantsById.example.slackRoutes
+          value: {prod: *prodRoute}
+      - equal:
+          path: spec.source.helm.valuesObject.alerting.slack.tenantRoutes
+          value:
+            - {name: shared, namespaces: [additional-prod], channel: '#shared'}
+            - {name: tenant, matchers: {tenant: example}, channel: '#tenant'}
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[1]
+          value: *other
+  - it: removes tenant matcher routes only for wholly removed tenants
+    documentSelector: *slack
+    set:
+      alerting.slack.enabled: true
+      retiredLanes: [{id: example, env: dev}, {id: example, env: prod}]
+      alerting.slack.tenantRoutes:
+        - {name: tenant, matchers: {tenant: example}, channel: '#tenant'}
+        - &otherRoute {name: other, matchers: {tenant: additional}, channel: '#other'}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.alerting.slack.tenantRoutes
+          value: [*otherRoute]
+      - equal:
+          path: spec.source.helm.valuesObject.tenants
+          value: [*other]
+  - it: ignores unknown ids and environments
+    documentSelector: *gateway
+    set:
+      retiredLanes: [{id: unknown, env: dev}, {id: example, env: unknown}]
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants
+          value: [*tenant, *other]
+  - it: rejects a non-list
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: invalid}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes must be a list}
+  - it: rejects a non-map entry
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [invalid]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes entries must be maps with exactly id and env}
+  - it: rejects missing keys
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [{id: example}]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes entries must be maps with exactly id and env}
+  - it: rejects extra keys
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [{id: example, env: dev, extra: true}]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes entries must be maps with exactly id and env}
+  - it: rejects a non-string id
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [{id: 1, env: dev}]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes id must be a DNS-1123 label string}
+  - it: rejects a non-label id
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [{id: Invalid, env: dev}]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes id must be a DNS-1123 label string}
+  - it: rejects a non-string environment
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [{id: example, env: true}]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes env must be a DNS-1123 label string}
+  - it: rejects a non-label environment
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [{id: example, env: bad_env}]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes env must be a DNS-1123 label string}
+  - it: rejects duplicate lanes
+    templates: [templates/applications.yaml]
+    set: {retiredLanes: [{id: example, env: dev}, {id: example, env: dev}]}
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes lists example/dev more than once}
+  - it: rejects a retired tenant without a receivers list
+    templates: [templates/applications.yaml]
+    set:
+      retiredLanes: [{id: example, env: dev}]
+      tenants: [{id: example, namespaces: [example-dev]}, *other]
+    asserts:
+      - failedTemplate: {errorMessage: retiredLanes tenant example requires a receivers list}
+  - it: excludes retired storage from alert rules with the forwarded shared input shape
+    templates: [templates/tenant-rules.yaml]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-tenant-rulers
+      matchMany: true
+    set:
+      mode: addon
+      addon: tenantRules
+      tenants:
+        - id: example
+          namespaces: [example-dev, example-prod]
+          ruleNamespaces: [example-dev]
+          receivers: [*stampedDev]
+        - *other
+    asserts:
+      - notExists:
+          path: spec.groups[*].rules[?(@.labels.tenant_namespace == 'example-prod')]
+  - it: excludes retired storage from log rule permissions with the forwarded shared input shape
+    templates: [templates/log-rules.yaml]
+    set:
+      mode: addon
+      addon: logRules
+      logRules.enabled: true
+      tenants:
+        - id: example
+          namespaces: [example-dev, example-prod]
+          ruleNamespaces: [example-dev]
+          receivers: [*stampedDev]
+        - *other
+    asserts:
+      - notEqual:
+          path: metadata.namespace
+          value: example-prod
