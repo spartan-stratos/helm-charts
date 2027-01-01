@@ -142,7 +142,7 @@
 {{- if $receiver.stampNamespace -}}{{- $storage = list $receiver.stampNamespace -}}{{- end -}}
 {{- if hasKey $envs $receiver.name -}}
 {{- $matched = true -}}
-{{- $gone = concat $gone $storage -}}
+{{- $gone = concat $gone $storage $namespaces -}}
 {{- with (get $.Values.tenantsById $tenant.id) -}}
 {{- if kindIs "map" .slackRoutes -}}{{- $_ := unset .slackRoutes $receiver.name -}}{{- end -}}
 {{- if kindIs "map" .receivers -}}{{- $_ := unset .receivers $receiver.name -}}{{- end -}}
@@ -175,7 +175,11 @@
 {{- $_ := set $map $key $filtered -}}
 {{- end -}}
 {{- end -}}
-{{- if empty $tenant.ruleNamespaces -}}{{- $_ := set $tenant "ruleNamespaces" (uniq $stored) -}}{{- end -}}
+{{- if $stored -}}
+{{- $_ := set $tenant "ruleNamespaces" (uniq $stored) -}}
+{{- else if empty $tenant.ruleNamespaces -}}
+{{- $_ := unset $tenant "ruleNamespaces" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -40,6 +40,60 @@ set:
           port: 4322
           htpasswdSecret: {name: additional-auth, key: htpasswd}
 tests:
+  - it: removes retired sent and stored namespaces from all telemetry children
+    templates: [templates/applications.yaml]
+    set:
+      logRules.enabled: true
+      components.loki.values.loki.auth_enabled: true
+      retiredLanes: [{id: example, env: dev}]
+      tenants:
+        - <<: *tenant
+          namespaces: [example-app, example-app-dev, example-app-prod]
+          ruleNamespaces: [example-app, example-app-dev, example-app-prod]
+          grafana: {linkNamespaces: [example-app, example-app-dev, example-app-prod]}
+          receivers:
+            - <<: *dev
+              namespaces: [example-app]
+              stampNamespace: example-app-dev
+            - <<: *prod
+              namespaces: [example-app-prod]
+    asserts:
+      - equal:
+          path: spec.sources[1].helm.valuesObject.tenants[0].namespaces
+          value: [example-app-prod]
+        documentSelector: {path: metadata.name, value: lgtm-alloy-gateway}
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].namespaces
+          value: [example-app-prod]
+        documentSelector: {path: metadata.name, value: lgtm-tenant-rules}
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].namespaces
+          value: [example-app-prod]
+        documentSelector: {path: metadata.name, value: lgtm-log-rules}
+  - it: unsets empty rule namespaces when surviving receivers have none
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alloy-gateway
+    set:
+      retiredLanes: [{id: example, env: dev}]
+      tenants:
+        - <<: *tenant
+          namespaces: [example-dev]
+          ruleNamespaces: [example-dev]
+          receivers:
+            - *dev
+            - name: prod
+              mode: ecs
+              environment: prod
+              port: 4321
+              htpasswdSecret: {name: example-auth, key: htpasswd}
+              ecs:
+                accountId: "111122223333"
+                clusterArn: arn:aws:ecs:us-west-2:111122223333:cluster/example
+                serviceNames: [api]
+    asserts:
+      - notExists:
+          path: spec.sources[1].helm.valuesObject.tenants[0].ruleNamespaces
   - it: removes only the separate dev namespace and receiver
     documentSelector: &gateway
       path: metadata.name
