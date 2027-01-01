@@ -223,6 +223,8 @@ tenantsById:
       dev: {namespaces: [additional-dev], port: 4321}
 ```
 
+To retire a tenant, drop it from `tenants` and `tenantsById` and add its id to `removedTenants`; the tenant-orgs job then permanently deletes the Grafana organization of that name (the job renders only while at least one tenant remains and Grafana is enabled).
+
 ## Tenant defaults
 
 Set optional `tenantDefaults` in applications mode to derive conventional values

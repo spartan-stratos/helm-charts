@@ -719,3 +719,151 @@ tests:
       - equal:
           path: spec.source.helm.valuesObject.placement.nodeSelector
           value: { workload: monitoring }
+  - it: deletes a removed organization by name after the live tenants
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }, { id: beta }]
+      removedTenants: [gone]
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)api/orgs/name/alpha.*api/orgs/name/beta.*request GET -X GET "\$base/api/orgs/name/gone"\nif \[ "\$code" = 404 \]; then\n  printf .removed tenant org %s is already gone.*?\nelse\n  org_id=.*?\n  case "\$org_id" in [^\n]*\|1\) exit 1 ;; esac\n  request DELETE -X DELETE "\$base/api/orgs/\$org_id"\n  printf .removed tenant org %s id %s.*?\nfi'
+  - it: deletes a removed organization before the settle delay
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha, grafana: { viewers: [alpha-viewer] } }]
+      removedTenants: [gone]
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)request DELETE -X DELETE "\$base/api/orgs/\$org_id".*sleep 120\n$'
+  - it: deletes nothing with an empty removed list
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: []
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: 'DELETE|removed tenant org'
+  - it: rejects removedTenants that is not a list
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: gone
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants must be a list
+  - it: rejects a removedTenants map
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: { first: gone }
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants must be a list
+  - it: rejects a removed tenant id with shell characters
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: ["gone';exit"]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entries must be DNS-1123 label strings of at most 30 characters
+  - it: rejects a removed tenant id that is not a string
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [123]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entries must be DNS-1123 label strings of at most 30 characters
+  - it: rejects a 31 character removed tenant id
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entries must be DNS-1123 label strings of at most 30 characters
+  - it: rejects removing a live tenant
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [alpha]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entry alpha is still a live tenant
+  - it: rejects removing a tenant created through tenantsById
+    template: templates/applications.yaml
+    set:
+      mode: applications
+      argocd.project: example
+      argocd.destination.name: example-cluster
+      cluster.name: example-cluster
+      tenants: [{ id: alpha, port: 4320 }]
+      tenantsById: { extra: { create: true, receivers: { dev: { port: 4321 } } } }
+      removedTenants: [extra]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entry extra is still a live tenant
+  - it: rejects a duplicate removed tenant
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [gone, gone]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants lists gone more than once
+  - it: passes removed tenants to the organization addon
+    template: templates/applications.yaml
+    set:
+      mode: applications
+      argocd.project: example
+      argocd.destination.name: example-cluster
+      cluster.name: example-cluster
+      tenants: [{ id: alpha, port: 4320, htpasswdSecret: { name: alpha-otlp, key: htpasswd } }]
+      removedTenants: [gone]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-grafana-tenant-orgs
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.removedTenants
+          value: [gone]
+  - it: keeps removed tenants out of the gateway addon
+    template: templates/applications.yaml
+    set:
+      mode: applications
+      argocd.project: example
+      argocd.destination.name: example-cluster
+      cluster.name: example-cluster
+      gateway.ingress.enabled: true
+      gateway.ingress.host: otlp.example.com
+      tenants: [{ id: alpha, port: 4320, htpasswdSecret: { name: alpha-otlp, key: htpasswd } }]
+      removedTenants: [gone]
+    documentSelector:
+      path: spec.source.helm.valuesObject.addon
+      value: gateway
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.removedTenants
+  - it: keeps removed tenants out of the alerting addon
+    template: templates/applications.yaml
+    set:
+      mode: applications
+      argocd.project: example
+      argocd.destination.name: example-cluster
+      cluster.name: example-cluster
+      alerting.slack.enabled: true
+      tenants: [{ id: alpha, port: 4320, htpasswdSecret: { name: alpha-otlp, key: htpasswd } }]
+      removedTenants: [gone]
+    documentSelector:
+      path: spec.source.helm.valuesObject.addon
+      value: alertmanagerConfig
+    asserts:
+      - notExists:
+          path: spec.source.helm.valuesObject.removedTenants

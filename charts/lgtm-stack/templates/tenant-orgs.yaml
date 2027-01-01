@@ -1,5 +1,6 @@
 {{- if and (eq .Values.mode "addon") (eq .Values.addon "tenantOrgs") }}
 {{- include "lgtm-stack.validateRemovedGrafanaKeys" . }}
+{{- include "lgtm-stack.validateRemovedTenants" . }}
 {{- end }}
 {{- if and (eq .Values.mode "addon") (eq .Values.addon "tenantOrgs") .Values.tenants .Values.components.grafana.enabled }}
 {{- include "lgtm-stack.validateTenantDashboards" . }}
@@ -162,6 +163,17 @@ data:
       -H 'Content-Type: application/json' --data-binary @/tmp/pod-dashboard.json "$base/api/dashboards/db"
 {{- end }}
 {{- end }}
+{{- end }}
+{{- range $id := .Values.removedTenants }}
+    request GET -X GET "$base/api/orgs/name/{{ $id }}"
+    if [ "$code" = 404 ]; then
+      printf 'removed tenant org %s is already gone\n' '{{ $id }}'
+    else
+      org_id=$(printf '%s\n' "$body" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+      case "$org_id" in ''|*[!0-9]*|1) exit 1 ;; esac
+      request DELETE -X DELETE "$base/api/orgs/$org_id"
+      printf 'removed tenant org %s id %s\n' '{{ $id }}' "$org_id"
+    fi
 {{- end }}
 {{- if $mapping }}
 {{- $settleSeconds := dig "settleSeconds" 120 .Values.grafana.orgMapping }}

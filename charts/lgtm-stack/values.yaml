@@ -77,6 +77,8 @@ tenantDefaults: {}
 receiverDefaults: {}
 # Extends listed tenants; create: true adds a new tenant: {example: {namespaces: [example-qa], receivers: {qa: {namespaces: [example-qa], port: 4321}}}}
 tenantsById: {}
+# Deleting an organization removes its dashboards, datasources and memberships for good.
+removedTenants: []
 # Keep tenant logs and traces disabled until their backends enforce tenant authentication.
 tenantIsolation:
   enabled: false

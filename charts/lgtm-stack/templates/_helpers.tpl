@@ -107,6 +107,19 @@
 {{- end -}}
 {{- end -}}
 
+{{- define "lgtm-stack.validateRemovedTenants" -}}
+{{- if not (kindIs "slice" .Values.removedTenants) -}}{{ fail "removedTenants must be a list" }}{{- end -}}
+{{- $seen := dict -}}
+{{- range $id := .Values.removedTenants -}}
+{{- if or (not (kindIs "string" $id)) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString $id))) (gt (len (toString $id)) 30) -}}{{ fail "removedTenants entries must be DNS-1123 label strings of at most 30 characters" }}{{- end -}}
+{{- if hasKey $seen $id -}}{{ fail (printf "removedTenants lists %s more than once" $id) }}{{- end -}}
+{{- $_ := set $seen $id true -}}
+{{- range $tenant := $.Values.tenants -}}
+{{- if eq (toString $tenant.id) $id -}}{{ fail (printf "removedTenants entry %s is still a live tenant" $id) }}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Mapping applies to all tenants when any tenant declares Grafana groups. */}}
 {{- define "lgtm-stack.orgMapping" -}}
 {{- $flat := dig "flat" false .Values.grafana.orgMapping -}}

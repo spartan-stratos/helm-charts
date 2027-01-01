@@ -6,6 +6,7 @@
 {{- include "lgtm-stack.validateJavaExtensions" .Values.addons.instrumentation }}
 {{- end }}
 {{- include "lgtm-stack.expandTenants" . }}
+{{- include "lgtm-stack.validateRemovedTenants" . }}
 {{- include "lgtm-stack.validateRemovedGrafanaKeys" . }}
 {{- include "lgtm-stack.validateTenantDashboards" . }}
 {{- include "lgtm-stack.validateSettleSeconds" . }}
@@ -291,6 +292,9 @@ spec:
           userKey: {{ $grafana.admin.userKey | quote }}
           passwordKey: {{ $grafana.admin.passwordKey | quote }}
         tenants: {{- toYaml $.Values.tenants | nindent 10 }}
+        {{- with $.Values.removedTenants }}
+        removedTenants: {{- toYaml . | nindent 10 }}
+        {{- end }}
         placement: {{- toYaml $.Values.placement | nindent 10 }}
         components:
           grafana:
