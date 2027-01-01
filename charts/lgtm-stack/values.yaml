@@ -79,6 +79,8 @@ receiverDefaults: {}
 tenantsById: {}
 # Deleting an organization removes its dashboards, datasources and memberships for good.
 removedTenants: []
+# Keep retired environments absent when older values still declare their receivers.
+retiredLanes: []
 # Keep tenant logs and traces disabled until their backends enforce tenant authentication.
 tenantIsolation:
   enabled: false
@@ -275,6 +277,7 @@ project:
   repoURL: ""
   targetRevision: HEAD
   path: ""
+  valueFiles: []
 
 # Internal: set on the addon Applications, which render one addon's manifests instead of Applications
 mode: applications

@@ -6,6 +6,7 @@
 {{- include "lgtm-stack.validateJavaExtensions" .Values.addons.instrumentation }}
 {{- end }}
 {{- include "lgtm-stack.expandTenants" . }}
+{{- include "lgtm-stack.retireLanes" . }}
 {{- include "lgtm-stack.validateRemovedTenants" . }}
 {{- include "lgtm-stack.validateRemovedGrafanaKeys" . }}
 {{- include "lgtm-stack.validateTenantDashboards" . }}
@@ -328,6 +329,14 @@ spec:
 {{- end }}
 {{- with .Values.project }}
 {{- if .enabled }}
+{{- if not (kindIs "slice" .valueFiles) }}
+{{- fail "project.valueFiles must be a list of non-empty strings" }}
+{{- end }}
+{{- range .valueFiles }}
+{{- if or (not (kindIs "string" .)) (eq . "") }}
+{{- fail "project.valueFiles must be a list of non-empty strings" }}
+{{- end }}
+{{- end }}
 ---
 {{ include "lgtm-stack.applicationHeader" (list $ "project" 42) }}
 spec:
@@ -337,6 +346,10 @@ spec:
     repoURL: {{ required "project.repoURL is required" .repoURL }}
     targetRevision: {{ .targetRevision | quote }}
     path: {{ required "project.path is required" .path }}
+    {{- with .valueFiles }}
+    helm:
+      valueFiles: {{- toYaml . | nindent 8 }}
+    {{- end }}
   {{- include "lgtm-stack.syncPolicy" (list $ false) | nindent 2 }}
 {{- end }}
 {{- end }}

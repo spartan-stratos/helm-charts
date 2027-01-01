@@ -107,6 +107,118 @@
 {{- end -}}
 {{- end -}}
 
+{{- define "lgtm-stack.retireLanes" -}}
+{{- if not (kindIs "slice" .Values.retiredLanes) -}}{{ fail "retiredLanes must be a list" }}{{- end -}}
+{{- $retired := dict -}}
+{{- range $entry := .Values.retiredLanes -}}
+{{- if not (kindIs "map" $entry) -}}{{ fail "retiredLanes entries must be maps with exactly id and env" }}{{- end -}}
+{{- if or (ne (len $entry) 2) (not (hasKey $entry "id")) (not (hasKey $entry "env")) -}}{{ fail "retiredLanes entries must be maps with exactly id and env" }}{{- end -}}
+{{- range $key := list "id" "env" -}}
+{{- $value := get $entry $key -}}
+{{- if or (not (kindIs "string" $value)) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString $value))) (gt (len (toString $value)) 63) -}}{{ fail (printf "retiredLanes %s must be a DNS-1123 label string" $key) }}{{- end -}}
+{{- end -}}
+{{- $envs := get $retired $entry.id | default dict -}}
+{{- if hasKey $envs $entry.env -}}{{ fail (printf "retiredLanes lists %s/%s more than once" $entry.id $entry.env) }}{{- end -}}
+{{- $_ := set $envs $entry.env true -}}
+{{- $_ := set $retired $entry.id $envs -}}
+{{- end -}}
+{{- if $retired -}}
+{{- $tenants := list -}}
+{{- $allGone := list -}}
+{{- $removed := dict -}}
+{{- range $tenant := .Values.tenants -}}
+{{- $envs := get $retired $tenant.id | default dict -}}
+{{- $keep := true -}}
+{{- if $envs -}}
+{{- if not (kindIs "slice" $tenant.receivers) -}}{{ fail (printf "retiredLanes tenant %s requires a receivers list" $tenant.id) }}{{- end -}}
+{{- $receivers := list -}}
+{{- $stored := list -}}
+{{- $sent := list -}}
+{{- $gone := list -}}
+{{- $matched := false -}}
+{{- range $receiver := $tenant.receivers -}}
+{{- $namespaces := $receiver.namespaces | default list -}}
+{{- $storage := $namespaces -}}
+{{- if $receiver.stampNamespace -}}{{- $storage = list $receiver.stampNamespace -}}{{- end -}}
+{{- if hasKey $envs $receiver.name -}}
+{{- $matched = true -}}
+{{- $gone = concat $gone $storage $namespaces -}}
+{{- with (get $.Values.tenantsById $tenant.id) -}}
+{{- if kindIs "map" .receivers -}}{{- $_ := unset .receivers $receiver.name -}}{{- end -}}
+{{- end -}}
+{{- else -}}
+{{- $receivers = append $receivers $receiver -}}
+{{- $stored = concat $stored $storage -}}
+{{- $sent = concat $sent $namespaces -}}
+{{- end -}}
+{{- end -}}
+{{- if $matched -}}
+{{- $gone = uniq $gone -}}
+{{- range $namespace := $stored -}}{{- $gone = without $gone $namespace -}}{{- end -}}
+{{- $allGone = concat $allGone $gone -}}
+{{- $extra := get $.Values.tenantsById $tenant.id | default dict -}}
+{{- if kindIs "map" $extra.slackRoutes -}}
+{{- range $name, $route := $extra.slackRoutes -}}
+{{- if and (kindIs "map" $route) (kindIs "slice" $route.namespaces) -}}
+{{- $left := list -}}
+{{- range $namespace := $route.namespaces -}}
+{{- if not (has $namespace $gone) -}}{{- $left = append $left $namespace -}}{{- end -}}
+{{- end -}}
+{{- if $left -}}{{- $_ := set $route "namespaces" $left -}}{{- else -}}{{- $_ := unset $extra.slackRoutes $name -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if empty $receivers -}}
+{{- $keep = false -}}
+{{- $_ := set $removed $tenant.id true -}}
+{{- $_ := unset $.Values.tenantsById $tenant.id -}}
+{{- else -}}
+{{- $_ := set $tenant "receivers" $receivers -}}
+{{- $targets := list (list $tenant "namespaces") (list $tenant "ruleNamespaces") -}}
+{{- if kindIs "map" $tenant.grafana -}}{{- $targets = append $targets (list $tenant.grafana "linkNamespaces") -}}{{- end -}}
+{{- range $target := $targets -}}
+{{- $map := index $target 0 -}}{{- $key := index $target 1 -}}
+{{- if hasKey $map $key -}}
+{{- $filtered := list -}}
+{{- range $namespace := get $map $key -}}
+{{- if or (not (has $namespace $gone)) (and (eq $key "namespaces") (has $namespace $sent)) -}}{{- $filtered = append $filtered $namespace -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $map $key $filtered -}}
+{{- end -}}
+{{- end -}}
+{{- if empty $tenant.ruleNamespaces -}}
+{{- $_ := unset $tenant "ruleNamespaces" -}}
+{{- $rules := list -}}
+{{- range $namespace := $tenant.namespaces -}}
+{{- if not (has $namespace $gone) -}}{{- $rules = append $rules $namespace -}}{{- end -}}
+{{- end -}}
+{{- if $rules -}}{{- $_ := set $tenant "ruleNamespaces" $rules -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $keep -}}{{- $tenants = append $tenants $tenant -}}{{- end -}}
+{{- end -}}
+{{- $_ := set .Values "tenants" $tenants -}}
+{{- $routes := list -}}
+{{- range $route := .Values.alerting.slack.tenantRoutes -}}
+{{- $keep := true -}}
+{{- if hasKey $route "namespaces" -}}
+{{- $namespaces := list -}}
+{{- range $namespace := $route.namespaces -}}
+{{- if not (has $namespace $allGone) -}}{{- $namespaces = append $namespaces $namespace -}}{{- end -}}
+{{- end -}}
+{{- $_ := set $route "namespaces" $namespaces -}}
+{{- $keep = not (empty $namespaces) -}}
+{{- else if hasKey $removed (toString (get ($route.matchers | default dict) "tenant")) -}}
+{{- $keep = false -}}
+{{- end -}}
+{{- if $keep -}}{{- $routes = append $routes $route -}}{{- end -}}
+{{- end -}}
+{{- $_ := set .Values.alerting.slack "tenantRoutes" $routes -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "lgtm-stack.validateRemovedTenants" -}}
 {{- if not (kindIs "slice" .Values.removedTenants) -}}{{ fail "removedTenants must be a list" }}{{- end -}}
 {{- $seen := dict -}}
