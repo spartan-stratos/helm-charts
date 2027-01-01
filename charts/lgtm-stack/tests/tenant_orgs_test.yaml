@@ -719,6 +719,179 @@ tests:
       - equal:
           path: spec.source.helm.valuesObject.placement.nodeSelector
           value: { workload: monitoring }
+  - it: rejects a removal map without id
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ orgId: 2 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants maps must contain exactly id and orgId
+  - it: rejects a removal map without orgId
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants maps must contain exactly id and orgId
+  - it: rejects unknown removal keys
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: 2, extra: true }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants maps must contain exactly id and orgId
+  - it: rejects removal orgId 0
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: 0 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId 1
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: 1 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId -2
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: -2 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId 2.5
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: 2.5 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId quoted2quoted
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: "2" }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId true
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: true }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId null
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: null }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId []
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: [] }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects removal orgId {}
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: {} }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants orgId must be a whole number of at least 2
+  - it: rejects invalid map id gone;
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: "gone;", orgId: 2 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entries must be DNS-1123 label strings of at most 30 characters
+  - it: rejects invalid map id 123
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: 123, orgId: 2 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entries must be DNS-1123 label strings of at most 30 characters
+  - it: rejects invalid map id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, orgId: 2 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entries must be DNS-1123 label strings of at most 30 characters
+  - it: rejects a live removal map
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: alpha, orgId: 2 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants entry alpha is still a live tenant
+  - it: rejects duplicate ids across removal shapes
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [gone, { id: gone, orgId: 2 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants lists gone more than once
+  - it: rejects duplicate ids across removal shapes
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: 2 }, { id: gone, orgId: 3 }]
+    asserts:
+      - failedTemplate:
+          errorMessage: removedTenants lists gone more than once
+  - it: guards deletion and continues on mismatched or unreadable ids
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: 1000000 }]
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'if \[ "\$code" = 404 \]; then\n  printf .removed tenant org %s is already gone.*\nelse\n  org_id='
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)if \[ "\$org_id" = ''1000000'' \]; then\n    request DELETE.*?\n  else\n    printf ''removed tenant org %s kept: expected id %s, got %s\\n'' ''gone'' ''1000000'' "\$org_id" >&2\n  fi\nfi'
+      - notMatchRegex:
+          path: data["provision.sh"]
+          pattern: '(?s)api/orgs/name/gone.*exit 1|1e\+06'
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: '\[\[:space:\]\]\*\[,}\]'
+  - it: accepts the smallest whole organization id
+    template: templates/tenant-orgs.yaml
+    set:
+      tenants: [{ id: alpha }]
+      removedTenants: [{ id: gone, orgId: 2.0 }]
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["provision.sh"]
+          pattern: 'if \[ "\$org_id" = ''2'' \]; then'
   - it: deletes a removed organization by name after the live tenants
     template: templates/tenant-orgs.yaml
     set:
@@ -826,14 +999,14 @@ tests:
       argocd.destination.name: example-cluster
       cluster.name: example-cluster
       tenants: [{ id: alpha, port: 4320, htpasswdSecret: { name: alpha-otlp, key: htpasswd } }]
-      removedTenants: [gone]
+      removedTenants: [gone, { id: removed, orgId: 1000000 }]
     documentSelector:
       path: metadata.name
       value: lgtm-grafana-tenant-orgs
     asserts:
       - equal:
           path: spec.source.helm.valuesObject.removedTenants
-          value: [gone]
+          value: [gone, { id: removed, orgId: 1000000 }]
   - it: keeps removed tenants out of the gateway addon
     template: templates/applications.yaml
     set:
@@ -844,7 +1017,7 @@ tests:
       gateway.ingress.enabled: true
       gateway.ingress.host: otlp.example.com
       tenants: [{ id: alpha, port: 4320, htpasswdSecret: { name: alpha-otlp, key: htpasswd } }]
-      removedTenants: [gone]
+      removedTenants: [gone, { id: removed, orgId: 2 }]
     documentSelector:
       path: spec.source.helm.valuesObject.addon
       value: gateway
@@ -860,7 +1033,7 @@ tests:
       cluster.name: example-cluster
       alerting.slack.enabled: true
       tenants: [{ id: alpha, port: 4320, htpasswdSecret: { name: alpha-otlp, key: htpasswd } }]
-      removedTenants: [gone]
+      removedTenants: [gone, { id: removed, orgId: 2 }]
     documentSelector:
       path: spec.source.helm.valuesObject.addon
       value: alertmanagerConfig

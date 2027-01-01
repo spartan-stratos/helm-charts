@@ -222,7 +222,15 @@
 {{- define "lgtm-stack.validateRemovedTenants" -}}
 {{- if not (kindIs "slice" .Values.removedTenants) -}}{{ fail "removedTenants must be a list" }}{{- end -}}
 {{- $seen := dict -}}
-{{- range $id := .Values.removedTenants -}}
+{{- range $entry := .Values.removedTenants -}}
+{{- $id := $entry -}}
+{{- if kindIs "map" $entry -}}
+{{- if or (ne (len $entry) 2) (not (hasKey $entry "id")) (not (hasKey $entry "orgId")) -}}{{ fail "removedTenants maps must contain exactly id and orgId" }}{{- end -}}
+{{- $id = $entry.id -}}
+{{- if not (regexMatch "^(float32|float64|int|int32|int64|uint|uint32|uint64)$" (kindOf $entry.orgId)) -}}{{ fail "removedTenants orgId must be a whole number of at least 2" }}{{- end -}}
+{{- $orgId := float64 $entry.orgId -}}
+{{- if or (lt $orgId 2.0) (ne $orgId (floor $orgId)) -}}{{ fail "removedTenants orgId must be a whole number of at least 2" }}{{- end -}}
+{{- end -}}
 {{- if or (not (kindIs "string" $id)) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString $id))) (gt (len (toString $id)) 30) -}}{{ fail "removedTenants entries must be DNS-1123 label strings of at most 30 characters" }}{{- end -}}
 {{- if hasKey $seen $id -}}{{ fail (printf "removedTenants lists %s more than once" $id) }}{{- end -}}
 {{- $_ := set $seen $id true -}}
