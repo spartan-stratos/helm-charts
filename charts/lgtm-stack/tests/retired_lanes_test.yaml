@@ -345,6 +345,39 @@ tests:
       tenants: [{id: example, namespaces: [example-dev]}, *other]
     asserts:
       - failedTemplate: {errorMessage: retiredLanes tenant example requires a receivers list}
+  - it: keeps a declared rule scope narrow
+    templates: [templates/applications.yaml]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-tenant-rules
+    set:
+      retiredLanes: [{id: example, env: dev}]
+      tenants:
+        - id: example
+          namespaces: [example-dev, example-qa, example-prod]
+          ruleNamespaces: [example-dev, example-prod]
+          receivers: [*dev, {name: qa, namespaces: [example-qa], port: 4323, htpasswdSecret: {name: example-auth, key: htpasswd}}, *prod]
+        - *other
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].ruleNamespaces
+          value: [example-prod]
+  - it: keeps rules for a namespace that no receiver names
+    templates: [templates/applications.yaml]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-tenant-rules
+    set:
+      retiredLanes: [{id: example, env: dev}]
+      tenants:
+        - id: example
+          namespaces: [example-dev, example-jobs, example-prod]
+          receivers: [*dev, *prod]
+        - *other
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenants[0].ruleNamespaces
+          value: [example-jobs, example-prod]
   - it: excludes retired storage from alert rules with the forwarded shared input shape
     templates: [templates/tenant-rules.yaml]
     documentSelector:

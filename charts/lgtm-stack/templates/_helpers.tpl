@@ -175,10 +175,13 @@
 {{- $_ := set $map $key $filtered -}}
 {{- end -}}
 {{- end -}}
-{{- if $stored -}}
-{{- $_ := set $tenant "ruleNamespaces" (uniq $stored) -}}
-{{- else if empty $tenant.ruleNamespaces -}}
+{{- if empty $tenant.ruleNamespaces -}}
 {{- $_ := unset $tenant "ruleNamespaces" -}}
+{{- $rules := list -}}
+{{- range $namespace := $tenant.namespaces -}}
+{{- if not (has $namespace $gone) -}}{{- $rules = append $rules $namespace -}}{{- end -}}
+{{- end -}}
+{{- if $rules -}}{{- $_ := set $tenant "ruleNamespaces" $rules -}}{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
