@@ -277,6 +277,7 @@ project:
   repoURL: ""
   targetRevision: HEAD
   path: ""
+  valueFiles: []
 
 # Internal: set on the addon Applications, which render one addon's manifests instead of Applications
 mode: applications

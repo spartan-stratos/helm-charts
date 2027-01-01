@@ -455,6 +455,7 @@ default. Lists are replaced, not appended.
 | `alerting.rules.workloads.*` | on, `memoryLimitRatio: 0.9` | See [Workload alerts](#workload-alerts) |
 | `project.enabled` | `false` | Sync the project folder (dashboards and rules) from the project's repo, see [Project folder](#project-folder) |
 | `project.repoURL` / `.path` / `.targetRevision` | `""` / `""` / `HEAD` | Where that folder is. `repoURL` and `path` are required |
+| `project.valueFiles` | `[]` | Extra Helm values files from the same repository, relative to `project.path`, such as `../shared/values.yaml` |
 | `self.*` | this chart's repo and version | Where the addon Applications pull this chart; set `repoURL` (git), `path` and `targetRevision` to test a branch |
 
 ### NetworkPolicy

@@ -477,6 +477,45 @@ tests:
       - failedTemplate:
           errorMessage: project.path is required
 
+  - it: renders project values files in order
+    template: templates/applications.yaml
+    set:
+      project: { enabled: true, repoURL: https://example.com/gitops.git, path: project, valueFiles: [values.yaml, ../shared/values.yaml] }
+    documentSelector:
+      path: metadata.name
+      value: lgtm-project
+    asserts:
+      - equal:
+          path: spec.source.helm.valueFiles
+          value: [values.yaml, ../shared/values.yaml]
+
+  - it: omits project Helm settings by default
+    template: templates/applications.yaml
+    set:
+      project: { enabled: true, repoURL: https://example.com/gitops.git, path: project }
+    documentSelector:
+      path: metadata.name
+      value: lgtm-project
+    asserts:
+      - notExists:
+          path: spec.source.helm
+
+  - it: rejects project values files as a string
+    template: templates/applications.yaml
+    set:
+      project: { enabled: true, repoURL: https://example.com/gitops.git, path: project, valueFiles: values.yaml }
+    asserts:
+      - failedTemplate:
+          errorMessage: project.valueFiles must be a list of non-empty strings
+
+  - it: rejects an empty project values file
+    template: templates/applications.yaml
+    set:
+      project: { enabled: true, repoURL: https://example.com/gitops.git, path: project, valueFiles: [""] }
+    asserts:
+      - failedTemplate:
+          errorMessage: project.valueFiles must be a list of non-empty strings
+
   - it: "lets component values override presets with false and empty strings"
     template: templates/applications.yaml
     set:

@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Features
 
+* `project.valueFiles` loads extra Helm values files from the project's repository.
 * `retiredLanes` removes tenant environments, their stored namespaces and Slack routes from child Applications without editing tenant declarations.
 
 ## 0.64.0 (2027-01-01)
