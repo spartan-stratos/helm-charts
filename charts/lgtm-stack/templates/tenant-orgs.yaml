@@ -164,15 +164,27 @@ data:
 {{- end }}
 {{- end }}
 {{- end }}
-{{- range $id := .Values.removedTenants }}
+{{- range $entry := .Values.removedTenants }}
+{{- $id := $entry }}
+{{- if kindIs "map" $entry }}{{- $id = $entry.id }}{{- end }}
     request GET -X GET "$base/api/orgs/name/{{ $id }}"
     if [ "$code" = 404 ]; then
       printf 'removed tenant org %s is already gone\n' '{{ $id }}'
     else
+{{- if kindIs "map" $entry }}
+      org_id=$(printf '%s\n' "$body" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\)[[:space:]]*[,}].*/\1/p')
+      if [ "$org_id" = '{{ printf "%.0f" (float64 $entry.orgId) }}' ]; then
+        request DELETE -X DELETE "$base/api/orgs/$org_id"
+        printf 'removed tenant org %s id %s\n' '{{ $id }}' "$org_id"
+      else
+        printf 'removed tenant org %s kept: expected id %s, got %s\n' '{{ $id }}' '{{ printf "%.0f" (float64 $entry.orgId) }}' "$org_id" >&2
+      fi
+{{- else }}
       org_id=$(printf '%s\n' "$body" | sed -n 's/.*"id"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
       case "$org_id" in ''|*[!0-9]*|1) exit 1 ;; esac
       request DELETE -X DELETE "$base/api/orgs/$org_id"
       printf 'removed tenant org %s id %s\n' '{{ $id }}' "$org_id"
+{{- end }}
     fi
 {{- end }}
 {{- if $mapping }}

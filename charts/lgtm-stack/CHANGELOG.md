@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.66.0 (2027-01-01)
+
+### Features
+
+* `removedTenants` accepts `{id, orgId}` entries to delete a Grafana organization only when its id matches, protecting organizations recreated under the same name. Plain ids keep name-only deletion.
+
 ## 0.65.0 (2027-01-01)
 
 ### Features
