@@ -378,6 +378,24 @@ tests:
       - equal:
           path: spec.source.helm.valuesObject.tenants[0].ruleNamespaces
           value: [example-jobs, example-prod]
+  - it: filters tenant Slack routes by namespace, not by route name
+    templates: [templates/applications.yaml]
+    documentSelector:
+      path: metadata.name
+      value: lgtm-alertmanager-config
+    set:
+      alerting.slack.enabled: true
+      retiredLanes: [{id: example, env: dev}]
+      tenantsById:
+        example:
+          slackRoutes:
+            dev: {namespaces: [example-dev, example-prod], channel: '#shared', bot: true}
+            early: {namespaces: [example-dev], channel: '#early', bot: true}
+    asserts:
+      - equal:
+          path: spec.source.helm.valuesObject.tenantsById.example.slackRoutes
+          value:
+            dev: {namespaces: [example-prod], channel: '#shared', bot: true}
   - it: excludes retired storage from alert rules with the forwarded shared input shape
     templates: [templates/tenant-rules.yaml]
     documentSelector:

@@ -144,7 +144,6 @@
 {{- $matched = true -}}
 {{- $gone = concat $gone $storage $namespaces -}}
 {{- with (get $.Values.tenantsById $tenant.id) -}}
-{{- if kindIs "map" .slackRoutes -}}{{- $_ := unset .slackRoutes $receiver.name -}}{{- end -}}
 {{- if kindIs "map" .receivers -}}{{- $_ := unset .receivers $receiver.name -}}{{- end -}}
 {{- end -}}
 {{- else -}}
@@ -157,6 +156,18 @@
 {{- $gone = uniq $gone -}}
 {{- range $namespace := $stored -}}{{- $gone = without $gone $namespace -}}{{- end -}}
 {{- $allGone = concat $allGone $gone -}}
+{{- $extra := get $.Values.tenantsById $tenant.id | default dict -}}
+{{- if kindIs "map" $extra.slackRoutes -}}
+{{- range $name, $route := $extra.slackRoutes -}}
+{{- if and (kindIs "map" $route) (kindIs "slice" $route.namespaces) -}}
+{{- $left := list -}}
+{{- range $namespace := $route.namespaces -}}
+{{- if not (has $namespace $gone) -}}{{- $left = append $left $namespace -}}{{- end -}}
+{{- end -}}
+{{- if $left -}}{{- $_ := set $route "namespaces" $left -}}{{- else -}}{{- $_ := unset $extra.slackRoutes $name -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if empty $receivers -}}
 {{- $keep = false -}}
 {{- $_ := set $removed $tenant.id true -}}
